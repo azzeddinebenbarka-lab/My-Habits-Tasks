@@ -1,0 +1,308 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  ScrollView,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, typography } from '../theme';
+import { getTaskById, deleteTask, getAllCategories } from '../database';
+import { Task, Category } from '../types';
+import { RootStackParamList } from '../navigation';
+import { useTranslation } from '../i18n';
+import { useTheme } from '../contexts/ThemeContext';
+
+type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'TaskDetails'>;
+type RouteProps = RouteProp<RootStackParamList, 'TaskDetails'>;
+
+export default function TaskDetailsScreen() {
+  const navigation = useNavigation<NavigationProp>();
+  const route = useRoute<RouteProps>();
+  const { t } = useTranslation();
+  const { theme } = useTheme();
+  const [task, setTask] = useState<Task | null>(null);
+  const [category, setCategory] = useState<Category | null>(null);
+
+  useEffect(() => {
+    loadTask();
+  }, []);
+
+  const loadTask = () => {
+    const taskData = getTaskById(route.params.taskId);
+    setTask(taskData);
+
+    if (taskData) {
+      const categories = getAllCategories();
+      const cat = categories.find(c => c.id === taskData.category_id);
+      setCategory(cat || null);
+    }
+  };
+
+  const handleDelete = () => {
+    Alert.alert(
+      t('common.delete'),
+      'Êtes-vous sûr de vouloir supprimer cette tâche ?',
+      [
+        {
+          text: t('common.cancel'),
+          style: 'cancel',
+        },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: () => {
+            if (task) {
+              deleteTask(task.id);
+              navigation.goBack();
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleEdit = () => {
+    if (task) {
+      navigation.navigate('EditTask', { taskId: task.id });
+    }
+  };
+
+  const dynamicStyles = styles(theme);
+
+  if (!task) {
+    return (
+      <SafeAreaView style={dynamicStyles.container}>
+        <View style={dynamicStyles.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()}>
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
+          </TouchableOpacity>
+        </View>
+        <View style={dynamicStyles.emptyState}>
+          <Text style={dynamicStyles.emptyText}>Tâche introuvable</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={dynamicStyles.container}>
+      {/* Header */}
+      <View style={dynamicStyles.header}>
+        <TouchableOpacity
+          style={dynamicStyles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
+        </TouchableOpacity>
+        <Text style={dynamicStyles.headerTitle}>Détails de la tâche</Text>
+        <View style={dynamicStyles.headerButtons}>
+          <TouchableOpacity
+            style={dynamicStyles.iconButton}
+            onPress={handleEdit}
+          >
+            <Ionicons name="create-outline" size={24} color={theme.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={dynamicStyles.iconButton}
+            onPress={handleDelete}
+          >
+            <Ionicons name="trash-outline" size={24} color={theme.danger} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView style={dynamicStyles.content}>
+        {/* Task Title */}
+        <View style={dynamicStyles.section}>
+          <Text style={dynamicStyles.taskTitle}>{task.title}</Text>
+          {task.status === 'completed' && (
+            <View style={dynamicStyles.completedBadge}>
+              <Ionicons name="checkmark-circle" size={20} color={theme.success} />
+              <Text style={dynamicStyles.completedText}>Complétée</Text>
+            </View>
+          )}
+        </View>
+
+        {/* Category */}
+        {category && (
+          <View style={dynamicStyles.infoRow}>
+            <View style={dynamicStyles.infoIcon}>
+              <Ionicons name="pricetag-outline" size={24} color={theme.textSecondary} />
+            </View>
+            <View style={dynamicStyles.infoContent}>
+              <Text style={dynamicStyles.infoLabel}>Catégorie</Text>
+              <View style={[dynamicStyles.categoryBadge, { backgroundColor: category.color }]}>
+                <Text style={dynamicStyles.categoryText}>{category.name}</Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Date */}
+        <View style={dynamicStyles.infoRow}>
+          <View style={dynamicStyles.infoIcon}>
+            <Ionicons name="calendar-outline" size={24} color={theme.textSecondary} />
+          </View>
+          <View style={dynamicStyles.infoContent}>
+            <Text style={dynamicStyles.infoLabel}>Date</Text>
+            <Text style={dynamicStyles.infoValue}>
+              {new Date(task.due_date).toLocaleDateString(t('common.locale'), {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </Text>
+          </View>
+        </View>
+
+        {/* Time */}
+        {task.due_time && (
+          <View style={dynamicStyles.infoRow}>
+            <View style={dynamicStyles.infoIcon}>
+              <Ionicons name="time-outline" size={24} color={theme.textSecondary} />
+            </View>
+            <View style={dynamicStyles.infoContent}>
+              <Text style={dynamicStyles.infoLabel}>Heure</Text>
+              <Text style={dynamicStyles.infoValue}>{task.due_time}</Text>
+            </View>
+          </View>
+        )}
+
+        {/* Duration */}
+        {task.duration && (
+          <View style={dynamicStyles.infoRow}>
+            <View style={dynamicStyles.infoIcon}>
+              <Ionicons name="hourglass-outline" size={24} color={theme.textSecondary} />
+            </View>
+            <View style={dynamicStyles.infoContent}>
+              <Text style={dynamicStyles.infoLabel}>Durée</Text>
+              <Text style={dynamicStyles.infoValue}>{task.duration} minutes</Text>
+            </View>
+          </View>
+        )}
+
+        {/* Repeat */}
+        {task.repeat_days && task.repeat_days.length > 0 && (
+          <View style={dynamicStyles.infoRow}>
+            <View style={dynamicStyles.infoIcon}>
+              <Ionicons name="repeat-outline" size={24} color={theme.textSecondary} />
+            </View>
+            <View style={dynamicStyles.infoContent}>
+              <Text style={dynamicStyles.infoLabel}>Répétition</Text>
+              <Text style={dynamicStyles.infoValue}>{task.repeat_days.join(', ')}</Text>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = (theme: any) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    borderBottomWidth: 0.5,
+    borderBottomColor: theme.border,
+  },
+  backButton: {
+    padding: 5,
+  },
+  headerTitle: {
+    ...typography.h4,
+    color: theme.text,
+    flex: 1,
+    marginLeft: 15,
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    gap: 15,
+  },
+  iconButton: {
+    padding: 5,
+  },
+  content: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  section: {
+    paddingVertical: 20,
+    borderBottomWidth: 0.5,
+    borderBottomColor: theme.border,
+  },
+  taskTitle: {
+    ...typography.h2,
+    color: theme.text,
+    marginBottom: 10,
+  },
+  completedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 10,
+  },
+  completedText: {
+    ...typography.body,
+    color: theme.success,
+    fontWeight: '600',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    paddingVertical: 20,
+    borderBottomWidth: 0.5,
+    borderBottomColor: theme.border,
+  },
+  infoIcon: {
+    width: 40,
+    alignItems: 'center',
+    marginRight: 15,
+  },
+  infoContent: {
+    flex: 1,
+  },
+  infoLabel: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    marginBottom: 5,
+  },
+  infoValue: {
+    ...typography.body,
+    color: theme.text,
+  },
+  categoryBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  categoryText: {
+    ...typography.caption,
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 40,
+  },
+  emptyText: {
+    ...typography.h4,
+    color: theme.textSecondary,
+    marginTop: 20,
+  },
+});

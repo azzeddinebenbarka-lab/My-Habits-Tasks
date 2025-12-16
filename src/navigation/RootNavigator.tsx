@@ -1,0 +1,133 @@
+import React from 'react';
+import { StyleSheet } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { colors } from '../theme';
+import { RootStackParamList } from './types';
+import { useNotificationHandler } from '../services/notificationHandler';
+
+// Navigators
+import TabNavigator from './TabNavigator';
+
+// Screens
+import {
+  HabitDetailsScreen,
+  NewHabitScreen,
+  EditHabitScreen,
+  NewTaskScreen,
+  EditTaskScreen,
+  TaskDetailsScreen,
+  ShoppingListDetailsScreen,
+  CategoriesScreen,
+  NotificationsScreen,
+  SettingsScreen,
+  ProfileScreen,
+} from '../screens';
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+
+function NavigationContent() {
+  useNotificationHandler();
+  
+  return (
+    <Stack.Navigator
+      screenOptions={{
+        headerStyle: {
+          backgroundColor: colors.background,
+        },
+        headerTintColor: colors.text,
+        headerShadowVisible: false,
+        contentStyle: {
+          backgroundColor: colors.background,
+        },
+      }}
+    >
+      <Stack.Screen
+        name="MainTabs"
+        component={TabNavigator}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="HabitDetails"
+        component={HabitDetailsScreen}
+        options={{
+          title: 'Habit Details',
+          headerBackTitle: 'Back',
+        }}
+      />
+      <Stack.Screen
+        name="NewHabit"
+        component={NewHabitScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="EditHabit"
+        component={EditHabitScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="TaskDetails"
+        component={TaskDetailsScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="EditTask"
+        component={EditTaskScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="NewTask"
+        component={NewTaskScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="ShoppingListDetails"
+        component={ShoppingListDetailsScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Categories"
+        component={CategoriesScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Notifications"
+        component={NotificationsScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{
+          title: 'Settings',
+          headerBackTitle: 'Back',
+        }}
+      />
+    </Stack.Navigator>
+  );
+}
+
+export default function RootNavigator() {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+        <NavigationContainer>
+          <NavigationContent />
+        </NavigationContainer>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+});

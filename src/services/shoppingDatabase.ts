@@ -1,0 +1,1274 @@
+import * as SQLite from 'expo-sqlite';
+import { i18n } from '../i18n';
+
+const DATABASE_NAME = 'shopping.db';
+
+// Types
+export interface ShoppingList {
+  id: string;
+  name: string;
+  itemsCount: number;
+  completedCount: number;
+  color: string;
+  budget?: number;
+  totalPrice: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ShoppingCategory {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  order: number;
+}
+
+export interface ShoppingItem {
+  id: string;
+  listId: string;
+  text: string;
+  checked: number; // SQLite stores boolean as 0/1
+  categoryId?: string;
+  price?: number;
+  quantity: number;
+  order: number;
+  createdAt: string;
+}
+
+export interface ShoppingTemplate {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  itemsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TemplateItem {
+  id: string;
+  templateId: string;
+  text: string;
+  categoryId?: string;
+  order: number;
+}
+
+export interface ItemHistory {
+  id: string;
+  text: string;
+  categoryId?: string;
+  purchaseCount: number;
+  lastPurchased: string;
+  avgPrice?: number;
+}
+
+export interface ItemSuggestion {
+  text: string;
+  categoryId?: string;
+  avgPrice?: number;
+  frequency: number;
+}
+
+let db: SQLite.SQLiteDatabase | null = null;
+
+// Default categories (using translation keys)
+const getDefaultCategories = (): Omit<ShoppingCategory, 'id'>[] => [
+  { name: i18n.t('shopping.defaultCategories.fruitsVeggies'), icon: '🥬', color: '#10B981', order: 0 },
+  { name: i18n.t('shopping.defaultCategories.meatFish'), icon: '🍖', color: '#EF4444', order: 1 },
+  { name: i18n.t('shopping.defaultCategories.dairy'), icon: '🥛', color: '#3B82F6', order: 2 },
+  { name: i18n.t('shopping.defaultCategories.bakery'), icon: '🍞', color: '#F59E0B', order: 3 },
+  { name: i18n.t('shopping.defaultCategories.grocery'), icon: '🥫', color: '#8B5CF6', order: 4 },
+  { name: i18n.t('shopping.defaultCategories.frozen'), icon: '❄️', color: '#06B6D4', order: 5 },
+  { name: i18n.t('shopping.defaultCategories.drinks'), icon: '🥤', color: '#EC4899', order: 6 },
+  { name: i18n.t('shopping.defaultCategories.hygiene'), icon: '🧴', color: '#14B8A6', order: 7 },
+  { name: i18n.t('shopping.defaultCategories.cleaning'), icon: '🧹', color: '#6B7280', order: 8 },
+  { name: i18n.t('shopping.defaultCategories.other'), icon: '📦', color: '#64748B', order: 9 },
+];
+
+// Check if column exists in table
+const checkColumnExists = async (db: SQLite.SQLiteDatabase, tableName: string, columnName: string): Promise<boolean> => {
+  try {
+    const result = await db.getAllAsync<{ name: string }>(
+      `PRAGMA table_info(${tableName})`
+    );
+    return result.some(col => col.name === columnName);
+  } catch (error) {
+    return false;
+  }
+};
+
+// Initialize database
+export const initDatabase = async (): Promise<void> => {
+  try {
+    if (db) {
+      console.log('✅ Shopping database already initialized');
+      return;
+    }
+    
+    console.log('🔄 Opening shopping database...');
+    db = await SQLite.openDatabaseAsync(DATABASE_NAME);
+    
+    if (!db) {
+      throw new Error('Failed to open database');
+    }
+    
+    console.log('✅ Shopping database opened');
+    
+    // Test database connection
+    try {
+      await db.execAsync('PRAGMA journal_mode = WAL;');
+      console.log('✅ Database connection verified');
+    } catch (testError) {
+      console.error('❌ Database connection test failed:', testError);
+      throw new Error('Database connection failed');
+    }
+    
+    // Create tables
+    console.log('🔄 Creating shopping tables...');
+    await db.execAsync(`
+      
+      CREATE TABLE IF NOT EXISTS shopping_lists (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        itemsCount INTEGER DEFAULT 0,
+        completedCount INTEGER DEFAULT 0,
+        color TEXT NOT NULL,
+        budget REAL,
+        totalPrice REAL DEFAULT 0,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL
+      );
+      
+      CREATE TABLE IF NOT EXISTS shopping_categories (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        icon TEXT NOT NULL,
+        color TEXT NOT NULL,
+        \`order\` INTEGER DEFAULT 0
+      );
+      
+      CREATE TABLE IF NOT EXISTS shopping_items (
+        id TEXT PRIMARY KEY,
+        listId TEXT NOT NULL,
+        text TEXT NOT NULL,
+        checked INTEGER DEFAULT 0,
+        categoryId TEXT,
+        price REAL,
+        quantity INTEGER DEFAULT 1,
+        \`order\` INTEGER DEFAULT 0,
+        createdAt TEXT NOT NULL,
+        FOREIGN KEY (listId) REFERENCES shopping_lists(id) ON DELETE CASCADE,
+        FOREIGN KEY (categoryId) REFERENCES shopping_categories(id) ON DELETE SET NULL
+      );
+      
+      CREATE TABLE IF NOT EXISTS shopping_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        color TEXT NOT NULL,
+        itemsCount INTEGER DEFAULT 0,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL
+      );
+      
+      CREATE TABLE IF NOT EXISTS template_items (
+        id TEXT PRIMARY KEY,
+        templateId TEXT NOT NULL,
+        text TEXT NOT NULL,
+        categoryId TEXT,
+        \`order\` INTEGER DEFAULT 0,
+        FOREIGN KEY (templateId) REFERENCES shopping_templates(id) ON DELETE CASCADE,
+        FOREIGN KEY (categoryId) REFERENCES shopping_categories(id) ON DELETE SET NULL
+      );
+      
+      CREATE TABLE IF NOT EXISTS item_history (
+        id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        categoryId TEXT,
+        purchaseCount INTEGER DEFAULT 1,
+        lastPurchased TEXT NOT NULL,
+        totalPrice REAL DEFAULT 0,
+        FOREIGN KEY (categoryId) REFERENCES shopping_categories(id) ON DELETE SET NULL
+      );
+      
+      CREATE INDEX IF NOT EXISTS idx_items_listId ON shopping_items(listId);
+      CREATE INDEX IF NOT EXISTS idx_items_order ON shopping_items(\`order\`);
+      CREATE INDEX IF NOT EXISTS idx_items_categoryId ON shopping_items(categoryId);
+      CREATE INDEX IF NOT EXISTS idx_template_items_templateId ON template_items(templateId);
+      CREATE INDEX IF NOT EXISTS idx_template_items_order ON template_items(\`order\`);
+      CREATE INDEX IF NOT EXISTS idx_history_text ON item_history(text);
+      CREATE INDEX IF NOT EXISTS idx_history_lastPurchased ON item_history(lastPurchased);
+    `);
+    console.log('✅ Shopping tables created');
+    
+    // Migration: Add categoryId column if it doesn't exist
+    const hasCategoryId = await checkColumnExists(db, 'shopping_items', 'categoryId');
+    if (!hasCategoryId) {
+      console.log('🔄 Migrating shopping_items table: adding categoryId column...');
+      await db.execAsync(`
+        ALTER TABLE shopping_items ADD COLUMN categoryId TEXT;
+        CREATE INDEX IF NOT EXISTS idx_items_categoryId ON shopping_items(categoryId);
+      `);
+      console.log('✅ Migration complete');
+    }
+
+    // Migration: Add price and quantity columns to shopping_items
+    const hasPrice = await checkColumnExists(db, 'shopping_items', 'price');
+    if (!hasPrice) {
+      console.log('🔄 Migrating shopping_items table: adding price and quantity columns...');
+      await db.execAsync(`
+        ALTER TABLE shopping_items ADD COLUMN price REAL;
+        ALTER TABLE shopping_items ADD COLUMN quantity INTEGER DEFAULT 1;
+      `);
+      console.log('✅ Price migration complete');
+    }
+
+    // Migration: Add budget and totalPrice columns to shopping_lists
+    const hasBudget = await checkColumnExists(db, 'shopping_lists', 'budget');
+    if (!hasBudget) {
+      console.log('🔄 Migrating shopping_lists table: adding budget and totalPrice columns...');
+      await db.execAsync(`
+        ALTER TABLE shopping_lists ADD COLUMN budget REAL;
+        ALTER TABLE shopping_lists ADD COLUMN totalPrice REAL DEFAULT 0;
+      `);
+      console.log('✅ Budget migration complete');
+    }
+    
+    // Migration: Update default category and template names to current language
+    console.log('🔄 Updating default categories and templates translations...');
+    const defaultCategories = getDefaultCategories();
+    const categoryMapping: { [key: string]: string } = {
+      '🥬': defaultCategories[0].name,
+      '🍖': defaultCategories[1].name,
+      '🥛': defaultCategories[2].name,
+      '🍞': defaultCategories[3].name,
+      '🥫': defaultCategories[4].name,
+      '❄️': defaultCategories[5].name,
+      '🥤': defaultCategories[6].name,
+      '🧴': defaultCategories[7].name,
+      '🧹': defaultCategories[8].name,
+      '📦': defaultCategories[9].name,
+    };
+    
+    // Update categories by icon (since default categories have unique icons)
+    for (const [icon, name] of Object.entries(categoryMapping)) {
+      await db.runAsync(
+        'UPDATE shopping_categories SET name = ? WHERE icon = ?',
+        [name, icon]
+      );
+    }
+    
+    // Update default templates by icon
+    await db.runAsync(
+      'UPDATE shopping_templates SET name = ? WHERE icon = ?',
+      [i18n.t('shopping.defaultTemplates.weekly'), '🛒']
+    );
+    await db.runAsync(
+      'UPDATE shopping_templates SET name = ? WHERE icon = ?',
+      [i18n.t('shopping.defaultTemplates.party'), '🎉']
+    );
+    await db.runAsync(
+      'UPDATE shopping_templates SET name = ? WHERE icon = ?',
+      [i18n.t('shopping.defaultTemplates.breakfast'), '☕']
+    );
+    
+    // Update template items - map old French text to translation keys
+    const itemTranslations: { [key: string]: string } = {
+      'Pain': i18n.t('shopping.defaultItems.bread'),
+      'Lait': i18n.t('shopping.defaultItems.milk'),
+      'Oeufs': i18n.t('shopping.defaultItems.eggs'),
+      'Fruits frais': i18n.t('shopping.defaultItems.freshFruits'),
+      'Légumes': i18n.t('shopping.defaultItems.vegetables'),
+      'Viande/Poisson': i18n.t('shopping.defaultItems.meatFish'),
+      'Pâtes/Riz': i18n.t('shopping.defaultItems.pastaRice'),
+      'Café/Thé': i18n.t('shopping.defaultItems.coffeeTea'),
+      'Fromage': i18n.t('shopping.defaultItems.cheese'),
+      'Yaourts': i18n.t('shopping.defaultItems.yogurt'),
+      'Eau': i18n.t('shopping.defaultItems.water'),
+      'Huile/Condiments': i18n.t('shopping.defaultItems.oilCondiments'),
+      'Papier toilette': i18n.t('shopping.defaultItems.toiletPaper'),
+      'Savon': i18n.t('shopping.defaultItems.soap'),
+      'Éponges': i18n.t('shopping.defaultItems.sponges'),
+      'Chips': i18n.t('shopping.defaultItems.chips'),
+      'Cacahuètes': i18n.t('shopping.defaultItems.peanuts'),
+      'Sodas': i18n.t('shopping.defaultItems.sodas'),
+      'Jus de fruits': i18n.t('shopping.defaultItems.fruitJuice'),
+      'Fromages variés': i18n.t('shopping.defaultItems.assortedCheeses'),
+      'Charcuterie': i18n.t('shopping.defaultItems.coldCuts'),
+      'Pain crackers': i18n.t('shopping.defaultItems.crackers'),
+      'Tomates cerises': i18n.t('shopping.defaultItems.cherryTomatoes'),
+      'Olives': i18n.t('shopping.defaultItems.olives'),
+      'Gâteaux apéritif': i18n.t('shopping.defaultItems.partyCakes'),
+      'Pain/Viennoiseries': i18n.t('shopping.defaultItems.breadPastries'),
+      'Beurre': i18n.t('shopping.defaultItems.butter'),
+      'Confiture': i18n.t('shopping.defaultItems.jam'),
+      'Céréales': i18n.t('shopping.defaultItems.cereal'),
+      'Jus d\'orange': i18n.t('shopping.defaultItems.orangeJuice'),
+      'Café': i18n.t('shopping.defaultItems.coffee'),
+    };
+    
+    for (const [oldText, newText] of Object.entries(itemTranslations)) {
+      await db.runAsync(
+        'UPDATE template_items SET text = ? WHERE text = ?',
+        [newText, oldText]
+      );
+    }
+    console.log('✅ Translations updated');
+    
+    // Seed default categories if table is empty
+    const existingCategories = await db.getAllAsync<ShoppingCategory>(
+      'SELECT * FROM shopping_categories'
+    );
+    
+    if (existingCategories.length === 0) {
+      console.log('📦 Seeding default categories...');
+      const defaultCategories = getDefaultCategories();
+      for (const category of defaultCategories) {
+        await db.runAsync(
+          `INSERT INTO shopping_categories (id, name, icon, color, \`order\`)
+           VALUES (?, ?, ?, ?, ?)`,
+          [Date.now().toString() + Math.random(), category.name, category.icon, category.color, category.order]
+        );
+      }
+      console.log('✅ Default categories seeded');
+    }
+    
+    // Seed default templates if table is empty
+    const existingTemplates = await db.getAllAsync<ShoppingTemplate>(
+      'SELECT * FROM shopping_templates'
+    );
+    
+    if (existingTemplates.length === 0) {
+      console.log('📋 Seeding default templates...');
+      const now = new Date().toISOString();
+      
+      // Template 1: Weekly Groceries
+      const template1Id = Date.now().toString();
+      await db.runAsync(
+        `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [template1Id, i18n.t('shopping.defaultTemplates.weekly'), '🛒', '#3B82F6', 15, now, now]
+      );
+      
+      const weeklyItems = [
+        { text: i18n.t('shopping.defaultItems.bread'), categoryId: 3 },
+        { text: i18n.t('shopping.defaultItems.milk'), categoryId: 2 },
+        { text: i18n.t('shopping.defaultItems.eggs'), categoryId: 2 },
+        { text: i18n.t('shopping.defaultItems.freshFruits'), categoryId: 0 },
+        { text: i18n.t('shopping.defaultItems.vegetables'), categoryId: 0 },
+        { text: i18n.t('shopping.defaultItems.meatFish'), categoryId: 1 },
+        { text: i18n.t('shopping.defaultItems.pastaRice'), categoryId: 4 },
+        { text: i18n.t('shopping.defaultItems.coffeeTea'), categoryId: 6 },
+        { text: i18n.t('shopping.defaultItems.cheese'), categoryId: 2 },
+        { text: i18n.t('shopping.defaultItems.yogurt'), categoryId: 2 },
+        { text: i18n.t('shopping.defaultItems.water'), categoryId: 6 },
+        { text: i18n.t('shopping.defaultItems.oilCondiments'), categoryId: 4 },
+        { text: i18n.t('shopping.defaultItems.toiletPaper'), categoryId: 8 },
+        { text: i18n.t('shopping.defaultItems.soap'), categoryId: 7 },
+        { text: i18n.t('shopping.defaultItems.sponges'), categoryId: 8 },
+      ];
+      
+      // Template 2: Party/Appetizers
+      const template2Id = (Date.now() + 1).toString();
+      await db.runAsync(
+        `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [template2Id, i18n.t('shopping.defaultTemplates.party'), '🎉', '#EC4899', 10, now, now]
+      );
+      
+      const partyItems = [
+        { text: i18n.t('shopping.defaultItems.chips'), categoryId: 4 },
+        { text: i18n.t('shopping.defaultItems.peanuts'), categoryId: 4 },
+        { text: i18n.t('shopping.defaultItems.sodas'), categoryId: 6 },
+        { text: i18n.t('shopping.defaultItems.fruitJuice'), categoryId: 6 },
+        { text: i18n.t('shopping.defaultItems.assortedCheeses'), categoryId: 2 },
+        { text: i18n.t('shopping.defaultItems.coldCuts'), categoryId: 1 },
+        { text: i18n.t('shopping.defaultItems.crackers'), categoryId: 3 },
+        { text: i18n.t('shopping.defaultItems.cherryTomatoes'), categoryId: 0 },
+        { text: i18n.t('shopping.defaultItems.olives'), categoryId: 4 },
+        { text: i18n.t('shopping.defaultItems.partyCakes'), categoryId: 4 },
+      ];
+      
+      // Template 3: Breakfast
+      const template3Id = (Date.now() + 2).toString();
+      await db.runAsync(
+        `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [template3Id, i18n.t('shopping.defaultTemplates.breakfast'), '☕', '#F59E0B', 8, now, now]
+      );
+      
+      const breakfastItems = [
+        { text: i18n.t('shopping.defaultItems.breadPastries'), categoryId: 3 },
+        { text: i18n.t('shopping.defaultItems.butter'), categoryId: 2 },
+        { text: i18n.t('shopping.defaultItems.jam'), categoryId: 4 },
+        { text: i18n.t('shopping.defaultItems.cereal'), categoryId: 4 },
+        { text: i18n.t('shopping.defaultItems.milk'), categoryId: 2 },
+        { text: i18n.t('shopping.defaultItems.orangeJuice'), categoryId: 6 },
+        { text: i18n.t('shopping.defaultItems.coffee'), categoryId: 6 },
+        { text: i18n.t('shopping.defaultItems.freshFruits'), categoryId: 0 },
+      ];
+      
+      // Get category IDs
+      const categories = await db.getAllAsync<ShoppingCategory>(
+        'SELECT * FROM shopping_categories ORDER BY \`order\` ASC'
+      );
+      
+      // Insert template items
+      let order = 0;
+      for (const item of weeklyItems) {
+        const catId = categories[item.categoryId]?.id;
+        await db.runAsync(
+          `INSERT INTO template_items (id, templateId, text, categoryId, \`order\`)
+           VALUES (?, ?, ?, ?, ?)`,
+          [(Date.now() + order).toString(), template1Id, item.text, catId || null, order++]
+        );
+      }
+      
+      order = 0;
+      for (const item of partyItems) {
+        const catId = categories[item.categoryId]?.id;
+        await db.runAsync(
+          `INSERT INTO template_items (id, templateId, text, categoryId, \`order\`)
+           VALUES (?, ?, ?, ?, ?)`,
+          [(Date.now() + 1000 + order).toString(), template2Id, item.text, catId || null, order++]
+        );
+      }
+      
+      order = 0;
+      for (const item of breakfastItems) {
+        const catId = categories[item.categoryId]?.id;
+        await db.runAsync(
+          `INSERT INTO template_items (id, templateId, text, categoryId, \`order\`)
+           VALUES (?, ?, ?, ?, ?)`,
+          [(Date.now() + 2000 + order).toString(), template3Id, item.text, catId || null, order++]
+        );
+      }
+      
+      console.log('✅ Default templates seeded');
+    }
+    
+    console.log('✅ Shopping database initialized successfully');
+  } catch (error) {
+    console.error('❌ Error initializing shopping database:', error);
+    console.error('Error details:', JSON.stringify(error, null, 2));
+    db = null; // Reset db on error
+    throw error;
+  }
+};
+
+// ============= LISTS =============
+
+export const getAllLists = async (): Promise<ShoppingList[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<ShoppingList>(
+      'SELECT * FROM shopping_lists ORDER BY updatedAt DESC'
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting all lists:', error);
+    throw error;
+  }
+};
+
+export const getListById = async (id: string): Promise<ShoppingList | null> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getFirstAsync<ShoppingList>(
+      'SELECT * FROM shopping_lists WHERE id = ?',
+      [id]
+    );
+    return result || null;
+  } catch (error) {
+    console.error('Error getting list by id:', error);
+    throw error;
+  }
+};
+
+export const insertList = async (list: Omit<ShoppingList, 'id' | 'createdAt' | 'updatedAt'>): Promise<ShoppingList> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const id = Date.now().toString();
+    const now = new Date().toISOString();
+    
+    await db.runAsync(
+      `INSERT INTO shopping_lists (id, name, itemsCount, completedCount, color, budget, totalPrice, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, list.name, list.itemsCount, list.completedCount, list.color, list.budget || null, list.totalPrice || 0, now, now]
+    );
+    
+    return {
+      id,
+      ...list,
+      totalPrice: list.totalPrice || 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    console.error('Error inserting list:', error);
+    throw error;
+  }
+};
+
+export const updateList = async (id: string, updates: Partial<ShoppingList>): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    
+    if (updates.name !== undefined) {
+      setClauses.push('name = ?');
+      values.push(updates.name);
+    }
+    if (updates.itemsCount !== undefined) {
+      setClauses.push('itemsCount = ?');
+      values.push(updates.itemsCount);
+    }
+    if (updates.completedCount !== undefined) {
+      setClauses.push('completedCount = ?');
+      values.push(updates.completedCount);
+    }
+    if (updates.color !== undefined) {
+      setClauses.push('color = ?');
+      values.push(updates.color);
+    }
+    if (updates.budget !== undefined) {
+      setClauses.push('budget = ?');
+      values.push(updates.budget);
+    }
+    if (updates.totalPrice !== undefined) {
+      setClauses.push('totalPrice = ?');
+      values.push(updates.totalPrice);
+    }
+    
+    setClauses.push('updatedAt = ?');
+    values.push(new Date().toISOString());
+    values.push(id);
+    
+    await db.runAsync(
+      `UPDATE shopping_lists SET ${setClauses.join(', ')} WHERE id = ?`,
+      values
+    );
+  } catch (error) {
+    console.error('Error updating list:', error);
+    throw error;
+  }
+};
+
+export const deleteList = async (id: string): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    // Delete items first (cascade should handle this, but explicit is better)
+    await db.runAsync('DELETE FROM shopping_items WHERE listId = ?', [id]);
+    await db.runAsync('DELETE FROM shopping_lists WHERE id = ?', [id]);
+  } catch (error) {
+    console.error('Error deleting list:', error);
+    throw error;
+  }
+};
+
+// ============= ITEMS =============
+
+export const getItemsByListId = async (listId: string): Promise<ShoppingItem[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<ShoppingItem>(
+      'SELECT * FROM shopping_items WHERE listId = ? ORDER BY `order` ASC',
+      [listId]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting items by list id:', error);
+    throw error;
+  }
+};
+
+export const insertItem = async (item: Omit<ShoppingItem, 'id' | 'createdAt' | 'order'>): Promise<ShoppingItem> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const id = Date.now().toString();
+    const now = new Date().toISOString();
+    
+    // Get current max order
+    const maxOrderResult = await db.getFirstAsync<{ maxOrder: number | null }>(
+      'SELECT MAX(`order`) as maxOrder FROM shopping_items WHERE listId = ?',
+      [item.listId]
+    );
+    const order = (maxOrderResult?.maxOrder ?? -1) + 1;
+    
+    await db.runAsync(
+      `INSERT INTO shopping_items (id, listId, text, checked, categoryId, price, quantity, \`order\`, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, item.listId, item.text, item.checked, item.categoryId || null, item.price || null, item.quantity || 1, order, now]
+    );
+    
+    // Update list counts and total price
+    await updateListCountsInternal(item.listId);
+    await updateListTotalPrice(item.listId);
+    
+    return {
+      id,
+      ...item,
+      quantity: item.quantity || 1,
+      order,
+      createdAt: now,
+    };
+  } catch (error) {
+    console.error('Error inserting item:', error);
+    throw error;
+  }
+};
+
+export const updateItem = async (id: string, updates: Partial<ShoppingItem>): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    
+    if (updates.text !== undefined) {
+      setClauses.push('text = ?');
+      values.push(updates.text);
+    }
+    if (updates.checked !== undefined) {
+      setClauses.push('checked = ?');
+      values.push(updates.checked);
+    }
+    if (updates.categoryId !== undefined) {
+      setClauses.push('categoryId = ?');
+      values.push(updates.categoryId || null);
+    }
+    if (updates.order !== undefined) {
+      setClauses.push('`order` = ?');
+      values.push(updates.order);
+    }
+    if (updates.price !== undefined) {
+      setClauses.push('price = ?');
+      values.push(updates.price);
+    }
+    if (updates.quantity !== undefined) {
+      setClauses.push('quantity = ?');
+      values.push(updates.quantity);
+    }
+    
+    values.push(id);
+    
+    await db.runAsync(
+      `UPDATE shopping_items SET ${setClauses.join(', ')} WHERE id = ?`,
+      values
+    );
+    
+    // Update list counts and total price if needed
+    const item = await db.getFirstAsync<ShoppingItem>(
+      'SELECT * FROM shopping_items WHERE id = ?',
+      [id]
+    );
+    if (item) {
+      if (updates.checked !== undefined) {
+        await updateListCountsInternal(item.listId);
+        // Add to history when item is checked (purchased)
+        if (updates.checked === 1) {
+          await addToHistory(item);
+        }
+      }
+      if (updates.price !== undefined || updates.quantity !== undefined) {
+        await updateListTotalPrice(item.listId);
+      }
+    }
+  } catch (error) {
+    console.error('Error updating item:', error);
+    throw error;
+  }
+};
+
+export const deleteItem = async (id: string): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const item = await db.getFirstAsync<ShoppingItem>(
+      'SELECT listId, `order` FROM shopping_items WHERE id = ?',
+      [id]
+    );
+    
+    if (!item) return;
+    
+    await db.runAsync('DELETE FROM shopping_items WHERE id = ?', [id]);
+    
+    // Reorder remaining items
+    await db.runAsync(
+      'UPDATE shopping_items SET `order` = `order` - 1 WHERE listId = ? AND `order` > ?',
+      [item.listId, item.order]
+    );
+    
+    await updateListCountsInternal(item.listId);
+    await updateListTotalPrice(item.listId);
+  } catch (error) {
+    console.error('Error deleting item:', error);
+    throw error;
+  }
+};
+
+export const reorderItems = async (listId: string, itemIds: string[]): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    await db.withTransactionAsync(async () => {
+      for (let i = 0; i < itemIds.length; i++) {
+        await db!.runAsync(
+          'UPDATE shopping_items SET `order` = ? WHERE id = ?',
+          [i, itemIds[i]]
+        );
+      }
+    });
+  } catch (error) {
+    console.error('Error reordering items:', error);
+    throw error;
+  }
+};
+
+export const clearCompletedItems = async (listId: string): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    await db.runAsync(
+      'DELETE FROM shopping_items WHERE listId = ? AND checked = 1',
+      [listId]
+    );
+    
+    // Reorder remaining items
+    const items = await getItemsByListId(listId);
+    await reorderItems(listId, items.map(item => item.id));
+    
+    await updateListCountsInternal(listId);
+    await updateListTotalPrice(listId);
+  } catch (error) {
+    console.error('Error clearing completed items:', error);
+    throw error;
+  }
+};
+
+// ============= CATEGORIES =============
+
+export const getAllCategories = async (): Promise<ShoppingCategory[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<ShoppingCategory>(
+      'SELECT * FROM shopping_categories ORDER BY `order` ASC'
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting all categories:', error);
+    throw error;
+  }
+};
+
+export const getCategoryById = async (id: string): Promise<ShoppingCategory | null> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getFirstAsync<ShoppingCategory>(
+      'SELECT * FROM shopping_categories WHERE id = ?',
+      [id]
+    );
+    return result || null;
+  } catch (error) {
+    console.error('Error getting category by id:', error);
+    throw error;
+  }
+};
+
+export const insertCategory = async (category: Omit<ShoppingCategory, 'id'>): Promise<ShoppingCategory> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const id = Date.now().toString();
+    
+    await db.runAsync(
+      `INSERT INTO shopping_categories (id, name, icon, color, \`order\`)
+       VALUES (?, ?, ?, ?, ?)`,
+      [id, category.name, category.icon, category.color, category.order]
+    );
+    
+    return { id, ...category };
+  } catch (error) {
+    console.error('Error inserting category:', error);
+    throw error;
+  }
+};
+
+export const updateCategory = async (id: string, updates: Partial<ShoppingCategory>): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    
+    if (updates.name !== undefined) {
+      setClauses.push('name = ?');
+      values.push(updates.name);
+    }
+    if (updates.icon !== undefined) {
+      setClauses.push('icon = ?');
+      values.push(updates.icon);
+    }
+    if (updates.color !== undefined) {
+      setClauses.push('color = ?');
+      values.push(updates.color);
+    }
+    if (updates.order !== undefined) {
+      setClauses.push('`order` = ?');
+      values.push(updates.order);
+    }
+    
+    values.push(id);
+    
+    await db.runAsync(
+      `UPDATE shopping_categories SET ${setClauses.join(', ')} WHERE id = ?`,
+      values
+    );
+  } catch (error) {
+    console.error('Error updating category:', error);
+    throw error;
+  }
+};
+
+export const deleteCategory = async (id: string): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    // Items will have categoryId set to NULL due to ON DELETE SET NULL
+    await db.runAsync('DELETE FROM shopping_categories WHERE id = ?', [id]);
+  } catch (error) {
+    console.error('Error deleting category:', error);
+    throw error;
+  }
+};
+
+export const getItemsByCategory = async (listId: string, categoryId: string): Promise<ShoppingItem[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<ShoppingItem>(
+      'SELECT * FROM shopping_items WHERE listId = ? AND categoryId = ? ORDER BY `order` ASC',
+      [listId, categoryId]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting items by category:', error);
+    throw error;
+  }
+};
+
+export const getItemsWithoutCategory = async (listId: string): Promise<ShoppingItem[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<ShoppingItem>(
+      'SELECT * FROM shopping_items WHERE listId = ? AND categoryId IS NULL ORDER BY `order` ASC',
+      [listId]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting items without category:', error);
+    throw error;
+  }
+};
+
+// ============= UTILITIES =============
+
+const updateListCountsInternal = async (listId: string): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const counts = await db.getFirstAsync<{ total: number; completed: number }>(
+      `SELECT 
+        COUNT(*) as total,
+        SUM(CASE WHEN checked = 1 THEN 1 ELSE 0 END) as completed
+       FROM shopping_items 
+       WHERE listId = ?`,
+      [listId]
+    );
+    
+    if (counts) {
+      await updateList(listId, {
+        itemsCount: counts.total,
+        completedCount: counts.completed,
+      });
+    }
+  } catch (error) {
+    console.error('Error updating list counts:', error);
+    throw error;
+  }
+};
+
+const updateListTotalPrice = async (listId: string): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getFirstAsync<{ totalPrice: number | null }>(
+      `SELECT SUM(COALESCE(price, 0) * COALESCE(quantity, 1)) as totalPrice
+       FROM shopping_items 
+       WHERE listId = ?`,
+      [listId]
+    );
+    
+    await updateList(listId, {
+      totalPrice: result?.totalPrice || 0,
+    });
+  } catch (error) {
+    console.error('Error updating list total price:', error);
+    throw error;
+  }
+};
+
+export const clearAllData = async (): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    await db.execAsync(`
+      DELETE FROM shopping_items;
+      DELETE FROM shopping_lists;
+    `);
+    console.log('✅ All shopping data cleared');
+  } catch (error) {
+    console.error('Error clearing all data:', error);
+    throw error;
+  }
+};
+
+// ============= HISTORY =============
+
+const addToHistory = async (item: ShoppingItem): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    // Check if item already exists in history
+    const existing = await db.getFirstAsync<ItemHistory>(
+      'SELECT * FROM item_history WHERE LOWER(text) = LOWER(?)',
+      [item.text]
+    );
+    
+    if (existing) {
+      // Update existing history entry
+      const newTotalPrice = (existing.avgPrice || 0) * existing.purchaseCount + (item.price || 0);
+      const newCount = existing.purchaseCount + 1;
+      const newAvgPrice = item.price ? newTotalPrice / newCount : existing.avgPrice;
+      
+      await db.runAsync(
+        `UPDATE item_history 
+         SET purchaseCount = ?, lastPurchased = ?, totalPrice = ?, categoryId = ?
+         WHERE id = ?`,
+        [newCount, new Date().toISOString(), newTotalPrice, item.categoryId || existing.categoryId || null, existing.id]
+      );
+    } else {
+      // Create new history entry
+      const id = Date.now().toString();
+      await db.runAsync(
+        `INSERT INTO item_history (id, text, categoryId, purchaseCount, lastPurchased, totalPrice)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, item.text, item.categoryId || null, 1, new Date().toISOString(), item.price || 0]
+      );
+    }
+  } catch (error) {
+    console.error('Error adding to history:', error);
+  }
+};
+
+export const getFrequentItems = async (limit: number = 20): Promise<ItemSuggestion[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<any>(
+      `SELECT 
+        text,
+        categoryId,
+        CASE WHEN totalPrice > 0 THEN totalPrice / purchaseCount ELSE NULL END as avgPrice,
+        purchaseCount as frequency
+       FROM item_history 
+       ORDER BY purchaseCount DESC, lastPurchased DESC
+       LIMIT ?`,
+      [limit]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting frequent items:', error);
+    return [];
+  }
+};
+
+export const getRecentItems = async (limit: number = 10): Promise<ItemSuggestion[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<any>(
+      `SELECT 
+        text,
+        categoryId,
+        CASE WHEN totalPrice > 0 THEN totalPrice / purchaseCount ELSE NULL END as avgPrice,
+        purchaseCount as frequency
+       FROM item_history 
+       ORDER BY lastPurchased DESC
+       LIMIT ?`,
+      [limit]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting recent items:', error);
+    return [];
+  }
+};
+
+export const getSuggestionsByCategory = async (categoryId: string, limit: number = 10): Promise<ItemSuggestion[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<any>(
+      `SELECT 
+        text,
+        categoryId,
+        CASE WHEN totalPrice > 0 THEN totalPrice / purchaseCount ELSE NULL END as avgPrice,
+        purchaseCount as frequency
+       FROM item_history 
+       WHERE categoryId = ?
+       ORDER BY purchaseCount DESC
+       LIMIT ?`,
+      [categoryId, limit]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting suggestions by category:', error);
+    return [];
+  }
+};
+
+export const searchHistory = async (query: string, limit: number = 10): Promise<ItemSuggestion[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<any>(
+      `SELECT 
+        text,
+        categoryId,
+        CASE WHEN totalPrice > 0 THEN totalPrice / purchaseCount ELSE NULL END as avgPrice,
+        purchaseCount as frequency
+       FROM item_history 
+       WHERE LOWER(text) LIKE LOWER(?)
+       ORDER BY purchaseCount DESC
+       LIMIT ?`,
+      [`%${query}%`, limit]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error searching history:', error);
+    return [];
+  }
+};
+
+// ============= TEMPLATES =============
+
+export const getAllTemplates = async (): Promise<ShoppingTemplate[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<ShoppingTemplate>(
+      'SELECT * FROM shopping_templates ORDER BY updatedAt DESC'
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting all templates:', error);
+    throw error;
+  }
+};
+
+export const getTemplateById = async (id: string): Promise<ShoppingTemplate | null> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getFirstAsync<ShoppingTemplate>(
+      'SELECT * FROM shopping_templates WHERE id = ?',
+      [id]
+    );
+    return result || null;
+  } catch (error) {
+    console.error('Error getting template by id:', error);
+    throw error;
+  }
+};
+
+export const getTemplateItems = async (templateId: string): Promise<TemplateItem[]> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const result = await db.getAllAsync<TemplateItem>(
+      'SELECT * FROM template_items WHERE templateId = ? ORDER BY `order` ASC',
+      [templateId]
+    );
+    return result;
+  } catch (error) {
+    console.error('Error getting template items:', error);
+    throw error;
+  }
+};
+
+export const insertTemplate = async (
+  template: Omit<ShoppingTemplate, 'id' | 'createdAt' | 'updatedAt'>,
+  items: Omit<TemplateItem, 'id' | 'templateId' | 'order'>[]
+): Promise<ShoppingTemplate> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const id = Date.now().toString();
+    const now = new Date().toISOString();
+    
+    await db.runAsync(
+      `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, template.name, template.icon, template.color, items.length, now, now]
+    );
+    
+    // Insert items
+    for (let i = 0; i < items.length; i++) {
+      await db.runAsync(
+        `INSERT INTO template_items (id, templateId, text, categoryId, \`order\`)
+         VALUES (?, ?, ?, ?, ?)`,
+        [(Date.now() + i).toString(), id, items[i].text, items[i].categoryId || null, i]
+      );
+    }
+    
+    return {
+      id,
+      ...template,
+      itemsCount: items.length,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    console.error('Error inserting template:', error);
+    throw error;
+  }
+};
+
+export const updateTemplate = async (id: string, updates: Partial<ShoppingTemplate>): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    const setClauses: string[] = [];
+    const values: any[] = [];
+    
+    if (updates.name !== undefined) {
+      setClauses.push('name = ?');
+      values.push(updates.name);
+    }
+    if (updates.icon !== undefined) {
+      setClauses.push('icon = ?');
+      values.push(updates.icon);
+    }
+    if (updates.color !== undefined) {
+      setClauses.push('color = ?');
+      values.push(updates.color);
+    }
+    if (updates.itemsCount !== undefined) {
+      setClauses.push('itemsCount = ?');
+      values.push(updates.itemsCount);
+    }
+    
+    setClauses.push('updatedAt = ?');
+    values.push(new Date().toISOString());
+    values.push(id);
+    
+    await db.runAsync(
+      `UPDATE shopping_templates SET ${setClauses.join(', ')} WHERE id = ?`,
+      values
+    );
+  } catch (error) {
+    console.error('Error updating template:', error);
+    throw error;
+  }
+};
+
+export const deleteTemplate = async (id: string): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    await db.runAsync('DELETE FROM template_items WHERE templateId = ?', [id]);
+    await db.runAsync('DELETE FROM shopping_templates WHERE id = ?', [id]);
+  } catch (error) {
+    console.error('Error deleting template:', error);
+    throw error;
+  }
+};
+
+export const createListFromTemplate = async (templateId: string): Promise<ShoppingList> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    // Get template
+    const template = await getTemplateById(templateId);
+    if (!template) throw new Error('Template not found');
+    
+    // Create new list
+    const list = await insertList({
+      name: template.name,
+      itemsCount: 0,
+      completedCount: 0,
+      color: template.color,
+      totalPrice: 0,
+    });
+    
+    // Get template items
+    const templateItems = await getTemplateItems(templateId);
+    
+    // Create items for the new list
+    for (const templateItem of templateItems) {
+      await insertItem({
+        listId: list.id,
+        text: templateItem.text,
+        checked: 0,
+        categoryId: templateItem.categoryId,
+        quantity: 1,
+      });
+    }
+    
+    return list;
+  } catch (error) {
+    console.error('Error creating list from template:', error);
+    throw error;
+  }
+};
+
+export const saveListAsTemplate = async (
+  listId: string,
+  templateName: string,
+  icon: string,
+  color: string
+): Promise<ShoppingTemplate> => {
+  if (!db) throw new Error('Database not initialized');
+  
+  try {
+    // Get list items
+    const items = await getItemsByListId(listId);
+    
+    // Create template items (without checked status)
+    const templateItems = items.map(item => ({
+      text: item.text,
+      categoryId: item.categoryId,
+    }));
+    
+    return await insertTemplate(
+      { name: templateName, icon, color, itemsCount: items.length },
+      templateItems
+    );
+  } catch (error) {
+    console.error('Error saving list as template:', error);
+    throw error;
+  }
+};

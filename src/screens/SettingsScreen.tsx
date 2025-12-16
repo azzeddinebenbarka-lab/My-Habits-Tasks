@@ -1,0 +1,658 @@
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, ActivityIndicator, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as NavigationBar from 'expo-navigation-bar';
+import { colors, typography } from '../theme';
+import { useTranslation } from '../i18n';
+import { useTheme } from '../contexts/ThemeContext';
+import { notificationService } from '../services/notificationService';
+import { authService } from '../services/authService';
+import { exportAllData, importData, createAutoBackup, getBackupFiles } from '../services/exportService';
+
+export default function SettingsScreen() {
+  const { t, language, setLanguage } = useTranslation();
+  const { theme, themeMode, setThemeMode } = useTheme();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [scheduledCount, setScheduledCount] = useState(0);
+  const [backupCount, setBackupCount] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [immersiveModeEnabled, setImmersiveModeEnabled] = useState(false);
+  const currentUser = authService.getCurrentUser();
+
+  const handleThemeChange = async (mode: 'light' | 'dark' | 'auto') => {
+    await setThemeMode(mode);
+  };
+
+  useEffect(() => {
+    checkNotificationStatus();
+    checkBackupStatus();
+    checkImmersiveMode();
+  }, []);
+
+  const checkNotificationStatus = async () => {
+    const scheduled = await notificationService.getScheduledNotifications();
+    setScheduledCount(scheduled.length);
+  };
+
+  const checkImmersiveMode = async () => {
+    if (Platform.OS === 'android') {
+      try {
+        const visibility = await NavigationBar.getVisibilityAsync();
+        setImmersiveModeEnabled(visibility === 'hidden');
+      } catch (error) {
+        console.error('Error checking immersive mode:', error);
+      }
+    }
+  };
+
+  const checkBackupStatus = async () => {
+    try {
+      const backups = await getBackupFiles();
+      setBackupCount(backups.length);
+    } catch (error) {
+      console.error('Error checking backups:', error);
+    }
+  };
+
+  const handleExportData = async () => {
+    try {
+      setIsExporting(true);
+      const success = await exportAllData();
+      if (success) {
+        Alert.alert(
+          t('settings.exportSuccess'),
+          t('settings.exportSuccessMsg')
+        );
+        await checkBackupStatus();
+      } else {
+        Alert.alert(
+          t('common.error'),
+          t('settings.exportError')
+        );
+      }
+    } catch (error) {
+      console.error('Export error:', error);
+      Alert.alert(
+        t('common.error'),
+        t('settings.importError')
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleImportData = async () => {
+    Alert.alert(
+      t('settings.importConfirm'),
+      t('settings.importConfirmMsg'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.confirm'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setIsImporting(true);
+              const success = await importData();
+              if (success) {
+                Alert.alert(
+                  t('settings.importSuccess'),
+                  t('settings.importSuccessMsg')
+                );
+              } else {
+                Alert.alert(
+                  t('common.error'),
+                  t('settings.importCancelled')
+                );
+              }
+            } catch (error) {
+              console.error('Import error:', error);
+              Alert.alert(
+                t('common.error'),
+                t('settings.importError')
+              );
+            } finally {
+              setIsImporting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleCreateBackup = async () => {
+    try {
+      const success = await createAutoBackup();
+      if (success) {
+        Alert.alert(
+          t('settings.backupCreated'),
+          t('settings.backupCreatedMsg')
+        );
+        await checkBackupStatus();
+      } else {
+        Alert.alert(
+          t('common.error'),
+          t('settings.backupError')
+        );
+      }
+    } catch (error) {
+      console.error('Backup error:', error);
+      Alert.alert(
+        t('common.error'),
+        t('settings.backupErrorMsg')
+      );
+    }
+  };
+
+  const handleLanguageChange = (lang: 'fr' | 'en') => {
+    setLanguage(lang);
+  };
+
+  const handleNotificationsToggle = async (value: boolean) => {
+    if (value) {
+      const granted = await notificationService.requestPermissions();
+      if (granted) {
+        setNotificationsEnabled(true);
+        Alert.alert(
+          t('common.success'),
+          t('settings.notificationsEnabledMsg')
+        );
+      } else {
+        Alert.alert(
+          t('common.error'),
+          t('settings.permissionDeniedMsg')
+        );
+      }
+    } else {
+      Alert.alert(
+        t('settings.disableNotifications'),
+        t('settings.cancelRemindersMsg'),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('common.confirm'),
+            style: 'destructive',
+            onPress: async () => {
+              await notificationService.cancelAllNotifications();
+              setNotificationsEnabled(false);
+              setScheduledCount(0);
+            },
+          },
+        ]
+      );
+    }
+  };
+
+  const handleTestNotification = async () => {
+    await notificationService.sendImmediateNotification(
+      `🔔 ${t('settings.testNotifTitle')}`,
+      t('settings.testNotifMsg')
+    );
+  };
+
+  const handleImmersiveModeToggle = async (value: boolean) => {
+    if (Platform.OS === 'android') {
+      try {
+        if (value) {
+          await NavigationBar.setVisibilityAsync('hidden');
+          await NavigationBar.setBehaviorAsync('overlay-swipe');
+          Alert.alert(
+            t('settings.immersiveModeEnabled'),
+            t('settings.immersiveModeEnabledDesc')
+          );
+        } else {
+          await NavigationBar.setVisibilityAsync('visible');
+          Alert.alert(
+            t('settings.immersiveModeDisabled'),
+            t('settings.immersiveModeDisabledDesc')
+          );
+        }
+        setImmersiveModeEnabled(value);
+      } catch (error) {
+        console.error('Error toggling immersive mode:', error);
+        Alert.alert(t('common.error'), t('settings.immersiveModeError'));
+      }
+    }
+  };
+
+  const handleLogout = () => {
+    Alert.alert(
+      t('auth.logout'),
+      t('auth.logoutConfirm'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('auth.logout'),
+          style: 'destructive',
+          onPress: async () => {
+            await authService.logout();
+            Alert.alert(
+              t('common.success'),
+              t('auth.restartAppMsg')
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const dynamicStyles = styles(theme);
+
+  return (
+    <SafeAreaView style={dynamicStyles.container}>
+      <View style={dynamicStyles.header}>
+        <Text style={dynamicStyles.title}>{t('settings.title')}</Text>
+      </View>
+
+      <ScrollView style={dynamicStyles.content}>
+        {/* User Info */}
+        {currentUser && (
+          <View style={dynamicStyles.section}>
+            <View style={dynamicStyles.userCard}>
+              <View style={dynamicStyles.userAvatar}>
+                <Ionicons name="person" size={32} color={theme.primary} />
+              </View>
+              <View style={dynamicStyles.userInfo}>
+                <Text style={dynamicStyles.userName}>{currentUser.name}</Text>
+                <Text style={dynamicStyles.userEmail}>{currentUser.email}</Text>
+              </View>
+            </View>
+          </View>
+        )}
+        <View style={dynamicStyles.section}>
+          <Text style={dynamicStyles.sectionTitle}>{t('settings.language')} / Langue</Text>
+          
+          <TouchableOpacity
+            style={[dynamicStyles.languageOption, language === 'fr' && dynamicStyles.languageOptionActive]}
+            onPress={() => handleLanguageChange('fr')}
+          >
+            <View style={dynamicStyles.languageInfo}>
+              <Text style={dynamicStyles.languageFlag}>🇫🇷</Text>
+              <Text style={dynamicStyles.languageName}>Français</Text>
+            </View>
+            {language === 'fr' && (
+              <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[dynamicStyles.languageOption, language === 'en' && dynamicStyles.languageOptionActive]}
+            onPress={() => handleLanguageChange('en')}
+          >
+            <View style={dynamicStyles.languageInfo}>
+              <Text style={dynamicStyles.languageFlag}>🇬🇧</Text>
+              <Text style={dynamicStyles.languageName}>English</Text>
+            </View>
+            {language === 'en' && (
+              <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {/* Theme Section */}
+        <View style={dynamicStyles.section}>
+          <Text style={dynamicStyles.sectionTitle}>{t('settings.theme')}</Text>
+          
+          <TouchableOpacity
+            style={[dynamicStyles.languageOption, themeMode === 'light' && dynamicStyles.languageOptionActive]}
+            onPress={() => handleThemeChange('light')}
+          >
+            <View style={dynamicStyles.themeInfo}>
+              <Ionicons name="sunny" size={24} color={theme.primary} />
+              <Text style={dynamicStyles.languageName}>{t('settings.light')}</Text>
+            </View>
+            {themeMode === 'light' && (
+              <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[dynamicStyles.languageOption, themeMode === 'dark' && dynamicStyles.languageOptionActive]}
+            onPress={() => handleThemeChange('dark')}
+          >
+            <View style={dynamicStyles.themeInfo}>
+              <Ionicons name="moon" size={24} color={theme.primary} />
+              <Text style={dynamicStyles.languageName}>{t('settings.dark')}</Text>
+            </View>
+            {themeMode === 'dark' && (
+              <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[dynamicStyles.languageOption, themeMode === 'auto' && dynamicStyles.languageOptionActive]}
+            onPress={() => handleThemeChange('auto')}
+          >
+            <View style={dynamicStyles.themeInfo}>
+              <Ionicons name="phone-portrait" size={24} color={theme.primary} />
+              <Text style={dynamicStyles.languageName}>{t('settings.auto')}</Text>
+            </View>
+            {themeMode === 'auto' && (
+              <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+            )}
+          </TouchableOpacity>
+        </View>
+
+        <View style={dynamicStyles.infoCard}>
+          <Ionicons name="information-circle" size={20} color={theme.info} />
+          <Text style={dynamicStyles.infoText}>
+            {t('settings.infoRestart')}
+          </Text>
+        </View>
+
+        {/* Immersive Mode Section - Android only */}
+        {Platform.OS === 'android' && (
+          <View style={dynamicStyles.section}>
+            <Text style={dynamicStyles.sectionTitle}>
+              {t('settings.display')}
+            </Text>
+
+            <View style={dynamicStyles.settingRow}>
+              <View style={dynamicStyles.settingInfo}>
+                <Ionicons name="expand" size={24} color={theme.primary} />
+                <View style={{ marginLeft: 16, flex: 1 }}>
+                  <Text style={dynamicStyles.settingLabel}>
+                    {t('settings.immersiveMode')}
+                  </Text>
+                  <Text style={dynamicStyles.settingDescription}>
+                    {t('settings.immersiveModeDesc')}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={immersiveModeEnabled}
+                onValueChange={handleImmersiveModeToggle}
+                trackColor={{ false: colors.border, true: colors.primary + '50' }}
+                thumbColor={immersiveModeEnabled ? colors.primary : colors.textSecondary}
+              />
+            </View>
+          </View>
+        )}
+
+        <View style={dynamicStyles.section}>
+          <Text style={dynamicStyles.sectionTitle}>
+            {t('settings.notifications')}
+          </Text>
+
+          <View style={dynamicStyles.settingRow}>
+            <View style={dynamicStyles.settingInfo}>
+              <Ionicons name="notifications" size={24} color={theme.primary} />
+              <Text style={dynamicStyles.settingLabel}>
+                {t('settings.enableNotifications')}
+              </Text>
+            </View>
+            <Switch
+              value={notificationsEnabled}
+              onValueChange={handleNotificationsToggle}
+              trackColor={{ false: colors.border, true: colors.primary + '50' }}
+              thumbColor={notificationsEnabled ? colors.primary : colors.textSecondary}
+            />
+          </View>
+
+          {scheduledCount > 0 && (
+            <View style={dynamicStyles.infoCard}>
+              <Ionicons name="time" size={20} color={theme.info} />
+              <Text style={dynamicStyles.infoText}>
+                {scheduledCount} {t('settings.remindersScheduled')}
+              </Text>
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={dynamicStyles.testButton}
+            onPress={handleTestNotification}
+          >
+            <Ionicons name="paper-plane" size={20} color={theme.primary} />
+            <Text style={dynamicStyles.testButtonText}>
+              {t('settings.testNotifications')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Data Management */}
+        <View style={dynamicStyles.section}>
+          <Text style={dynamicStyles.sectionTitle}>
+            {t('settings.dataManagement')}
+          </Text>
+
+          {backupCount > 0 && (
+            <View style={dynamicStyles.infoCard}>
+              <Ionicons name="archive" size={20} color={theme.info} />
+              <Text style={dynamicStyles.infoText}>
+                {backupCount} {t('settings.backupsAvailable')}
+              </Text>
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={dynamicStyles.dataButton}
+            onPress={handleExportData}
+            disabled={isExporting}
+          >
+            {isExporting ? (
+              <ActivityIndicator size="small" color={theme.primary} />
+            ) : (
+              <Ionicons name="cloud-upload-outline" size={24} color={theme.primary} />
+            )}
+            <Text style={dynamicStyles.dataButtonText}>
+              {t('settings.exportAllData')}
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={dynamicStyles.dataButton}
+            onPress={handleImportData}
+            disabled={isImporting}
+          >
+            {isImporting ? (
+              <ActivityIndicator size="small" color={theme.primary} />
+            ) : (
+              <Ionicons name="cloud-download-outline" size={24} color={theme.primary} />
+            )}
+            <Text style={dynamicStyles.dataButtonText}>
+              {t('settings.importData')}
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={dynamicStyles.dataButton}
+            onPress={handleCreateBackup}
+          >
+            <Ionicons name="save-outline" size={24} color={theme.primary} />
+            <Text style={dynamicStyles.dataButtonText}>
+              {t('settings.createBackup')}
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Logout */}
+        <View style={dynamicStyles.section}>
+          <TouchableOpacity
+            style={dynamicStyles.logoutButton}
+            onPress={handleLogout}
+          >
+            <Ionicons name="log-out-outline" size={20} color={theme.error} />
+            <Text style={dynamicStyles.logoutButtonText}>
+              {t('auth.logout')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = (theme: any) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.background,
+  },
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 10,
+  },
+  title: {
+    ...typography.h1,
+    color: theme.text,
+  },
+  content: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  section: {
+    marginTop: 20,
+  },
+  sectionTitle: {
+    ...typography.h3,
+    color: theme.text,
+    marginBottom: 16,
+  },
+  languageOption: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 12,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  languageOptionActive: {
+    borderColor: theme.primary,
+  },
+  languageInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  themeInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  languageFlag: {
+    fontSize: 32,
+    marginRight: 16,
+  },
+  languageName: {
+    ...typography.h3,
+    color: theme.text,
+  },
+  infoCard: {
+    flexDirection: 'row',
+    backgroundColor: theme.info + '20',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 20,
+    alignItems: 'flex-start',
+  },
+  infoText: {
+    ...typography.body,
+    color: theme.text,
+    marginLeft: 12,
+    flex: 1,
+  },
+  settingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 12,
+  },
+  settingInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  settingLabel: {
+    ...typography.h3,
+    color: theme.text,
+  },
+  settingDescription: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    marginTop: 4,
+  },
+  testButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.primary + '20',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 12,
+  },
+  testButtonText: {
+    ...typography.body,
+    color: theme.primary,
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  userCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 16,
+    padding: 20,
+  },
+  userAvatar: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: theme.primary + '20',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userInfo: {
+    marginLeft: 16,
+    flex: 1,
+  },
+  userName: {
+    ...typography.h3,
+    color: theme.text,
+    marginBottom: 4,
+  },
+  userEmail: {
+    ...typography.body,
+    color: theme.textSecondary,
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.error + '10',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: theme.error + '30',
+  },
+  logoutButtonText: {
+    ...typography.body,
+    color: theme.error,
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  dataButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 12,
+  },
+  dataButtonText: {
+    ...typography.body,
+    color: theme.text,
+    fontWeight: '600',
+    marginLeft: 16,
+    flex: 1,
+  },
+});

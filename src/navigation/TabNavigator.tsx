@@ -11,6 +11,7 @@ import {
   NotesScreen,
   ShoppingListScreen,
   FocusScreen,
+  MealPlanScreen,
 } from '../screens';
 
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -21,13 +22,14 @@ export default function TabNavigator() {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
+        lazy: true,
         tabBarStyle: {
           backgroundColor: colors.background,
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: 90,
-          paddingBottom: 25,
-          paddingTop: 10,
+          height: 60,
+          paddingBottom: 5,
+          paddingTop: 5,
         },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSecondary,
@@ -82,6 +84,14 @@ export default function TabNavigator() {
         options={{
           tabBarLabel: t('tabs.focus'),
           tabBarIcon: ({ color, size }) => <Ionicons name="timer" size={size} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="MealPlan"
+        component={MealPlanScreen}
+        options={{
+          tabBarLabel: 'Repas',
+          tabBarIcon: ({ color, size }) => <Ionicons name="restaurant" size={size} color={color} />,
         }}
       />
     </Tab.Navigator>

@@ -61,7 +61,12 @@ export default function EditTaskScreen() {
   const [newCategoryIcon, setNewCategoryIcon] = useState('📁');
   const [newCategoryColor, setNewCategoryColor] = useState('#3B82F6');
 
-  const CATEGORY_ICONS = ['📁', '💼', '🎯', '💡', '🏠', '🎨', '⚡', '🔥', '✨', '🌟'];
+  const CATEGORY_ICONS = [
+    '📁', '💼', '🎯', '💡', '🏠', '🎨', '⚡', '🔥', '✨', '🌟',
+    '📚', '🍎', '⚽', '🎵', '🎮', '💻', '📱', '✈️', '🚗', '🏋️',
+    '🍕', '☕', '🎬', '📷', '🎸', '🏆', '💰', '🎓', '🏥', '🛒',
+    '🌈', '🎁', '🔔', '📧', '🔑', '🌍', '🎪', '🎭', '⭐', '💎'
+  ];
   const CATEGORY_COLORS = ['#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
 
   useEffect(() => {
@@ -179,13 +184,16 @@ export default function EditTaskScreen() {
         {/* Title Input */}
         <View style={dynamicStyles.section}>
           <Text style={dynamicStyles.sectionTitle}>{t('tasks.title_field')}</Text>
-          <TextInput
-            style={dynamicStyles.input}
-            placeholder={t('tasks.placeholder')}
-            placeholderTextColor={theme.textSecondary}
-            value={title}
-            onChangeText={setTitle}
-          />
+          <View style={dynamicStyles.inputContainer}>
+            <Ionicons name="create-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+            <TextInput
+              style={dynamicStyles.inputField}
+              placeholder={t('tasks.placeholder')}
+              placeholderTextColor={theme.textSecondary}
+              value={title}
+              onChangeText={setTitle}
+            />
+          </View>
         </View>
 
         {/* Date & Time */}
@@ -287,16 +295,24 @@ export default function EditTaskScreen() {
             <View style={dynamicStyles.modalContent}>
               <Text style={dynamicStyles.modalTitle}>Nouvelle catégorie</Text>
               
-              <TextInput
-                style={dynamicStyles.modalInput}
-                placeholder="Nom de la catégorie"
-                placeholderTextColor={theme.textSecondary}
-                value={newCategoryName}
-                onChangeText={setNewCategoryName}
-              />
+              <View style={dynamicStyles.modalInputContainer}>
+                <Ionicons name="folder-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+                <TextInput
+                  style={dynamicStyles.modalInputField}
+                  placeholder="Nom de la catégorie"
+                  placeholderTextColor={theme.textSecondary}
+                  value={newCategoryName}
+                  onChangeText={setNewCategoryName}
+                />
+              </View>
 
               <Text style={dynamicStyles.modalLabel}>Icône</Text>
-              <View style={dynamicStyles.iconGrid}>
+              <ScrollView 
+                style={dynamicStyles.iconScrollView}
+                contentContainerStyle={dynamicStyles.iconGrid}
+                showsVerticalScrollIndicator={false}
+                nestedScrollEnabled={true}
+              >
                 {CATEGORY_ICONS.map(icon => (
                   <TouchableOpacity
                     key={icon}
@@ -309,7 +325,7 @@ export default function EditTaskScreen() {
                     <Text style={dynamicStyles.iconOptionText}>{icon}</Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
 
               <Text style={dynamicStyles.modalLabel}>Couleur</Text>
               <View style={dynamicStyles.colorGrid}>
@@ -481,6 +497,22 @@ const styles = (theme: any) => StyleSheet.create({
     padding: 15,
     borderRadius: 12,
   },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 12,
+    paddingHorizontal: 15,
+  },
+  inputIcon: {
+    marginRight: 10,
+  },
+  inputField: {
+    ...typography.body,
+    color: theme.text,
+    flex: 1,
+    padding: 15,
+  },
   dateTimeContainer: {
     flexDirection: 'row',
     gap: 10,
@@ -573,16 +605,34 @@ const styles = (theme: any) => StyleSheet.create({
     padding: 12,
     marginBottom: 15,
   },
+  modalInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 15,
+  },
+  modalInputField: {
+    flex: 1,
+    ...typography.body,
+    color: theme.text,
+  },
   modalLabel: {
     ...typography.bodyBold,
     color: theme.text,
     marginBottom: 10,
   },
+  iconScrollView: {
+    maxHeight: 200,
+    marginBottom: 15,
+  },
   iconGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
-    marginBottom: 15,
+    paddingBottom: 10,
   },
   iconOption: {
     width: 50,

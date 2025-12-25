@@ -1,0 +1,850 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Modal,
+  TouchableOpacity,
+  ScrollView,
+  TextInput,
+  Alert,
+  Image,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { useTheme } from '../contexts/ThemeContext';
+import { typography } from '../theme';
+import {
+  getIngredientsByMealTemplate,
+  createIngredient,
+  deleteIngredient,
+  getPhotosByMealTemplate,
+  createMealPhoto,
+  deleteMealPhoto,
+  getAllTags,
+  getTagsByMealTemplate,
+  addTagToMealTemplate,
+  removeTagFromMealTemplate,
+  updateMealTemplate,
+} from '../database';
+import { generateId } from '../utils';
+
+interface MealDetailsModalProps {
+  visible: boolean;
+  mealTemplate: any;
+  onClose: () => void;
+  onUpdate?: () => void;
+}
+
+export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
+  visible,
+  mealTemplate,
+  onClose,
+  onUpdate,
+}) => {
+  const { theme } = useTheme();
+  const [activeTab, setActiveTab] = useState<'info' | 'ingredients' | 'steps' | 'photos' | 'tags'>('info');
+  const [ingredients, setIngredients] = useState<any[]>([]);
+  const [photos, setPhotos] = useState<any[]>([]);
+  const [selectedTags, setSelectedTags] = useState<any[]>([]);
+  const [allTags, setAllTags] = useState<any[]>([]);
+  const [steps, setSteps] = useState<string[]>([]);
+  
+  // Ingredient form
+  const [newIngredientName, setNewIngredientName] = useState('');
+  const [newIngredientQuantity, setNewIngredientQuantity] = useState('');
+  const [newIngredientUnit, setNewIngredientUnit] = useState('');
+  const [showIngredientForm, setShowIngredientForm] = useState(false);
+
+  // Step form
+  const [newStep, setNewStep] = useState('');
+  const [editingStepIndex, setEditingStepIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (visible && mealTemplate) {
+      loadData();
+    }
+  }, [visible, mealTemplate]);
+
+  const loadData = () => {
+    // Load ingredients
+    const ingredientsData = getIngredientsByMealTemplate(mealTemplate.id);
+    setIngredients(ingredientsData as any[]);
+
+    // Load photos
+    const photosData = getPhotosByMealTemplate(mealTemplate.id);
+    setPhotos(photosData as any[]);
+
+    // Load tags
+    const allTagsData = getAllTags();
+    setAllTags(allTagsData as any[]);
+    const mealTagsData = getTagsByMealTemplate(mealTemplate.id);
+    setSelectedTags(mealTagsData as any[]);
+
+    // Load steps
+    if (mealTemplate.steps) {
+      try {
+        setSteps(JSON.parse(mealTemplate.steps));
+      } catch {
+        setSteps([]);
+      }
+    } else {
+      setSteps([]);
+    }
+  };
+
+  // ===== INGREDIENTS =====
+  const handleAddIngredient = () => {
+    if (!newIngredientName.trim()) {
+      Alert.alert('Erreur', 'Veuillez entrer un nom d\'ingrédient');
+      return;
+    }
+
+    const ingredient = {
+      id: generateId('ingredient_'),
+      meal_template_id: mealTemplate.id,
+      name: newIngredientName.trim(),
+      quantity: newIngredientQuantity.trim(),
+      unit: newIngredientUnit.trim(),
+    };
+
+    createIngredient(ingredient);
+    setNewIngredientName('');
+    setNewIngredientQuantity('');
+    setNewIngredientUnit('');
+    setShowIngredientForm(false);
+    loadData();
+    onUpdate?.();
+  };
+
+  const handleDeleteIngredient = (id: string) => {
+    Alert.alert(
+      'Supprimer l\'ingrédient',
+      'Êtes-vous sûr ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () => {
+            deleteIngredient(id);
+            loadData();
+            onUpdate?.();
+          },
+        },
+      ]
+    );
+  };
+
+  // ===== STEPS =====
+  const handleAddStep = () => {
+    if (!newStep.trim()) return;
+
+    const updatedSteps = editingStepIndex !== null
+      ? steps.map((s, i) => i === editingStepIndex ? newStep.trim() : s)
+      : [...steps, newStep.trim()];
+
+    setSteps(updatedSteps);
+    updateMealTemplate(mealTemplate.id, { steps: JSON.stringify(updatedSteps) });
+    setNewStep('');
+    setEditingStepIndex(null);
+    onUpdate?.();
+  };
+
+  const handleDeleteStep = (index: number) => {
+    const updatedSteps = steps.filter((_, i) => i !== index);
+    setSteps(updatedSteps);
+    updateMealTemplate(mealTemplate.id, { steps: JSON.stringify(updatedSteps) });
+    onUpdate?.();
+  };
+
+  // ===== PHOTOS =====
+  const handlePickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission refusée', 'Nous avons besoin de la permission pour accéder à vos photos');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      const photo = {
+        id: generateId('photo_'),
+        meal_template_id: mealTemplate.id,
+        photo_uri: result.assets[0].uri,
+        created_at: new Date().toISOString(),
+      };
+      createMealPhoto(photo);
+      loadData();
+      onUpdate?.();
+    }
+  };
+
+  const handleTakePhoto = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission refusée', 'Nous avons besoin de la permission pour accéder à la caméra');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      const photo = {
+        id: generateId('photo_'),
+        meal_template_id: mealTemplate.id,
+        photo_uri: result.assets[0].uri,
+        created_at: new Date().toISOString(),
+      };
+      createMealPhoto(photo);
+      loadData();
+      onUpdate?.();
+    }
+  };
+
+  const handleDeletePhoto = (id: string) => {
+    Alert.alert(
+      'Supprimer la photo',
+      'Êtes-vous sûr ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: () => {
+            deleteMealPhoto(id);
+            loadData();
+            onUpdate?.();
+          },
+        },
+      ]
+    );
+  };
+
+  // ===== TAGS =====
+  const handleToggleTag = (tag: any) => {
+    const isSelected = selectedTags.some(t => t.id === tag.id);
+    if (isSelected) {
+      removeTagFromMealTemplate(mealTemplate.id, tag.id);
+    } else {
+      addTagToMealTemplate(mealTemplate.id, tag.id);
+    }
+    loadData();
+    onUpdate?.();
+  };
+
+  const dynamicStyles = styles(theme);
+
+  if (!mealTemplate) return null;
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent={false}
+      onRequestClose={onClose}
+    >
+      <View style={dynamicStyles.container}>
+        {/* Header */}
+        <View style={dynamicStyles.header}>
+          <TouchableOpacity onPress={onClose}>
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
+          </TouchableOpacity>
+          <Text style={dynamicStyles.headerTitle}>{mealTemplate.name}</Text>
+          <View style={{ width: 24 }} />
+        </View>
+
+        {/* Tabs */}
+        <View style={dynamicStyles.tabs}>
+          <TouchableOpacity
+            style={[dynamicStyles.tab, activeTab === 'info' && dynamicStyles.tabActive]}
+            onPress={() => setActiveTab('info')}
+          >
+            <Ionicons name="information-circle" size={20} color={activeTab === 'info' ? theme.primary : theme.textSecondary} />
+            <Text style={[dynamicStyles.tabText, activeTab === 'info' && dynamicStyles.tabTextActive]}>Info</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[dynamicStyles.tab, activeTab === 'ingredients' && dynamicStyles.tabActive]}
+            onPress={() => setActiveTab('ingredients')}
+          >
+            <Ionicons name="nutrition" size={20} color={activeTab === 'ingredients' ? theme.primary : theme.textSecondary} />
+            <Text style={[dynamicStyles.tabText, activeTab === 'ingredients' && dynamicStyles.tabTextActive]}>
+              Ingrédients ({ingredients.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[dynamicStyles.tab, activeTab === 'steps' && dynamicStyles.tabActive]}
+            onPress={() => setActiveTab('steps')}
+          >
+            <Ionicons name="list" size={20} color={activeTab === 'steps' ? theme.primary : theme.textSecondary} />
+            <Text style={[dynamicStyles.tabText, activeTab === 'steps' && dynamicStyles.tabTextActive]}>
+              Étapes ({steps.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[dynamicStyles.tab, activeTab === 'photos' && dynamicStyles.tabActive]}
+            onPress={() => setActiveTab('photos')}
+          >
+            <Ionicons name="camera" size={20} color={activeTab === 'photos' ? theme.primary : theme.textSecondary} />
+            <Text style={[dynamicStyles.tabText, activeTab === 'photos' && dynamicStyles.tabTextActive]}>
+              Photos ({photos.length})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[dynamicStyles.tab, activeTab === 'tags' && dynamicStyles.tabActive]}
+            onPress={() => setActiveTab('tags')}
+          >
+            <Ionicons name="pricetag" size={20} color={activeTab === 'tags' ? theme.primary : theme.textSecondary} />
+            <Text style={[dynamicStyles.tabText, activeTab === 'tags' && dynamicStyles.tabTextActive]}>Tags</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Content */}
+        <ScrollView style={dynamicStyles.content}>
+          {/* INFO TAB */}
+          {activeTab === 'info' && (
+            <View style={dynamicStyles.section}>
+              <Text style={dynamicStyles.sectionTitle}>Informations générales</Text>
+              {mealTemplate.description && (
+                <View style={dynamicStyles.infoRow}>
+                  <Ionicons name="document-text" size={20} color={theme.textSecondary} />
+                  <Text style={dynamicStyles.infoText}>{mealTemplate.description}</Text>
+                </View>
+              )}
+              {mealTemplate.calories && (
+                <View style={dynamicStyles.infoRow}>
+                  <Text style={dynamicStyles.infoIcon}>🔥</Text>
+                  <Text style={dynamicStyles.infoText}>{mealTemplate.calories} kcal</Text>
+                </View>
+              )}
+              {mealTemplate.prepTime && (
+                <View style={dynamicStyles.infoRow}>
+                  <Text style={dynamicStyles.infoIcon}>⏱️</Text>
+                  <Text style={dynamicStyles.infoText}>{mealTemplate.prepTime} minutes de préparation</Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* INGREDIENTS TAB */}
+          {activeTab === 'ingredients' && (
+            <View style={dynamicStyles.section}>
+              <Text style={dynamicStyles.sectionTitle}>Liste des ingrédients</Text>
+              {ingredients.map((ingredient) => (
+                <View key={ingredient.id} style={dynamicStyles.ingredientCard}>
+                  <View style={dynamicStyles.ingredientInfo}>
+                    <Text style={dynamicStyles.ingredientName}>{ingredient.name}</Text>
+                    {(ingredient.quantity || ingredient.unit) && (
+                      <Text style={dynamicStyles.ingredientQuantity}>
+                        {ingredient.quantity} {ingredient.unit}
+                      </Text>
+                    )}
+                  </View>
+                  <TouchableOpacity onPress={() => handleDeleteIngredient(ingredient.id)}>
+                    <Ionicons name="trash-outline" size={20} color="#F44336" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              {showIngredientForm ? (
+                <View style={dynamicStyles.form}>
+                  <View style={dynamicStyles.inputContainer}>
+                    <Ionicons name="nutrition-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+                    <TextInput
+                      style={dynamicStyles.inputField}
+                      placeholder="Nom de l'ingrédient *"
+                      placeholderTextColor={theme.textSecondary}
+                      value={newIngredientName}
+                      onChangeText={setNewIngredientName}
+                    />
+                  </View>
+                  <View style={dynamicStyles.formRow}>
+                    <View style={dynamicStyles.inputContainer}>
+                      <Ionicons name="calculator-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+                      <TextInput
+                        style={dynamicStyles.inputField}
+                        placeholder="Quantité"
+                        placeholderTextColor={theme.textSecondary}
+                        value={newIngredientQuantity}
+                        onChangeText={setNewIngredientQuantity}
+                      />
+                    </View>
+                    <View style={dynamicStyles.inputContainer}>
+                      <Ionicons name="scale-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+                      <TextInput
+                        style={dynamicStyles.inputField}
+                        placeholder="Unité (g, ml...)"
+                        placeholderTextColor={theme.textSecondary}
+                        value={newIngredientUnit}
+                        onChangeText={setNewIngredientUnit}
+                      />
+                    </View>
+                  </View>
+                  <View style={dynamicStyles.formButtons}>
+                    <TouchableOpacity
+                      style={[dynamicStyles.button, dynamicStyles.buttonSecondary]}
+                      onPress={() => {
+                        setShowIngredientForm(false);
+                        setNewIngredientName('');
+                        setNewIngredientQuantity('');
+                        setNewIngredientUnit('');
+                      }}
+                    >
+                      <Text style={dynamicStyles.buttonSecondaryText}>Annuler</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[dynamicStyles.button, dynamicStyles.buttonPrimary]}
+                      onPress={handleAddIngredient}
+                    >
+                      <Text style={dynamicStyles.buttonPrimaryText}>Ajouter</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={dynamicStyles.addButton}
+                  onPress={() => setShowIngredientForm(true)}
+                >
+                  <Ionicons name="add-circle" size={20} color={theme.primary} />
+                  <Text style={dynamicStyles.addButtonText}>Ajouter un ingrédient</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
+          {/* STEPS TAB */}
+          {activeTab === 'steps' && (
+            <View style={dynamicStyles.section}>
+              <Text style={dynamicStyles.sectionTitle}>Étapes de préparation</Text>
+              {steps.map((step, index) => (
+                <View key={index} style={dynamicStyles.stepCard}>
+                  <View style={dynamicStyles.stepNumber}>
+                    <Text style={dynamicStyles.stepNumberText}>{index + 1}</Text>
+                  </View>
+                  <Text style={dynamicStyles.stepText}>{step}</Text>
+                  <View style={dynamicStyles.stepActions}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setNewStep(step);
+                        setEditingStepIndex(index);
+                      }}
+                    >
+                      <Ionicons name="pencil" size={18} color={theme.textSecondary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => handleDeleteStep(index)}>
+                      <Ionicons name="trash-outline" size={18} color="#F44336" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+
+              <View style={dynamicStyles.form}>
+                <View style={[dynamicStyles.inputContainer, { alignItems: 'flex-start' }]}>
+                  <Ionicons name="list-outline" size={20} color={theme.textSecondary} style={[dynamicStyles.inputIcon, { marginTop: 12 }]} />
+                  <TextInput
+                    style={[dynamicStyles.inputField, dynamicStyles.textArea]}
+                    placeholder={editingStepIndex !== null ? "Modifier l'étape" : "Nouvelle étape"}
+                    placeholderTextColor={theme.textSecondary}
+                    value={newStep}
+                    onChangeText={setNewStep}
+                    multiline
+                    numberOfLines={3}
+                  />
+                </View>
+                {newStep.trim() && (
+                  <View style={dynamicStyles.formButtons}>
+                    <TouchableOpacity
+                      style={[dynamicStyles.button, dynamicStyles.buttonSecondary]}
+                      onPress={() => {
+                        setNewStep('');
+                        setEditingStepIndex(null);
+                      }}
+                    >
+                      <Text style={dynamicStyles.buttonSecondaryText}>Annuler</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[dynamicStyles.button, dynamicStyles.buttonPrimary]}
+                      onPress={handleAddStep}
+                    >
+                      <Text style={dynamicStyles.buttonPrimaryText}>
+                        {editingStepIndex !== null ? 'Modifier' : 'Ajouter'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
+
+          {/* PHOTOS TAB */}
+          {activeTab === 'photos' && (
+            <View style={dynamicStyles.section}>
+              <Text style={dynamicStyles.sectionTitle}>Photos du repas</Text>
+              <View style={dynamicStyles.photoButtons}>
+                <TouchableOpacity
+                  style={[dynamicStyles.button, dynamicStyles.buttonPrimary, { flex: 1 }]}
+                  onPress={handleTakePhoto}
+                >
+                  <Ionicons name="camera" size={20} color="#FFF" />
+                  <Text style={dynamicStyles.buttonPrimaryText}>Prendre une photo</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[dynamicStyles.button, dynamicStyles.buttonSecondary, { flex: 1 }]}
+                  onPress={handlePickImage}
+                >
+                  <Ionicons name="images" size={20} color={theme.text} />
+                  <Text style={dynamicStyles.buttonSecondaryText}>Galerie</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={dynamicStyles.photoGrid}>
+                {photos.map((photo) => (
+                  <View key={photo.id} style={dynamicStyles.photoCard}>
+                    <Image source={{ uri: photo.photo_uri }} style={dynamicStyles.photo} />
+                    <TouchableOpacity
+                      style={dynamicStyles.photoDeleteButton}
+                      onPress={() => handleDeletePhoto(photo.id)}
+                    >
+                      <Ionicons name="close-circle" size={24} color="#FFF" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+
+              {photos.length === 0 && (
+                <View style={dynamicStyles.emptyState}>
+                  <Ionicons name="camera-outline" size={48} color={theme.textSecondary} />
+                  <Text style={dynamicStyles.emptyText}>Aucune photo</Text>
+                  <Text style={dynamicStyles.emptySubtext}>Ajoutez des photos de votre repas !</Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* TAGS TAB */}
+          {activeTab === 'tags' && (
+            <View style={dynamicStyles.section}>
+              <Text style={dynamicStyles.sectionTitle}>Tags et catégories</Text>
+              <View style={dynamicStyles.tagsContainer}>
+                {allTags.map((tag) => {
+                  const isSelected = selectedTags.some(t => t.id === tag.id);
+                  return (
+                    <TouchableOpacity
+                      key={tag.id}
+                      style={[
+                        dynamicStyles.tagChip,
+                        isSelected && { backgroundColor: tag.color + '30', borderColor: tag.color }
+                      ]}
+                      onPress={() => handleToggleTag(tag)}
+                    >
+                      <Text style={dynamicStyles.tagIcon}>{tag.icon}</Text>
+                      <Text style={[dynamicStyles.tagText, isSelected && { color: tag.color }]}>
+                        {tag.name}
+                      </Text>
+                      {isSelected && (
+                        <Ionicons name="checkmark-circle" size={16} color={tag.color} />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = (theme: any) => StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: theme.background,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    paddingTop: 50,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border,
+  },
+  headerTitle: {
+    ...typography.h2,
+    color: theme.text,
+  },
+  tabs: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border,
+    backgroundColor: theme.cardBackground,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    gap: 4,
+  },
+  tabActive: {
+    borderBottomWidth: 2,
+    borderBottomColor: theme.primary,
+  },
+  tabText: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    fontSize: 11,
+  },
+  tabTextActive: {
+    color: theme.primary,
+    fontWeight: '600',
+  },
+  content: {
+    flex: 1,
+  },
+  section: {
+    padding: 20,
+  },
+  sectionTitle: {
+    ...typography.h3,
+    color: theme.text,
+    marginBottom: 16,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+    padding: 12,
+    backgroundColor: theme.cardBackground,
+    borderRadius: 8,
+  },
+  infoIcon: {
+    fontSize: 20,
+  },
+  infoText: {
+    ...typography.body,
+    color: theme.text,
+    flex: 1,
+  },
+  ingredientCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 12,
+    backgroundColor: theme.cardBackground,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  ingredientInfo: {
+    flex: 1,
+  },
+  ingredientName: {
+    ...typography.body,
+    color: theme.text,
+    fontWeight: '600',
+  },
+  ingredientQuantity: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    marginTop: 2,
+  },
+  stepCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    padding: 12,
+    backgroundColor: theme.cardBackground,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  stepNumber: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stepNumberText: {
+    ...typography.caption,
+    color: '#FFF',
+    fontWeight: '600',
+  },
+  stepText: {
+    ...typography.body,
+    color: theme.text,
+    flex: 1,
+  },
+  stepActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  form: {
+    marginTop: 12,
+  },
+  input: {
+    backgroundColor: theme.cardBackground,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 8,
+    ...typography.body,
+    color: theme.text,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  inputIcon: {
+    marginRight: 8,
+  },
+  inputField: {
+    flex: 1,
+    padding: 12,
+    ...typography.body,
+    color: theme.text,
+  },
+  textArea: {
+    height: 80,
+    textAlignVertical: 'top',
+  },
+  formRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  formButtons: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  button: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+    borderRadius: 8,
+    gap: 6,
+  },
+  buttonPrimary: {
+    backgroundColor: theme.primary,
+  },
+  buttonPrimaryText: {
+    ...typography.body,
+    color: '#FFF',
+    fontWeight: '600',
+  },
+  buttonSecondary: {
+    backgroundColor: theme.cardBackground,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  buttonSecondaryText: {
+    ...typography.body,
+    color: theme.text,
+    fontWeight: '600',
+  },
+  addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 16,
+    marginTop: 12,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: theme.border,
+  },
+  addButtonText: {
+    ...typography.body,
+    color: theme.primary,
+    fontWeight: '600',
+  },
+  photoButtons: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 16,
+  },
+  photoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  photoCard: {
+    width: '48%',
+    aspectRatio: 1,
+    borderRadius: 8,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  photo: {
+    width: '100%',
+    height: '100%',
+  },
+  photoDeleteButton: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 12,
+  },
+  tagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  tagChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: theme.cardBackground,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  tagIcon: {
+    fontSize: 16,
+  },
+  tagText: {
+    ...typography.caption,
+    color: theme.text,
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+  },
+  emptyText: {
+    ...typography.h4,
+    color: theme.textSecondary,
+    marginTop: 12,
+  },
+  emptySubtext: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    marginTop: 4,
+  },
+});

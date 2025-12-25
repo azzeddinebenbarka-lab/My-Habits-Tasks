@@ -328,9 +328,111 @@ export const getBackupFiles = async (): Promise<string[]> => {
         f instanceof File && 
         (f.name.startsWith('auto_backup_') || f.name.startsWith('shopping_backup_'))
       )
-      .map(f => f.name);
+      .map(f => f.name)
+      .sort((a, b) => {
+        // Trier par date (plus récent en premier)
+        const getTime = (name: string) => {
+          if (name.startsWith('auto_backup_')) {
+            return parseInt(name.replace('auto_backup_', '').replace('.json', ''));
+          }
+          return 0;
+        };
+        return getTime(b) - getTime(a);
+      });
   } catch (error) {
     console.error('Error getting backups:', error);
     return [];
+  }
+};
+
+// Import from specific backup file
+export const importFromBackup = async (fileName: string): Promise<boolean> => {
+  try {
+    const file = new File(Paths.cache, fileName);
+    const fileContent = await file.text();
+    const importData: ExportData = JSON.parse(fileContent);
+    
+    if (!importData.lists || !importData.items) {
+      throw new Error('Invalid backup file');
+    }
+    
+    // Clear existing data
+    const existingLists = await ShoppingDB.getAllLists();
+    for (const list of existingLists) {
+      await ShoppingDB.deleteList(list.id);
+    }
+    
+    // Import lists
+    const listIdMap = new Map<string, string>();
+    for (const list of importData.lists) {
+      const newList = await ShoppingDB.insertList({
+        name: list.name,
+        itemsCount: 0,
+        completedCount: 0,
+        color: list.color,
+        budget: list.budget,
+        totalPrice: list.totalPrice || 0,
+      });
+      listIdMap.set(list.id, newList.id);
+    }
+    
+    // Import items with new list IDs
+    for (const item of importData.items) {
+      const newListId = listIdMap.get(item.listId);
+      if (newListId) {
+        await ShoppingDB.insertItem({
+          listId: newListId,
+          text: item.text,
+          checked: item.checked,
+          categoryId: item.categoryId,
+          price: item.price,
+          quantity: item.quantity,
+        });
+      }
+    }
+    
+    // Import categories (skip duplicates)
+    if (importData.categories) {
+      const existingCategories = await ShoppingDB.getAllCategories();
+      const existingCategoryNames = new Set(existingCategories.map(c => c.name));
+      
+      for (const category of importData.categories) {
+        if (!existingCategoryNames.has(category.name)) {
+          await ShoppingDB.insertCategory({
+            name: category.name,
+            icon: category.icon,
+            color: category.color,
+            order: category.order,
+          });
+        }
+      }
+    }
+    
+    // Import templates
+    if (importData.templates && importData.templateItems) {
+      const templateIdMap = new Map<string, string>();
+      for (const template of importData.templates) {
+        // Get items for this template
+        const templateItems = importData.templateItems
+          .filter(item => item.templateId === template.id)
+          .map(item => ({
+            text: item.text,
+            categoryId: item.categoryId,
+          }));
+        
+        const newTemplate = await ShoppingDB.insertTemplate({
+          name: template.name,
+          icon: template.icon,
+          color: template.color,
+          itemsCount: templateItems.length,
+        }, templateItems);
+        templateIdMap.set(template.id, newTemplate.id);
+      }
+    }
+    
+    return true;
+  } catch (error) {
+    console.error('Error importing from backup:', error);
+    return false;
   }
 };

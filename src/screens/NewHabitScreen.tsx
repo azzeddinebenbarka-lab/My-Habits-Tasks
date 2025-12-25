@@ -24,7 +24,12 @@ import { notificationService } from '../services/notificationService';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'NewHabit'>;
 
-const EMOJIS = ['📚', '💪', '🚶', '💧', '🧘', '🏃', '🎯', '✍️', '🎨', '🎵', '🍎', '💤'];
+const EMOJIS = [
+  '📚', '💪', '🚶', '💧', '🧘', '🏃', '🎯', '✍️', '🎨', '🎵', '🍎', '💤',
+  '☕', '🧘‍♂️', '📱', '�', '🥗', '🏋️', '🚴', '🏊', '🧑‍🍳', '💡',
+  '🌱', '❤️', '🧠', '💚', '🙏', '😊', '🌟', '🔥', '✨', '🎶',
+  '📝', '📸', '🎥', '🎮', '🎭', '📖', '🎼', '🤘', '🌍', '☀️',
+];
 
 export default function NewHabitScreen() {
   const navigation = useNavigation<NavigationProp>();
@@ -59,17 +64,35 @@ export default function NewHabitScreen() {
   const [tempTime, setTempTime] = useState(new Date());
 
   const toggleDay = (day: string) => {
-    setAllDays(false);
     if (selectedDays.includes(day)) {
-      setSelectedDays(selectedDays.filter(d => d !== day));
+      const newDays = selectedDays.filter(d => d !== day);
+      setSelectedDays(newDays);
+      // Si on déselectionne tout manuellement
+      if (newDays.length === 0) {
+        setAllDays(false);
+      }
     } else {
-      setSelectedDays([...selectedDays, day]);
+      const newDays = [...selectedDays, day];
+      setSelectedDays(newDays);
+      setAllDays(false);
+      // Si on sélectionne tous les jours manuellement
+      if (newDays.length === DAYS.length) {
+        setAllDays(true);
+        setSelectedDays([]);
+      }
     }
   };
 
   const toggleAllDays = () => {
-    setAllDays(true);
-    setSelectedDays([]);
+    if (allDays) {
+      // Désélectionner tout
+      setAllDays(false);
+      setSelectedDays([]);
+    } else {
+      // Sélectionner tous les jours
+      setAllDays(true);
+      setSelectedDays([]);
+    }
   };
 
   const addReminder = () => {
@@ -197,7 +220,12 @@ export default function NewHabitScreen() {
         {/* Emoji Selection */}
         <View style={dynamicStyles.section}>
           <Text style={dynamicStyles.sectionTitle}>{t('habits.icon')}</Text>
-          <View style={dynamicStyles.emojiGrid}>
+          <ScrollView 
+            style={dynamicStyles.emojiScrollView}
+            contentContainerStyle={dynamicStyles.emojiGrid}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled={true}
+          >
             {EMOJIS.map((emojiOption) => (
               <TouchableOpacity
                 key={emojiOption}
@@ -210,7 +238,7 @@ export default function NewHabitScreen() {
                 <Text style={dynamicStyles.emojiText}>{emojiOption}</Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </ScrollView>
         </View>
 
         {/* Reminders Section */}
@@ -296,7 +324,6 @@ export default function NewHabitScreen() {
                   (allDays || selectedDays.includes(day.value)) && dynamicStyles.dayButtonActive
                 ]}
                 onPress={() => toggleDay(day.value)}
-                disabled={allDays}
               >
                 <Text
                   style={[
@@ -403,11 +430,15 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.text,
   },
+  emojiScrollView: {
+    maxHeight: 200,
+    marginTop: 15,
+  },
   emojiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 15,
     gap: 10,
+    paddingBottom: 10,
   },
   emojiButton: {
     width: 50,

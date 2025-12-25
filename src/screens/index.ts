@@ -16,3 +16,6 @@ export { default as NotificationsScreen } from './NotificationsScreen';
 export { default as ProfileScreen } from './ProfileScreen';
 export { default as TaskDetailsScreen } from './TaskDetailsScreen';
 export { default as EditTaskScreen } from './EditTaskScreen';
+export { default as MealPlanScreen } from './MealPlanScreen';
+export { default as GoalsScreen } from './GoalsScreen';
+

@@ -18,7 +18,10 @@ export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, sele
   function getWeekStart(date: Date): Date {
     const d = new Date(date);
     const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+    // Convertir dimanche (0) en 7 pour faciliter le calcul
+    const dayOfWeek = day === 0 ? 7 : day;
+    // Calculer la différence pour atteindre lundi (jour 1)
+    const diff = d.getDate() - dayOfWeek + 1;
     return new Date(d.setDate(diff));
   }
 
@@ -28,10 +31,12 @@ export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, sele
     const startDate = new Date(today);
     startDate.setDate(today.getDate() - 56); // 8 semaines avant
     
+    const firstWeekStart = getWeekStart(startDate);
+    
     // Générer 24 semaines (8 avant + semaine actuelle + 15 après)
     for (let weekOffset = 0; weekOffset < 24; weekOffset++) {
-      const weekStart = getWeekStart(new Date(startDate));
-      weekStart.setDate(startDate.getDate() + (weekOffset * 7));
+      const weekStart = new Date(firstWeekStart);
+      weekStart.setDate(firstWeekStart.getDate() + (weekOffset * 7));
       const week = [];
       
       for (let dayOffset = 0; dayOffset < 7; dayOffset++) {

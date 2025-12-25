@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, ActivityIndicator, Platform, Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as NavigationBar from 'expo-navigation-bar';
@@ -8,7 +9,7 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
 import { authService } from '../services/authService';
-import { exportAllData, importData, createAutoBackup, getBackupFiles } from '../services/exportService';
+import { exportAllData, importData, createAutoBackup, getBackupFiles, importFromBackup } from '../services/exportService';
 
 export default function SettingsScreen() {
   const { t, language, setLanguage } = useTranslation();
@@ -16,9 +17,11 @@ export default function SettingsScreen() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [scheduledCount, setScheduledCount] = useState(0);
   const [backupCount, setBackupCount] = useState(0);
+  const [backupFiles, setBackupFiles] = useState<string[]>([]);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-  const [immersiveModeEnabled, setImmersiveModeEnabled] = useState(false);
+  const [immersiveModeEnabled, setImmersiveModeEnabled] = useState(true);
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const currentUser = authService.getCurrentUser();
 
   const handleThemeChange = async (mode: 'light' | 'dark' | 'auto') => {
@@ -29,7 +32,20 @@ export default function SettingsScreen() {
     checkNotificationStatus();
     checkBackupStatus();
     checkImmersiveMode();
+    loadAvatar();
   }, []);
+
+  const loadAvatar = async () => {
+    try {
+      const extraData = await AsyncStorage.getItem('userProfileExtra');
+      if (extraData) {
+        const extra = JSON.parse(extraData);
+        setAvatarUri(extra.avatarUri || null);
+      }
+    } catch (error) {
+      console.error('Error loading avatar:', error);
+    }
+  };
 
   const checkNotificationStatus = async () => {
     const scheduled = await notificationService.getScheduledNotifications();
@@ -51,6 +67,7 @@ export default function SettingsScreen() {
     try {
       const backups = await getBackupFiles();
       setBackupCount(backups.length);
+      setBackupFiles(backups);
     } catch (error) {
       console.error('Error checking backups:', error);
     }
@@ -109,6 +126,55 @@ export default function SettingsScreen() {
               }
             } catch (error) {
               console.error('Import error:', error);
+              Alert.alert(
+                t('common.error'),
+                t('settings.importError')
+              );
+            } finally {
+              setIsImporting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleRestoreBackup = async (fileName: string) => {
+    // Formater le nom de fichier pour l'affichage
+    const displayName = fileName
+      .replace('auto_backup_', '')
+      .replace('shopping_backup_', '')
+      .replace('.json', '');
+    
+    const timestamp = fileName.startsWith('auto_backup_') 
+      ? new Date(parseInt(displayName)).toLocaleString()
+      : displayName;
+
+    Alert.alert(
+      t('settings.restoreBackup'),
+      `${t('settings.restoreBackupMsg')}\n\n${timestamp}`,
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.confirm'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setIsImporting(true);
+              const success = await importFromBackup(fileName);
+              if (success) {
+                Alert.alert(
+                  t('settings.importSuccess'),
+                  t('settings.backupRestored')
+                );
+              } else {
+                Alert.alert(
+                  t('common.error'),
+                  t('settings.importError')
+                );
+              }
+            } catch (error) {
+              console.error('Restore error:', error);
               Alert.alert(
                 t('common.error'),
                 t('settings.importError')
@@ -242,8 +308,13 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.title}>{t('settings.title')}</Text>
+      <View style={dynamicStyles.headerContainer}>
+        <View style={dynamicStyles.header}>
+          <View>
+            <Text style={dynamicStyles.welcomeText}>{t('settings.preferences')}</Text>
+            <Text style={dynamicStyles.title}>{t('settings.title')}</Text>
+          </View>
+        </View>
       </View>
 
       <ScrollView style={dynamicStyles.content}>
@@ -252,7 +323,18 @@ export default function SettingsScreen() {
           <View style={dynamicStyles.section}>
             <View style={dynamicStyles.userCard}>
               <View style={dynamicStyles.userAvatar}>
-                <Ionicons name="person" size={32} color={theme.primary} />
+                {avatarUri ? (
+                  <Image
+                    source={{ uri: avatarUri }}
+                    style={dynamicStyles.avatarImage}
+                  />
+                ) : (
+                  <Image
+                    source={require('../../assets/icon.png')}
+                    style={dynamicStyles.avatarImage}
+                    resizeMode="cover"
+                  />
+                )}
               </View>
               <View style={dynamicStyles.userInfo}>
                 <Text style={dynamicStyles.userName}>{currentUser.name}</Text>
@@ -426,6 +508,39 @@ export default function SettingsScreen() {
             </View>
           )}
 
+          {/* Liste des sauvegardes */}
+          {backupFiles.length > 0 && (
+            <View style={dynamicStyles.backupsList}>
+              <Text style={dynamicStyles.backupsListTitle}>
+                {t('settings.availableBackups')}
+              </Text>
+              {backupFiles.map((fileName, index) => {
+                const displayName = fileName
+                  .replace('auto_backup_', '')
+                  .replace('shopping_backup_', '')
+                  .replace('.json', '');
+                
+                const timestamp = fileName.startsWith('auto_backup_') 
+                  ? new Date(parseInt(displayName)).toLocaleString()
+                  : displayName;
+
+                return (
+                  <TouchableOpacity
+                    key={index}
+                    style={dynamicStyles.backupItem}
+                    onPress={() => handleRestoreBackup(fileName)}
+                  >
+                    <View style={dynamicStyles.backupInfo}>
+                      <Ionicons name="time-outline" size={20} color={theme.primary} />
+                      <Text style={dynamicStyles.backupText}>{timestamp}</Text>
+                    </View>
+                    <Ionicons name="download-outline" size={20} color={theme.primary} />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
           <TouchableOpacity
             style={dynamicStyles.dataButton}
             onPress={handleExportData}
@@ -492,14 +607,28 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     backgroundColor: theme.background,
   },
+  headerContainer: {
+    paddingTop: 10,
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border + '20',
+  },
   header: {
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
+  },
+  welcomeText: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    fontSize: 14,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   title: {
     ...typography.h1,
     color: theme.text,
+    fontSize: 28,
+    fontWeight: '700',
   },
   content: {
     flex: 1,
@@ -610,6 +739,11 @@ const styles = (theme: any) => StyleSheet.create({
     backgroundColor: theme.primary + '20',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: 60,
+    height: 60,
   },
   userInfo: {
     marginLeft: 16,
@@ -621,7 +755,7 @@ const styles = (theme: any) => StyleSheet.create({
     marginBottom: 4,
   },
   userEmail: {
-    ...typography.body,
+    ...typography.caption,
     color: theme.textSecondary,
   },
   logoutButton: {
@@ -654,5 +788,32 @@ const styles = (theme: any) => StyleSheet.create({
     fontWeight: '600',
     marginLeft: 16,
     flex: 1,
+  },
+  backupsList: {
+    marginTop: 16,
+  },
+  backupsListTitle: {
+    ...typography.bodyBold,
+    color: theme.text,
+    marginBottom: 12,
+  },
+  backupItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 8,
+  },
+  backupInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  backupText: {
+    ...typography.body,
+    color: theme.text,
+    marginLeft: 12,
   },
 });

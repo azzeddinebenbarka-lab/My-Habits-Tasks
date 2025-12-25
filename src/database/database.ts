@@ -36,7 +36,7 @@ export const initDatabase = async () => {
       duration INTEGER,
       priority INTEGER DEFAULT 0,
       status TEXT DEFAULT 'pending',
-      category_id TEXT NOT NULL,
+      category_id TEXT,
       repeat TEXT DEFAULT 'none',
       repeat_days TEXT,
       reminder_enabled INTEGER DEFAULT 0,
@@ -59,6 +59,45 @@ export const initDatabase = async () => {
     // Column already exists
   }
 
+  // Migration: Permettre category_id NULL pour les tâches existantes
+  // SQLite ne supporte pas ALTER COLUMN, donc on doit recréer la table si nécessaire
+  try {
+    // Vérifier si on peut insérer une tâche sans category_id
+    const testId = 'test_migration_' + Date.now();
+    db.runSync(
+      'INSERT INTO tasks (id, title, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      [testId, 'Test', new Date().toISOString().split('T')[0], new Date().toISOString(), new Date().toISOString()]
+    );
+    db.runSync('DELETE FROM tasks WHERE id = ?', [testId]);
+  } catch (e) {
+    // La contrainte NOT NULL existe, on doit migrer
+    console.log('Migrating tasks table to allow NULL category_id...');
+    db.execSync(`
+      CREATE TABLE tasks_new (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT,
+        due_date TEXT NOT NULL,
+        due_time TEXT,
+        duration INTEGER,
+        priority INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'pending',
+        category_id TEXT,
+        repeat TEXT DEFAULT 'none',
+        repeat_days TEXT,
+        reminder_enabled INTEGER DEFAULT 0,
+        reminder_time TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (category_id) REFERENCES categories (id)
+      );
+    `);
+    db.execSync('INSERT INTO tasks_new SELECT * FROM tasks;');
+    db.execSync('DROP TABLE tasks;');
+    db.execSync('ALTER TABLE tasks_new RENAME TO tasks;');
+    console.log('✅ Tasks table migration complete');
+  }
+
   // Table Habits
   db.execSync(`
     CREATE TABLE IF NOT EXISTS habits (
@@ -73,10 +112,25 @@ export const initDatabase = async () => {
       color TEXT NOT NULL,
       start_date TEXT NOT NULL,
       category_id TEXT,
+      sort_order INTEGER DEFAULT 0,
       created_at TEXT NOT NULL,
       FOREIGN KEY (category_id) REFERENCES categories (id)
     );
   `);
+
+  // Ajouter la colonne sort_order si elle n'existe pas
+  try {
+    db.execSync('ALTER TABLE habits ADD COLUMN sort_order INTEGER DEFAULT 0');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Ajouter la colonne duration si elle n'existe pas
+  try {
+    db.execSync('ALTER TABLE habits ADD COLUMN duration INTEGER');
+  } catch (e) {
+    // Column already exists
+  }
 
   // Table Habit Logs
   db.execSync(`
@@ -98,6 +152,182 @@ export const initDatabase = async () => {
       level INTEGER DEFAULT 1,
       xp INTEGER DEFAULT 0,
       created_at TEXT NOT NULL
+    );
+  `);
+
+  // Table Meals
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS meals (
+      id TEXT PRIMARY KEY,
+      day_of_week INTEGER NOT NULL,
+      meal_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT,
+      week_start_date TEXT NOT NULL,
+      is_recurring INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  // Ajouter la colonne is_recurring si elle n'existe pas
+  try {
+    db.execSync('ALTER TABLE meals ADD COLUMN is_recurring INTEGER DEFAULT 0');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Table Meal Templates (repas pré-enregistrés)
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS meal_templates (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      meal_type TEXT NOT NULL,
+      description TEXT,
+      image TEXT,
+      calories INTEGER,
+      prepTime INTEGER,
+      isFavorite INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  // Ajouter les nouvelles colonnes si elles n'existent pas (migration Phase 2)
+  try {
+    db.execSync('ALTER TABLE meal_templates ADD COLUMN image TEXT');
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    db.execSync('ALTER TABLE meal_templates ADD COLUMN calories INTEGER');
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    db.execSync('ALTER TABLE meal_templates ADD COLUMN prepTime INTEGER');
+  } catch (e) {
+    // Column already exists
+  }
+  try {
+    db.execSync('ALTER TABLE meal_templates ADD COLUMN isFavorite INTEGER DEFAULT 0');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Migration Phase 3 - Ajouter colonne steps (instructions de recette)
+  try {
+    db.execSync('ALTER TABLE meal_templates ADD COLUMN steps TEXT');
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Table Ingredients (Phase 3)
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS ingredients (
+      id TEXT PRIMARY KEY,
+      meal_template_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      quantity TEXT,
+      unit TEXT,
+      FOREIGN KEY (meal_template_id) REFERENCES meal_templates(id) ON DELETE CASCADE
+    );
+  `);
+
+  // Table Meal Photos (Phase 3 - multiple photos par repas)
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS meal_photos (
+      id TEXT PRIMARY KEY,
+      meal_template_id TEXT NOT NULL,
+      photo_uri TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (meal_template_id) REFERENCES meal_templates(id) ON DELETE CASCADE
+    );
+  `);
+
+  // Table Tags (Phase 3)
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS tags (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      icon TEXT,
+      color TEXT
+    );
+  `);
+
+  // Table Meal Template Tags (relation many-to-many)
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS meal_template_tags (
+      meal_template_id TEXT NOT NULL,
+      tag_id TEXT NOT NULL,
+      PRIMARY KEY (meal_template_id, tag_id),
+      FOREIGN KEY (meal_template_id) REFERENCES meal_templates(id) ON DELETE CASCADE,
+      FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+    );
+  `);
+
+  // Table Meal History (pour les suggestions intelligentes Phase 3)
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS meal_history (
+      id TEXT PRIMARY KEY,
+      meal_template_id TEXT NOT NULL,
+      selected_at TEXT NOT NULL,
+      meal_type TEXT NOT NULL,
+      FOREIGN KEY (meal_template_id) REFERENCES meal_templates(id) ON DELETE CASCADE
+    );
+  `);
+
+  // Seed default tags (Phase 3)
+  const defaultTags = [
+    { id: 'tag_vegetarian', name: 'Végétarien', icon: '🌱', color: '#4CAF50' },
+    { id: 'tag_vegan', name: 'Végétalien', icon: '🥬', color: '#388E3C' },
+    { id: 'tag_gluten_free', name: 'Sans gluten', icon: '🌾', color: '#FF9800' },
+    { id: 'tag_dairy_free', name: 'Sans lactose', icon: '🥛', color: '#2196F3' },
+    { id: 'tag_quick', name: 'Rapide', icon: '⚡', color: '#FFC107' },
+    { id: 'tag_budget', name: 'Économique', icon: '💰', color: '#9C27B0' },
+    { id: 'tag_healthy', name: 'Santé', icon: '💪', color: '#4CAF50' },
+    { id: 'tag_protein', name: 'Riche en protéines', icon: '🥩', color: '#F44336' },
+  ];
+
+  defaultTags.forEach(tag => {
+    try {
+      db.runSync(
+        'INSERT OR IGNORE INTO tags (id, name, icon, color) VALUES (?, ?, ?, ?)',
+        [tag.id, tag.name, tag.icon, tag.color]
+      );
+    } catch (e) {
+      // Tag already exists
+    }
+  });
+
+  // Table Notes
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS notes (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL,
+      tag TEXT NOT NULL,
+      color TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+
+  // Table Yearly Goals
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS yearly_goals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT,
+      target_value TEXT,
+      current_value TEXT DEFAULT '0',
+      unit TEXT,
+      icon TEXT,
+      color TEXT,
+      is_completed INTEGER DEFAULT 0,
+      progress INTEGER DEFAULT 0,
+      year INTEGER NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
   `);
 

@@ -239,30 +239,35 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container} edges={['top']}>
-      <View style={dynamicStyles.header}>
-        <TouchableOpacity
-          style={dynamicStyles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
-        </TouchableOpacity>
-        <Text style={dynamicStyles.title}>{t('profile.title')}</Text>
-        <TouchableOpacity
-          style={dynamicStyles.editButton}
-          onPress={() => {
-            if (isEditing) {
-              saveProfile();
-            } else {
-              setIsEditing(true);
-            }
-          }}
-        >
-          <Ionicons
-            name={isEditing ? 'checkmark' : 'create-outline'}
-            size={24}
-            color={theme.primary}
-          />
-        </TouchableOpacity>
+      <View style={dynamicStyles.headerContainer}>
+        <View style={dynamicStyles.header}>
+          <TouchableOpacity
+            style={dynamicStyles.backButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Ionicons name="arrow-back" size={24} color={theme.text} />
+          </TouchableOpacity>
+          <View style={dynamicStyles.headerCenter}>
+            <Text style={dynamicStyles.welcomeText}>{t('profile.myProfile')}</Text>
+            <Text style={dynamicStyles.title}>{userName || t('profile.title')}</Text>
+          </View>
+          <TouchableOpacity
+            style={dynamicStyles.editButton}
+            onPress={() => {
+              if (isEditing) {
+                saveProfile();
+              } else {
+                setIsEditing(true);
+              }
+            }}
+          >
+            <Ionicons
+              name={isEditing ? 'checkmark' : 'create-outline'}
+              size={24}
+              color={theme.primary}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={dynamicStyles.content} showsVerticalScrollIndicator={false}>
@@ -275,7 +280,11 @@ export default function ProfileScreen() {
                 style={dynamicStyles.avatarImage}
               />
             ) : (
-              <Ionicons name="person" size={50} color="#fff" />
+              <Image
+                source={require('../../assets/icon.png')}
+                style={dynamicStyles.avatarImage}
+                resizeMode="cover"
+              />
             )}
           </View>
           <TouchableOpacity 
@@ -428,14 +437,29 @@ const styles = (theme: any) =>
       flex: 1,
       backgroundColor: theme.background,
     },
+    headerContainer: {
+      paddingTop: 10,
+      paddingBottom: 15,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.border + '20',
+    },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       paddingHorizontal: 20,
-      paddingVertical: 15,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.border,
+    },
+    headerCenter: {
+      flex: 1,
+      alignItems: 'center',
+    },
+    welcomeText: {
+      ...typography.caption,
+      color: theme.textSecondary,
+      fontSize: 12,
+      marginBottom: 2,
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
     },
     backButton: {
       width: 40,
@@ -444,21 +468,30 @@ const styles = (theme: any) =>
       backgroundColor: theme.cardBackground,
       alignItems: 'center',
       justifyContent: 'center',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 3,
     },
     title: {
-      ...typography.h3,
+      ...typography.h1,
       color: theme.text,
-      flex: 1,
-      textAlign: 'center',
-      marginHorizontal: 10,
+      fontSize: 24,
+      fontWeight: '700',
     },
     editButton: {
       width: 40,
       height: 40,
       borderRadius: 20,
-      backgroundColor: theme.primary + '20',
+      backgroundColor: theme.cardBackground,
       alignItems: 'center',
       justifyContent: 'center',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 3,
     },
     content: {
       flex: 1,

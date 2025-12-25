@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,12 +12,12 @@ import {
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
+import { useRoute, useNavigation, RouteProp, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors, typography } from '../theme';
-import { createTask, getAllCategories, createCategory } from '../database';
+import { createTask, getAllCategories, createCategory, updateCategory, deleteCategory } from '../database';
 import { generateId, formatDate, formatTime } from '../utils';
 import { RootStackParamList } from '../navigation';
 import { Category } from '../types';
@@ -28,7 +28,7 @@ import { useTheme } from '../contexts/ThemeContext';
 type RouteProps = RouteProp<RootStackParamList, 'NewTask'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'NewTask'>;
 
-const DURATIONS = [15, 30, 45, 60, 90];
+const DURATIONS = [15, 30, 45, 60, 90, 120];
 
 export default function NewTaskScreen() {
   const route = useRoute<RouteProps>();
@@ -51,22 +51,59 @@ export default function NewTaskScreen() {
   const [time, setTime] = useState(new Date());
   const [duration, setDuration] = useState(45);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [isRepeating, setIsRepeating] = useState(false);
+  const [repeatInterval, setRepeatInterval] = useState<'daily' | 'fifteenDays' | 'monthly' | 'threeMonths'>('daily');
+  const [isInfiniteRepeat, setIsInfiniteRepeat] = useState(false);
+  const [repeatEndDate, setRepeatEndDate] = useState(() => {
+    const endDate = new Date();
+    endDate.setMonth(endDate.getMonth() + 3); // Par défaut 3 mois
+    return endDate;
+  });
+  const [showRepeatEndDatePicker, setShowRepeatEndDatePicker] = useState(false);
   const [repeat, setRepeat] = useState('none');
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [reminderEnabled, setReminderEnabled] = useState(false);
-  const [reminderTime, setReminderTime] = useState(new Date(date.getTime() - 30 * 60000)); // 30 min avant
+  const [reminderTime, setReminderTime] = useState(new Date());
   const [showReminderPicker, setShowReminderPicker] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [showManageCategoriesModal, setShowManageCategoriesModal] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryIcon, setNewCategoryIcon] = useState('📁');
   const [newCategoryColor, setNewCategoryColor] = useState('#3B82F6');
 
-  const [categories, setCategories] = useState(getAllCategories());
+  const [categories, setCategories] = useState<any[]>([]);
 
-  const CATEGORY_ICONS = ['📁', '💼', '🎯', '💡', '🏠', '🎨', '⚡', '🔥', '✨', '🌟'];
+  const CATEGORY_ICONS = [
+    '📁', '💼', '🎯', '💡', '🏠', '🎨', '⚡', '🔥', '✨', '🌟',
+    '🎓', '❤️', '🏃', '🍎', '💻', '🎵', '📚', '🌍', '🚀', '⭐',
+    '💪', '🧘', '📝', '🏆', '💰', '🎁', '🔔', '📱', '☀️', '🌙',
+    '🎮', '📷', '🎬', '🎪', '🧠', '💚', '🎉', '🔑', '📊', '🎤',
+  ];
   const CATEGORY_COLORS = ['#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
+
+  useFocusEffect(
+    useCallback(() => {
+      setCategories(getAllCategories());
+    }, [])
+  );
+
+  // Synchroniser le reminder avec l'heure de la tâche
+  useEffect(() => {
+    if (reminderEnabled) {
+      // Copier l'heure de la tâche pour le rappel
+      const newReminderTime = new Date(time);
+      setReminderTime(newReminderTime);
+    }
+  }, [time, reminderEnabled]);
+
+  useEffect(() => {
+    if (showManageCategoriesModal) {
+      setCategories(getAllCategories());
+    }
+  }, [showManageCategoriesModal]);
 
   const handleCreateCategory = () => {
     if (!newCategoryName.trim()) {
@@ -90,6 +127,56 @@ export default function NewTaskScreen() {
     setNewCategoryColor('#3B82F6');
   };
 
+  const handleEditCategory = (category: Category) => {
+    setEditingCategory(category);
+    setNewCategoryName(category.name);
+    setNewCategoryIcon(category.icon);
+    setNewCategoryColor(category.color);
+    setShowManageCategoriesModal(false);
+    setShowCategoryModal(true);
+  };
+
+  const handleUpdateCategory = () => {
+    if (!editingCategory || !newCategoryName.trim()) {
+      Alert.alert(t('common.error'), 'Veuillez entrer un nom de catégorie');
+      return;
+    }
+
+    updateCategory(editingCategory.id, {
+      name: newCategoryName.trim(),
+      icon: newCategoryIcon,
+      color: newCategoryColor,
+    });
+
+    setCategories(getAllCategories());
+    setShowCategoryModal(false);
+    setEditingCategory(null);
+    setNewCategoryName('');
+    setNewCategoryIcon('📁');
+    setNewCategoryColor('#3B82F6');
+  };
+
+  const handleDeleteCategory = (categoryId: string) => {
+    Alert.alert(
+      t('common.confirm'),
+      'Voulez-vous vraiment supprimer cette catégorie ?',
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: () => {
+            deleteCategory(categoryId);
+            setCategories(getAllCategories());
+            if (selectedCategory === categoryId) {
+              setSelectedCategory(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const toggleDay = (day: string) => {
     if (selectedDays.includes(day)) {
       setSelectedDays(selectedDays.filter(d => d !== day));
@@ -109,8 +196,78 @@ export default function NewTaskScreen() {
       return;
     }
 
-    // Créer les tâches selon le mode de répétition
-    if (repeat === 'thisWeek') {
+    // Si le toggle de répétition est activé
+    if (isRepeating) {
+      let intervalDays = 1;
+
+      switch (repeatInterval) {
+        case 'daily':
+          intervalDays = 1;
+          break;
+        case 'fifteenDays':
+          intervalDays = 15;
+          break;
+        case 'monthly':
+          intervalDays = 30;
+          break;
+        case 'threeMonths':
+          intervalDays = 90;
+          break;
+      }
+
+      // Déterminer la date de fin effective
+      const effectiveEndDate = isInfiniteRepeat 
+        ? (() => {
+            const endDate = new Date(date);
+            endDate.setFullYear(endDate.getFullYear() + 1); // 1 an pour mode infini
+            return endDate;
+          })()
+        : repeatEndDate;
+
+      // Créer les tâches répétées jusqu'à la date de fin
+      let currentDate = new Date(date);
+      let taskCount = 0;
+      const maxTasks = 365; // Limite de sécurité pour éviter trop de tâches
+
+      while (currentDate <= effectiveEndDate && taskCount < maxTasks) {
+        const taskId = generateId('task_');
+        const task = {
+          id: taskId,
+          title: title.trim(),
+          due_date: formatDate(currentDate),
+          due_time: formatTime(time),
+          duration,
+          priority: 0,
+          status: 'pending' as const,
+          category_id: selectedCategory,
+          repeat: repeatInterval as any,
+          repeat_days: undefined,
+          reminder_enabled: reminderEnabled ? 1 : 0,
+          reminder_time: reminderEnabled ? formatTime(time) : null,
+        };
+        createTask(task);
+
+        // Programmer la notification si activée
+        if (reminderEnabled) {
+          const reminderDate = new Date(currentDate);
+          const [hours, minutes] = formatTime(time).split(':');
+          reminderDate.setHours(parseInt(hours), parseInt(minutes));
+          
+          await notificationService.scheduleTaskReminder(
+            taskId,
+            title.trim(),
+            reminderDate
+          );
+        }
+
+        // Passer à la prochaine occurrence
+        currentDate = new Date(currentDate);
+        currentDate.setDate(currentDate.getDate() + intervalDays);
+        taskCount++;
+      }
+    }
+    // Créer les tâches selon le mode de répétition classique
+    else if (repeat === 'thisWeek') {
       // Créer une tâche pour chaque jour de cette semaine
       const today = new Date();
       const startOfWeek = new Date(today);
@@ -237,13 +394,16 @@ export default function NewTaskScreen() {
         {/* Title Section */}
         <View style={dynamicStyles.section}>
           <Text style={dynamicStyles.sectionTitle}>{t('tasks.title_field')}</Text>
-          <TextInput
-            style={dynamicStyles.titleInput}
-            placeholder={t('newTask.titlePlaceholder')}
-            placeholderTextColor={theme.textSecondary}
-            value={title}
-            onChangeText={setTitle}
-          />
+          <View style={dynamicStyles.titleInputContainer}>
+            <Ionicons name="create-outline" size={20} color={theme.textSecondary} style={dynamicStyles.titleInputIcon} />
+            <TextInput
+              style={dynamicStyles.titleInputField}
+              placeholder={t('newTask.titlePlaceholder')}
+              placeholderTextColor={theme.textSecondary}
+              value={title}
+              onChangeText={setTitle}
+            />
+          </View>
           <View style={dynamicStyles.aiSuggest}>
             <Ionicons name="bulb" size={16} color={theme.primary} />
             <Text style={dynamicStyles.aiSuggestText}>{t('newTask.aiSuggests')}</Text>
@@ -308,7 +468,11 @@ export default function NewTaskScreen() {
               <Text style={dynamicStyles.moreText}>{t('newTask.more')}</Text>
             </TouchableOpacity>
           </View>
-          <View style={dynamicStyles.durationContainer}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={dynamicStyles.durationScrollContainer}
+          >
             {DURATIONS.map(d => (
               <TouchableOpacity
                 key={d}
@@ -322,101 +486,296 @@ export default function NewTaskScreen() {
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </ScrollView>
         </View>
 
         {/* Repeat Section */}
         <View style={dynamicStyles.section}>
-          <Text style={dynamicStyles.sectionTitle}>{t('tasks.repeat')}</Text>
-          
-          {/* Repeat Options */}
-          <View style={dynamicStyles.repeatOptions}>
-            <TouchableOpacity
-              style={[dynamicStyles.repeatOption, repeat === 'thisWeek' && dynamicStyles.repeatOptionActive]}
-              onPress={() => setRepeat('thisWeek')}
-            >
-              <Text style={[dynamicStyles.repeatOptionText, repeat === 'thisWeek' && dynamicStyles.repeatOptionTextActive]}>
-                {t('tasks.thisWeek')}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[dynamicStyles.repeatOption, repeat === 'fifteenDays' && dynamicStyles.repeatOptionActive]}
-              onPress={() => setRepeat('fifteenDays')}
-            >
-              <Text style={[dynamicStyles.repeatOptionText, repeat === 'fifteenDays' && dynamicStyles.repeatOptionTextActive]}>
-                {t('tasks.fifteenDays')}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[dynamicStyles.repeatOption, repeat === 'oneMonth' && dynamicStyles.repeatOptionActive]}
-              onPress={() => setRepeat('oneMonth')}
-            >
-              <Text style={[dynamicStyles.repeatOptionText, repeat === 'oneMonth' && dynamicStyles.repeatOptionTextActive]}>
-                {t('tasks.oneMonth')}
-              </Text>
-            </TouchableOpacity>
+          <View style={dynamicStyles.sectionHeader}>
+            <Text style={dynamicStyles.sectionTitle}>{t('tasks.repeat')}</Text>
+            <Switch
+              value={isRepeating}
+              onValueChange={(value) => {
+                setIsRepeating(value);
+                if (value) {
+                  setReminderEnabled(true); // Auto-activer le rappel
+                }
+              }}
+              trackColor={{ false: theme.border, true: theme.primary + '50' }}
+              thumbColor={isRepeating ? theme.primary : theme.textSecondary}
+            />
           </View>
-
-          {/* Days Selection */}
-          <View style={dynamicStyles.daysContainer}>
-            <TouchableOpacity
-              style={[dynamicStyles.dayButton, repeat === 'daily' && dynamicStyles.dayButtonSelected]}
-              onPress={() => setRepeat('daily')}
-            >
-              <Text style={[dynamicStyles.dayText, repeat === 'daily' && dynamicStyles.dayTextSelected]}>
-                {t('tasks.allDays')}
-              </Text>
-            </TouchableOpacity>
-            {WEEK_DAYS.map(day => (
-              <TouchableOpacity
-                key={day}
-                style={[
-                  dynamicStyles.dayButton,
-                  repeat === 'weekly' && selectedDays.includes(day) && dynamicStyles.dayButtonSelected,
-                ]}
-                onPress={() => {
-                  setRepeat('weekly');
-                  toggleDay(day);
-                }}
-              >
-                <Text
+          
+          {isRepeating && (
+            <>
+              {/* Repeat Interval Options */}
+              <View style={dynamicStyles.repeatIntervalContainer}>
+                <TouchableOpacity
                   style={[
-                    dynamicStyles.dayText,
-                    repeat === 'weekly' && selectedDays.includes(day) && dynamicStyles.dayTextSelected,
+                    dynamicStyles.repeatIntervalButton,
+                    repeatInterval === 'daily' && dynamicStyles.repeatIntervalButtonActive
                   ]}
+                  onPress={() => setRepeatInterval('daily')}
                 >
-                  {day}
+                  <Ionicons 
+                    name="today-outline" 
+                    size={20} 
+                    color={repeatInterval === 'daily' ? '#FFFFFF' : theme.text} 
+                  />
+                  <Text style={[
+                    dynamicStyles.repeatIntervalText,
+                    repeatInterval === 'daily' && dynamicStyles.repeatIntervalTextActive
+                  ]}>
+                    Chaque jour
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    dynamicStyles.repeatIntervalButton,
+                    repeatInterval === 'fifteenDays' && dynamicStyles.repeatIntervalButtonActive
+                  ]}
+                  onPress={() => setRepeatInterval('fifteenDays')}
+                >
+                  <Ionicons 
+                    name="calendar-outline" 
+                    size={20} 
+                    color={repeatInterval === 'fifteenDays' ? '#FFFFFF' : theme.text} 
+                  />
+                  <Text style={[
+                    dynamicStyles.repeatIntervalText,
+                    repeatInterval === 'fifteenDays' && dynamicStyles.repeatIntervalTextActive
+                  ]}>
+                    15 jours
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    dynamicStyles.repeatIntervalButton,
+                    repeatInterval === 'monthly' && dynamicStyles.repeatIntervalButtonActive
+                  ]}
+                  onPress={() => setRepeatInterval('monthly')}
+                >
+                  <Ionicons 
+                    name="calendar" 
+                    size={20} 
+                    color={repeatInterval === 'monthly' ? '#FFFFFF' : theme.text} 
+                  />
+                  <Text style={[
+                    dynamicStyles.repeatIntervalText,
+                    repeatInterval === 'monthly' && dynamicStyles.repeatIntervalTextActive
+                  ]}>
+                    Mensuel
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    dynamicStyles.repeatIntervalButton,
+                    repeatInterval === 'threeMonths' && dynamicStyles.repeatIntervalButtonActive
+                  ]}
+                  onPress={() => setRepeatInterval('threeMonths')}
+                >
+                  <Ionicons 
+                    name="calendar-number-outline" 
+                    size={20} 
+                    color={repeatInterval === 'threeMonths' ? '#FFFFFF' : theme.text} 
+                  />
+                  <Text style={[
+                    dynamicStyles.repeatIntervalText,
+                    repeatInterval === 'threeMonths' && dynamicStyles.repeatIntervalTextActive
+                  ]}>
+                    3 mois
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Infinite Repeat Toggle */}
+              <View style={dynamicStyles.infiniteRepeatRow}>
+                <View style={dynamicStyles.reminderInfo}>
+                  <Ionicons name="infinite" size={20} color={theme.primary} />
+                  <Text style={dynamicStyles.reminderLabel}>Répétition sans fin</Text>
+                </View>
+                <Switch
+                  value={isInfiniteRepeat}
+                  onValueChange={setIsInfiniteRepeat}
+                  trackColor={{ false: theme.border, true: theme.primary + '50' }}
+                  thumbColor={isInfiniteRepeat ? theme.primary : theme.textSecondary}
+                />
+              </View>
+
+              {/* End Date Picker - Only show if not infinite */}
+              {!isInfiniteRepeat && (
+                <>
+                  <View style={dynamicStyles.endDateSection}>
+                    <Text style={dynamicStyles.endDateLabel}>Jusqu'au</Text>
+                    <TouchableOpacity
+                      style={dynamicStyles.endDateButton}
+                      onPress={() => setShowRepeatEndDatePicker(true)}
+                    >
+                      <Ionicons name="calendar-outline" size={20} color={theme.primary} />
+                      <Text style={dynamicStyles.endDateText}>
+                        {repeatEndDate.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {showRepeatEndDatePicker && (
+                    <DateTimePicker
+                      value={repeatEndDate}
+                      mode="date"
+                      minimumDate={new Date()}
+                      onChange={(event, selectedDate) => {
+                        setShowRepeatEndDatePicker(Platform.OS === 'ios');
+                        if (selectedDate) setRepeatEndDate(selectedDate);
+                      }}
+                    />
+                  )}
+                </>
+              )}
+
+              {isInfiniteRepeat && (
+                <Text style={dynamicStyles.reminderSubtext}>
+                  Les tâches seront créées pour 1 an, puis se prolongeront automatiquement
+                </Text>
+              )}
+
+              {/* Reminder for repeating tasks */}
+              <View style={dynamicStyles.reminderRow}>
+                <View style={dynamicStyles.reminderInfo}>
+                  <Ionicons name="notifications" size={20} color={theme.primary} />
+                  <Text style={dynamicStyles.reminderLabel}>Rappel automatique</Text>
+                </View>
+                <Switch
+                  value={reminderEnabled}
+                  onValueChange={setReminderEnabled}
+                  trackColor={{ false: theme.border, true: theme.primary + '50' }}
+                  thumbColor={reminderEnabled ? theme.primary : theme.textSecondary}
+                />
+              </View>
+              {reminderEnabled && (
+                <Text style={dynamicStyles.reminderSubtext}>
+                  Un rappel sera créé à l'heure de la tâche
+                </Text>
+              )}
+            </>
+          )}
+        </View>
+
+        {/* Old Repeat Section - Keep for non-repeating custom selection */}
+        {!isRepeating && (
+          <View style={dynamicStyles.section}>
+            <Text style={dynamicStyles.sectionTitle}>Planification personnalisée</Text>
+            
+            {/* Repeat Options */}
+            <ScrollView 
+              horizontal 
+              showsHorizontalScrollIndicator={false}
+              style={dynamicStyles.repeatOptionsScroll}
+              contentContainerStyle={dynamicStyles.repeatOptions}
+            >
+              <TouchableOpacity
+                style={[dynamicStyles.repeatOption, repeat === 'thisWeek' && dynamicStyles.repeatOptionActive]}
+                onPress={() => setRepeat('thisWeek')}
+              >
+                <Text style={[dynamicStyles.repeatOptionText, repeat === 'thisWeek' && dynamicStyles.repeatOptionTextActive]}>
+                  {t('tasks.thisWeek')}
                 </Text>
               </TouchableOpacity>
-            ))}
+              <TouchableOpacity
+                style={[dynamicStyles.repeatOption, repeat === 'fifteenDays' && dynamicStyles.repeatOptionActive]}
+                onPress={() => setRepeat('fifteenDays')}
+              >
+                <Text style={[dynamicStyles.repeatOptionText, repeat === 'fifteenDays' && dynamicStyles.repeatOptionTextActive]}>
+                  {t('tasks.fifteenDays')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[dynamicStyles.repeatOption, repeat === 'oneMonth' && dynamicStyles.repeatOptionActive]}
+                onPress={() => setRepeat('oneMonth')}
+              >
+                <Text style={[dynamicStyles.repeatOptionText, repeat === 'oneMonth' && dynamicStyles.repeatOptionTextActive]}>
+                  {t('tasks.oneMonth')}
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+
+            {/* Days Selection */}
+            <View style={dynamicStyles.daysContainer}>
+              <TouchableOpacity
+                style={[dynamicStyles.dayButton, repeat === 'daily' && dynamicStyles.dayButtonSelected]}
+                onPress={() => setRepeat('daily')}
+              >
+                <Text style={[dynamicStyles.dayText, repeat === 'daily' && dynamicStyles.dayTextSelected]}>
+                  {t('tasks.allDays')}
+                </Text>
+              </TouchableOpacity>
+              {WEEK_DAYS.map(day => (
+                <TouchableOpacity
+                  key={day}
+                  style={[
+                    dynamicStyles.dayButton,
+                    repeat === 'weekly' && selectedDays.includes(day) && dynamicStyles.dayButtonSelected,
+                  ]}
+                  onPress={() => {
+                    setRepeat('weekly');
+                    toggleDay(day);
+                  }}
+                >
+                  <Text
+                    style={[
+                      dynamicStyles.dayText,
+                      repeat === 'weekly' && selectedDays.includes(day) && dynamicStyles.dayTextSelected,
+                    ]}
+                  >
+                    {day}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
-        </View>
+        )}
 
         {/* Category Section */}
         <View style={dynamicStyles.section}>
-          <Text style={dynamicStyles.sectionTitle}>{t('tasks.category')}</Text>
-          <View style={dynamicStyles.categoryContainer}>
-            {categories.map(cat => (
-              <TouchableOpacity
-                key={cat.id}
-                style={[
-                  dynamicStyles.categoryButton,
-                  { borderColor: cat.color },
-                  selectedCategory === cat.id && { backgroundColor: cat.color + '30' },
-                ]}
-                onPress={() => setSelectedCategory(cat.id)}
-              >
-                <Text style={dynamicStyles.categoryIcon}>{cat.icon}</Text>
-                <Text style={dynamicStyles.categoryName}>{cat.name}</Text>
-              </TouchableOpacity>
-            ))}
+          <View style={dynamicStyles.sectionHeader}>
+            <Text style={[dynamicStyles.sectionTitle, { marginBottom: 0 }]}>{t('tasks.category')}</Text>
             <TouchableOpacity
-              style={dynamicStyles.addCategoryButton}
-              onPress={() => setShowCategoryModal(true)}
+              onPress={() => setShowManageCategoriesModal(true)}
+              style={dynamicStyles.clearButton}
             >
-              <Ionicons name="add" size={24} color={theme.primary} />
+              <Ionicons name="settings-outline" size={24} color={theme.primary} />
             </TouchableOpacity>
           </View>
+          <ScrollView 
+            showsVerticalScrollIndicator={false}
+            style={dynamicStyles.categoryScrollView}
+            nestedScrollEnabled={true}
+          >
+            <View style={dynamicStyles.categoryContainer}>
+              {categories.map(cat => (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[
+                    dynamicStyles.categoryButton,
+                    { borderColor: cat.color },
+                    selectedCategory === cat.id && { backgroundColor: cat.color + '30' },
+                  ]}
+                  onPress={() => setSelectedCategory(cat.id)}
+                >
+                  <Text style={dynamicStyles.categoryIcon}>{cat.icon}</Text>
+                  <Text style={dynamicStyles.categoryName}>{cat.name}</Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity
+                style={dynamicStyles.addCategoryButton}
+                onPress={() => setShowCategoryModal(true)}
+              >
+                <Ionicons name="add" size={24} color={theme.primary} />
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
         </View>
 
         {/* Quick Add Category Modal */}
@@ -424,35 +783,51 @@ export default function NewTaskScreen() {
           visible={showCategoryModal}
           transparent
           animationType="fade"
-          onRequestClose={() => setShowCategoryModal(false)}
+          onRequestClose={() => {
+            setShowCategoryModal(false);
+            setEditingCategory(null);
+            setNewCategoryName('');
+            setNewCategoryIcon('📁');
+            setNewCategoryColor('#3B82F6');
+          }}
         >
           <View style={dynamicStyles.modalOverlay}>
             <View style={dynamicStyles.modalContent}>
-              <Text style={dynamicStyles.modalTitle}>Nouvelle catégorie</Text>
+              <Text style={dynamicStyles.modalTitle}>
+                {editingCategory ? 'Modifier la catégorie' : 'Nouvelle catégorie'}
+              </Text>
               
-              <TextInput
-                style={dynamicStyles.modalInput}
-                placeholder="Nom de la catégorie"
-                placeholderTextColor={theme.textSecondary}
-                value={newCategoryName}
-                onChangeText={setNewCategoryName}
-              />
+              <View style={dynamicStyles.modalInputContainer}>
+                <Ionicons name="folder-outline" size={20} color={theme.textSecondary} style={dynamicStyles.modalInputIcon} />
+                <TextInput
+                  style={dynamicStyles.modalInputField}
+                  placeholder="Nom de la catégorie"
+                  placeholderTextColor={theme.textSecondary}
+                  value={newCategoryName}
+                  onChangeText={setNewCategoryName}
+                />
+              </View>
 
               <Text style={dynamicStyles.modalLabel}>Icône</Text>
-              <View style={dynamicStyles.iconGrid}>
-                {CATEGORY_ICONS.map(icon => (
-                  <TouchableOpacity
-                    key={icon}
-                    style={[
-                      dynamicStyles.iconOption,
-                      newCategoryIcon === icon && dynamicStyles.iconOptionSelected
-                    ]}
-                    onPress={() => setNewCategoryIcon(icon)}
-                  >
-                    <Text style={dynamicStyles.iconOptionText}>{icon}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <ScrollView 
+                style={dynamicStyles.iconScrollView}
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={dynamicStyles.iconGrid}>
+                  {CATEGORY_ICONS.map(icon => (
+                    <TouchableOpacity
+                      key={icon}
+                      style={[
+                        dynamicStyles.iconOption,
+                        newCategoryIcon === icon && dynamicStyles.iconOptionSelected
+                      ]}
+                      onPress={() => setNewCategoryIcon(icon)}
+                    >
+                      <Text style={dynamicStyles.iconOptionText}>{icon}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
 
               <Text style={dynamicStyles.modalLabel}>Couleur</Text>
               <View style={dynamicStyles.colorGrid}>
@@ -472,17 +847,87 @@ export default function NewTaskScreen() {
               <View style={dynamicStyles.modalButtons}>
                 <TouchableOpacity
                   style={[dynamicStyles.modalButton, dynamicStyles.modalCancelButton]}
-                  onPress={() => setShowCategoryModal(false)}
+                  onPress={() => {
+                    setShowCategoryModal(false);
+                    setEditingCategory(null);
+                    setNewCategoryName('');
+                    setNewCategoryIcon('📁');
+                    setNewCategoryColor('#3B82F6');
+                  }}
                 >
                   <Text style={dynamicStyles.modalCancelText}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[dynamicStyles.modalButton, dynamicStyles.modalCreateButton]}
-                  onPress={handleCreateCategory}
+                  onPress={editingCategory ? handleUpdateCategory : handleCreateCategory}
                 >
-                  <Text style={dynamicStyles.modalCreateText}>{t('common.add')}</Text>
+                  <Text style={dynamicStyles.modalCreateText}>
+                    {editingCategory ? t('common.save') : t('common.add')}
+                  </Text>
                 </TouchableOpacity>
               </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Manage Categories Modal */}
+        <Modal
+          visible={showManageCategoriesModal}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowManageCategoriesModal(false)}
+        >
+          <View style={[dynamicStyles.modalOverlay, { justifyContent: 'flex-end' }]}>
+            <View style={[dynamicStyles.modalContent, { width: '100%', maxWidth: '100%', borderBottomLeftRadius: 0, borderBottomRightRadius: 0, maxHeight: '90%', minHeight: '60%' }]}>
+              <View style={dynamicStyles.modalHeader}>
+                <Text style={dynamicStyles.modalTitle}>Gérer les catégories</Text>
+                <TouchableOpacity onPress={() => setShowManageCategoriesModal(false)}>
+                  <Ionicons name="close" size={28} color={theme.text} />
+                </TouchableOpacity>
+              </View>
+              
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 10 }}>
+                {categories.length === 0 ? (
+                  <View style={dynamicStyles.emptyCategories}>
+                    <Ionicons name="folder-open-outline" size={48} color={theme.textSecondary} />
+                    <Text style={dynamicStyles.emptyCategoriesText}>Aucune catégorie</Text>
+                  </View>
+                ) : (
+                  categories.map(cat => (
+                    <View key={cat.id} style={dynamicStyles.categoryListItem}>
+                      <View style={[dynamicStyles.categoryListIcon, { backgroundColor: cat.color + '20' }]}>
+                        <Text style={{ fontSize: 24 }}>{cat.icon}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={dynamicStyles.categoryListName}>{cat.name}</Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => handleEditCategory(cat)}
+                        style={dynamicStyles.categoryActionButton}
+                      >
+                        <Ionicons name="pencil" size={20} color={theme.primary} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteCategory(cat.id)}
+                        style={dynamicStyles.categoryActionButton}
+                      >
+                        <Ionicons name="trash-outline" size={20} color={theme.error} />
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                )}
+              </ScrollView>
+
+              <TouchableOpacity
+                style={dynamicStyles.addNewCategoryButton}
+                onPress={() => {
+                  setShowManageCategoriesModal(false);
+                  setShowCategoryModal(true);
+                }}
+              >
+                <Ionicons name="add-circle" size={24} color={theme.primary} />
+                <Text style={dynamicStyles.addNewCategoryText}>Ajouter une catégorie</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </Modal>
@@ -496,7 +941,13 @@ export default function NewTaskScreen() {
             </View>
             <Switch
               value={reminderEnabled}
-              onValueChange={setReminderEnabled}
+              onValueChange={(value) => {
+                setReminderEnabled(value);
+                if (value) {
+                  // Initialiser le rappel avec l'heure de la tâche
+                  setReminderTime(new Date(time));
+                }
+              }}
               trackColor={{ false: colors.border, true: colors.primary + '50' }}
               thumbColor={reminderEnabled ? colors.primary : colors.textSecondary}
             />
@@ -517,25 +968,25 @@ export default function NewTaskScreen() {
               <View style={dynamicStyles.reminderOptions}>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(date.getTime() - 5 * 60000))}
+                  onPress={() => setReminderTime(new Date(time.getTime() - 5 * 60000))}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>5 {t('focus.minutes')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(date.getTime() - 15 * 60000))}
+                  onPress={() => setReminderTime(new Date(time.getTime() - 15 * 60000))}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>15 {t('focus.minutes')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(date.getTime() - 30 * 60000))}
+                  onPress={() => setReminderTime(new Date(time.getTime() - 30 * 60000))}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>30 {t('focus.minutes')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(date.getTime() - 60 * 60000))}
+                  onPress={() => setReminderTime(new Date(time.getTime() - 60 * 60000))}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>1h</Text>
                 </TouchableOpacity>
@@ -603,6 +1054,9 @@ const styles = (theme: any) => StyleSheet.create({
     alignItems: 'center',
     marginBottom: 15,
   },
+  clearButton: {
+    padding: 4,
+  },
   moreText: {
     ...typography.body,
     color: theme.primary,
@@ -610,6 +1064,22 @@ const styles = (theme: any) => StyleSheet.create({
   titleInput: {
     backgroundColor: theme.cardBackground,
     borderRadius: 12,
+    padding: 15,
+    ...typography.body,
+    color: theme.text,
+  },
+  titleInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 12,
+    paddingHorizontal: 15,
+  },
+  titleInputIcon: {
+    marginRight: 10,
+  },
+  titleInputField: {
+    flex: 1,
     padding: 15,
     ...typography.body,
     color: theme.text,
@@ -641,6 +1111,10 @@ const styles = (theme: any) => StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
   },
+  durationScrollContainer: {
+    gap: 10,
+    paddingRight: 20,
+  },
   durationButton: {
     paddingHorizontal: 20,
     paddingVertical: 12,
@@ -670,20 +1144,23 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.text,
   },
-  repeatOptions: {
-    flexDirection: 'row',
-    gap: 10,
+  repeatOptionsScroll: {
     marginBottom: 15,
   },
+  repeatOptions: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingRight: 10,
+  },
   repeatOption: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     backgroundColor: theme.cardBackground,
     alignItems: 'center',
     borderWidth: 2,
     borderColor: 'transparent',
+    minWidth: 90,
   },
   repeatOptionActive: {
     backgroundColor: theme.primary + '20',
@@ -692,11 +1169,100 @@ const styles = (theme: any) => StyleSheet.create({
   repeatOptionText: {
     ...typography.body,
     color: theme.text,
-    fontSize: 13,
+    fontSize: 12,
   },
   repeatOptionTextActive: {
     color: theme.primary,
     fontWeight: '600',
+  },
+  repeatIntervalContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 12,
+    marginBottom: 15,
+  },
+  repeatIntervalButton: {
+    flex: 1,
+    minWidth: '45%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: theme.cardBackground,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  repeatIntervalButtonActive: {
+    backgroundColor: theme.primary,
+    borderColor: theme.primary,
+  },
+  repeatIntervalText: {
+    ...typography.body,
+    color: theme.text,
+    fontSize: 14,
+  },
+  repeatIntervalTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  infiniteRepeatRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 15,
+  },
+  endDateSection: {
+    marginTop: 15,
+    marginBottom: 10,
+  },
+  endDateLabel: {
+    ...typography.bodyBold,
+    color: theme.text,
+    marginBottom: 8,
+  },
+  endDateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 12,
+    padding: 12,
+    gap: 10,
+  },
+  endDateText: {
+    ...typography.body,
+    color: theme.text,
+    flex: 1,
+  },
+  reminderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+  },
+  reminderInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  reminderLabel: {
+    ...typography.body,
+    color: theme.text,
+  },
+  reminderSubtext: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    marginTop: 8,
+    marginLeft: 12,
   },
   daysContainer: {
     flexDirection: 'row',
@@ -719,10 +1285,15 @@ const styles = (theme: any) => StyleSheet.create({
   dayTextSelected: {
     color: theme.text,
   },
+  categoryScrollView: {
+    maxHeight: 270,
+    marginTop: 10,
+  },
   categoryContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
+    paddingBottom: 10,
   },
   addCategoryButton: {
     width: 90,
@@ -762,10 +1333,31 @@ const styles = (theme: any) => StyleSheet.create({
     color: theme.text,
     marginBottom: 20,
   },
+  modalInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.background,
+    borderRadius: 12,
+    paddingHorizontal: 15,
+    marginBottom: 20,
+  },
+  modalInputIcon: {
+    marginRight: 10,
+  },
+  modalInputField: {
+    flex: 1,
+    padding: 15,
+    ...typography.body,
+    color: theme.text,
+  },
   modalLabel: {
     ...typography.bodyBold,
     color: theme.text,
     marginBottom: 12,
+  },
+  iconScrollView: {
+    maxHeight: 200,
+    marginBottom: 20,
   },
   iconGrid: {
     flexDirection: 'row',
@@ -829,6 +1421,58 @@ const styles = (theme: any) => StyleSheet.create({
   modalCreateText: {
     ...typography.bodyBold,
     color: '#fff',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  categoryListItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    backgroundColor: theme.background,
+    borderRadius: 12,
+    marginBottom: 10,
+    gap: 12,
+  },
+  categoryListIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  categoryListName: {
+    ...typography.bodyBold,
+    color: theme.text,
+  },
+  categoryActionButton: {
+    padding: 8,
+  },
+  emptyCategories: {
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
+  emptyCategoriesText: {
+    ...typography.body,
+    color: theme.textSecondary,
+    marginTop: 12,
+  },
+  addNewCategoryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    backgroundColor: theme.primary + '20',
+    borderRadius: 12,
+    marginTop: 12,
+    gap: 8,
+  },
+  addNewCategoryText: {
+    ...typography.bodyBold,
+    color: theme.primary,
   },
   reminderHeader: {
     flexDirection: 'row',

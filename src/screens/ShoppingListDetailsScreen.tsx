@@ -218,7 +218,16 @@ export default function ShoppingListDetailsScreen() {
         ...item,
         checked: item.checked === 1
       }));
-      setItems(itemsWithBooleans as any);
+      
+      // Trier les articles : non cochés en haut, cochés en bas
+      const sortedItems = itemsWithBooleans.sort((a, b) => {
+        if (a.checked === b.checked) {
+          return a.order - b.order; // Garder l'ordre original pour les items du même type
+        }
+        return a.checked ? 1 : -1; // Non cochés (false) en premier, cochés (true) en dernier
+      });
+      
+      setItems(sortedItems as any);
     } catch (error) {
       console.error('Error loading data:', error);
     } finally {
@@ -707,15 +716,18 @@ export default function ShoppingListDetailsScreen() {
           <View style={dynamicStyles.editNameModal}>
             <Text style={dynamicStyles.editNameTitle}>{t('shopping.editListName')}</Text>
             
-            <TextInput
-              style={dynamicStyles.editNameInput}
-              value={tempListName}
-              onChangeText={setTempListName}
-              placeholder={t('shopping.listNamePlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              autoFocus
-              selectTextOnFocus
-            />
+            <View style={dynamicStyles.inputWrapper}>
+              <Ionicons name="list-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+              <TextInput
+                style={dynamicStyles.modalInput}
+                value={tempListName}
+                onChangeText={setTempListName}
+                placeholder={t('shopping.listNamePlaceholder')}
+                placeholderTextColor={theme.textSecondary}
+                autoFocus
+                selectTextOnFocus
+              />
+            </View>
 
             <View style={dynamicStyles.editNameButtons}>
               <TouchableOpacity 
@@ -747,15 +759,18 @@ export default function ShoppingListDetailsScreen() {
           <View style={dynamicStyles.editNameModal}>
             <Text style={dynamicStyles.editNameTitle}>{t('shopping.editItem')}</Text>
             
-            <TextInput
-              style={dynamicStyles.editNameInput}
-              value={editItemText}
-              onChangeText={setEditItemText}
-              placeholder={t('shopping.inputPlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              autoFocus
-              selectTextOnFocus
-            />
+            <View style={dynamicStyles.inputWrapper}>
+              <Ionicons name="create-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+              <TextInput
+                style={dynamicStyles.modalInput}
+                value={editItemText}
+                onChangeText={setEditItemText}
+                placeholder={t('shopping.inputPlaceholder')}
+                placeholderTextColor={theme.textSecondary}
+                autoFocus
+                selectTextOnFocus
+              />
+            </View>
 
             <View style={dynamicStyles.editNameButtons}>
               <TouchableOpacity 
@@ -788,14 +803,17 @@ export default function ShoppingListDetailsScreen() {
             <Text style={dynamicStyles.modalTitle}>{t('shopping.saveAsTemplate')}</Text>
 
             <Text style={dynamicStyles.label}>{t('shopping.templateName')}</Text>
-            <TextInput
-              style={dynamicStyles.input}
-              value={templateName}
-              onChangeText={setTemplateName}
-              placeholder="Ex: Mes courses hebdo"
-              placeholderTextColor={theme.textSecondary}
-              autoFocus
-            />
+            <View style={dynamicStyles.inputWrapper}>
+              <Ionicons name="bookmark-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+              <TextInput
+                style={dynamicStyles.modalInput}
+                value={templateName}
+                onChangeText={setTemplateName}
+                placeholder="Ex: Mes courses hebdo"
+                placeholderTextColor={theme.textSecondary}
+                autoFocus
+              />
+            </View>
 
             <Text style={dynamicStyles.label}>{t('shopping.icon')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={dynamicStyles.emojiScroll}>

@@ -24,7 +24,13 @@ import { notificationService } from '../services/notificationService';
 type RouteProps = RouteProp<RootStackParamList, 'EditHabit'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'EditHabit'>;
 
-const EMOJIS = ['📚', '💪', '🚶', '💧', '🧘', '🏃', '🎯', '✍️', '🎨', '🎵', '🍎', '💤'];
+const EMOJIS = [
+  '📚', '💪', '🚶', '💧', '🧘', '🏃', '🎯', '✍️', '🎨', '🎵',
+  '🍎', '💤', '⚡', '🔥', '💻', '📱', '🎮', '⚽', '🏋️', '🚴',
+  '🏊', '⛹️', '🧗', '🤸', '🎳', '🎭', '🎪', '🎬', '📷', '🎸',
+  '🎹', '🎤', '🎧', '📖', '✏️', '🖊️', '📝', '🗒️', '📋', '📌',
+  '🌟', '⭐'
+];
 
 export default function EditHabitScreen() {
   const route = useRoute<RouteProps>();
@@ -71,22 +77,43 @@ export default function EditHabitScreen() {
       setSelectedColor(habit.color);
       setSelectedDays(habit.repeat_days || []);
       setAllDays(!habit.repeat_days || habit.repeat_days.length === 0);
-      // TODO: Charger les reminders si stockés
+      // Charger les reminders
+      if (habit.reminders && habit.reminders.length > 0) {
+        setReminders(habit.reminders);
+      }
     }
   };
 
   const toggleDay = (day: string) => {
-    setAllDays(false);
     if (selectedDays.includes(day)) {
-      setSelectedDays(selectedDays.filter(d => d !== day));
+      const newDays = selectedDays.filter(d => d !== day);
+      setSelectedDays(newDays);
+      // Si on déselectionne tout manuellement
+      if (newDays.length === 0) {
+        setAllDays(false);
+      }
     } else {
-      setSelectedDays([...selectedDays, day]);
+      const newDays = [...selectedDays, day];
+      setSelectedDays(newDays);
+      setAllDays(false);
+      // Si on sélectionne tous les jours manuellement
+      if (newDays.length === DAYS.length) {
+        setAllDays(true);
+        setSelectedDays([]);
+      }
     }
   };
 
   const toggleAllDays = () => {
-    setAllDays(true);
-    setSelectedDays([]);
+    if (allDays) {
+      // Désélectionner tout
+      setAllDays(false);
+      setSelectedDays([]);
+    } else {
+      // Sélectionner tous les jours
+      setAllDays(true);
+      setSelectedDays([]);
+    }
   };
 
   const addReminder = () => {
@@ -140,7 +167,7 @@ export default function EditHabitScreen() {
     setEditingReminderIndex(null);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!title.trim()) {
       Alert.alert(t('common.error'), t('habits.enterName'));
       return;
@@ -151,19 +178,23 @@ export default function EditHabitScreen() {
       emoji,
       color: selectedColor,
       repeat_days: allDays ? undefined : selectedDays,
+      reminders: reminders.length > 0 ? reminders : undefined,
     };
 
     updateHabit(route.params.habitId, habitData);
 
-    // Programmer les notifications si nécessaire
+    // Annuler les anciennes notifications et programmer les nouvelles
+    await notificationService.cancelNotification(`habit_${route.params.habitId}`);
+    
     if (reminders.length > 0) {
-      reminders.forEach(time => {
-        notificationService.scheduleHabitReminder(
+      for (const time of reminders) {
+        await notificationService.scheduleHabitReminder(
           route.params.habitId,
           title.trim(),
-          time
+          time,
+          habitData.repeat_days
         );
-      });
+      }
     }
 
     navigation.goBack();
@@ -188,12 +219,13 @@ export default function EditHabitScreen() {
         {/* Name Section */}
         <View style={dynamicStyles.section}>
           <Text style={dynamicStyles.sectionTitle}>{t('habits.name')}</Text>
-          <View style={dynamicStyles.nameContainer}>
-            <TouchableOpacity style={dynamicStyles.emojiPicker}>
+          <View style={dynamicStyles.inputContainer}>
+            <View style={dynamicStyles.emojiPicker}>
               <Text style={dynamicStyles.selectedEmoji}>{emoji}</Text>
-            </TouchableOpacity>
+            </View>
+            <Ionicons name="create-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
             <TextInput
-              style={dynamicStyles.nameInput}
+              style={dynamicStyles.inputField}
               placeholder={t('newHabit.namePlaceholder')}
               placeholderTextColor={theme.textSecondary}
               value={title}
@@ -205,7 +237,12 @@ export default function EditHabitScreen() {
         {/* Emoji Selection */}
         <View style={dynamicStyles.section}>
           <Text style={dynamicStyles.sectionTitle}>{t('habits.icon')}</Text>
-          <View style={dynamicStyles.emojiGrid}>
+          <ScrollView 
+            style={dynamicStyles.emojiScrollView}
+            contentContainerStyle={dynamicStyles.emojiGrid}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled={true}
+          >
             {EMOJIS.map((emojiOption) => (
               <TouchableOpacity
                 key={emojiOption}
@@ -218,7 +255,7 @@ export default function EditHabitScreen() {
                 <Text style={dynamicStyles.emojiText}>{emojiOption}</Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </ScrollView>
         </View>
 
         {/* Reminders Section */}
@@ -304,7 +341,6 @@ export default function EditHabitScreen() {
                   (allDays || selectedDays.includes(day.value)) && dynamicStyles.dayButtonActive
                 ]}
                 onPress={() => toggleDay(day.value)}
-                disabled={allDays}
               >
                 <Text
                   style={[
@@ -387,6 +423,22 @@ const styles = (theme: any) => StyleSheet.create({
     color: theme.primary,
     fontWeight: '600',
   },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.cardBackground,
+    borderRadius: 12,
+    padding: 12,
+  },
+  inputIcon: {
+    marginLeft: 60,
+    marginRight: 8,
+  },
+  inputField: {
+    flex: 1,
+    ...typography.body,
+    color: theme.text,
+  },
   nameContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -411,11 +463,15 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.text,
   },
+  emojiScrollView: {
+    maxHeight: 200,
+    marginTop: 15,
+  },
   emojiGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginTop: 15,
     gap: 10,
+    paddingBottom: 10,
   },
   emojiButton: {
     width: 50,

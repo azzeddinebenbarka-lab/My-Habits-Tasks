@@ -89,9 +89,19 @@ export default function HabitsScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.title}>{t('habits.myHabits')}</Text>
-        <Text style={dynamicStyles.subtitle}>{new Date().toLocaleDateString(t('common.locale'), { month: 'long', year: 'numeric' })}</Text>
+      <View style={dynamicStyles.headerContainer}>
+        <View style={dynamicStyles.header}>
+          <View>
+            <Text style={dynamicStyles.title}>{t('habits.myHabits')}</Text>
+            <Text style={dynamicStyles.subtitle}>{new Date().toLocaleDateString(t('common.locale'), { month: 'long', year: 'numeric' })}</Text>
+          </View>
+          <TouchableOpacity
+            style={dynamicStyles.addButton}
+            onPress={() => navigation.navigate('NewHabit')}
+          >
+            <Ionicons name="add" size={24} color="#FFF" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView>
@@ -114,9 +124,7 @@ export default function HabitsScreen() {
               const streak = getHabitStreak(habit.id);
               const isActive = isHabitActiveToday(habit.id);
 
-              const dynamicStyles = styles(theme);
-
-  return (
+              return (
                 <TouchableOpacity
                   key={habit.id}
                   style={[
@@ -130,6 +138,22 @@ export default function HabitsScreen() {
                   </View>
                   <View style={dynamicStyles.habitInfo}>
                     <Text style={dynamicStyles.habitTitle}>{habit.title}</Text>
+                    {(habit.duration || (habit.reminders && habit.reminders.length > 0)) && (
+                      <View style={dynamicStyles.habitMeta}>
+                        {habit.duration && (
+                          <View style={dynamicStyles.metaBadge}>
+                            <Ionicons name="time-outline" size={12} color={theme.primary} />
+                            <Text style={dynamicStyles.metaText}>{habit.duration} min</Text>
+                          </View>
+                        )}
+                        {habit.reminders && habit.reminders.length > 0 && (
+                          <View style={dynamicStyles.metaBadge}>
+                            <Ionicons name="notifications-outline" size={12} color={theme.primary} />
+                            <Text style={dynamicStyles.metaText}>{habit.reminders[0]}</Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
                   </View>
                   {streak > 0 && (
                     <View style={dynamicStyles.streakBadge}>
@@ -143,14 +167,6 @@ export default function HabitsScreen() {
           )}
         </View>
       </ScrollView>
-
-      {/* Add Button */}
-      <TouchableOpacity
-        style={dynamicStyles.addButton}
-        onPress={() => navigation.navigate('NewHabit')}
-      >
-        <Ionicons name="add" size={32} color={theme.text} />
-      </TouchableOpacity>
     </SafeAreaView>
   );
 }
@@ -160,19 +176,42 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     backgroundColor: theme.background,
   },
+  headerContainer: {
+    paddingTop: 10,
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border + '20',
+  },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
   },
   title: {
     ...typography.h1,
     color: theme.text,
-    marginBottom: 5,
+    fontSize: 28,
+    fontWeight: '700',
+    marginBottom: 4,
   },
   subtitle: {
     ...typography.caption,
     color: theme.textSecondary,
+    fontSize: 14,
+  },
+  addButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: theme.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
   },
   calendarContainer: {
     marginHorizontal: 20,
@@ -213,6 +252,27 @@ const styles = (theme: any) => StyleSheet.create({
   habitTitle: {
     ...typography.h4,
     color: theme.text,
+    marginBottom: 6,
+  },
+  habitMeta: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  metaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: theme.primary + '10',
+    borderRadius: 6,
+  },
+  metaText: {
+    ...typography.caption,
+    fontSize: 11,
+    color: theme.primary,
+    fontWeight: '600',
   },
   streakBadge: {
     flexDirection: 'row',
@@ -237,21 +297,5 @@ const styles = (theme: any) => StyleSheet.create({
     color: theme.textSecondary,
     marginTop: 8,
     textAlign: 'center',
-  },
-  addButton: {
-    position: 'absolute',
-    bottom: 30,
-    right: 30,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: theme.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: theme.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 8,
   },
 });

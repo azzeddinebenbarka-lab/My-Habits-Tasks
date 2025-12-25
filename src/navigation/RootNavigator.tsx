@@ -23,6 +23,7 @@ import {
   NotificationsScreen,
   SettingsScreen,
   ProfileScreen,
+  GoalsScreen,
 } from '../screens';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -108,6 +109,11 @@ function NavigationContent() {
           title: 'Settings',
           headerBackTitle: 'Back',
         }}
+      />
+      <Stack.Screen
+        name="Goals"
+        component={GoalsScreen}
+        options={{ headerShown: false }}
       />
     </Stack.Navigator>
   );

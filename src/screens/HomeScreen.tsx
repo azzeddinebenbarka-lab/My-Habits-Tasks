@@ -1,18 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors, typography } from '../theme';
-import { getUserProfile, getAllHabits, getAllTasks, getHabitLogs } from '../database';
+import { getUserProfile, getAllHabits, getAllTasks, getHabitLogs, getAllNotes } from '../database';
 import { calculateCurrentStreak } from '../utils';
 import { UserProfile, Stats } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { authService } from '../services/authService';
+import { DrawerMenu } from '../components/DrawerMenu';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -25,6 +27,8 @@ export default function HomeScreen() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
+  const [progressView, setProgressView] = useState<'today' | 'weekly' | 'overall'>('today');
   const [stats, setStats] = useState<Stats>({
     tasks_done: 0,
     habits_done: 0,
@@ -35,9 +39,11 @@ export default function HomeScreen() {
 
   const currentUser = authService.getCurrentUser();
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -46,6 +52,7 @@ export default function HomeScreen() {
   };
 
   const loadData = async () => {
+    // Charger les données de base immédiatement
     const profile = getUserProfile();
     setUser(profile);
 
@@ -60,41 +67,44 @@ export default function HomeScreen() {
       console.error('Error loading avatar:', error);
     }
 
-    const tasks = getAllTasks();
-    const habits = getAllHabits();
+    // Charger les stats de manière asynchrone pour ne pas bloquer
+    setTimeout(() => {
+      const tasks = getAllTasks();
+      const habits = getAllHabits();
 
-    const tasksDone = tasks.filter(t => t.status === 'completed').length;
-    const habitsDone = habits.reduce((acc, habit) => {
-      const logs = getHabitLogs(habit.id);
-      return acc + logs.filter(l => l.status === 'done').length;
+      const tasksDone = tasks.filter(t => t.status === 'completed').length;
+      const habitsDone = habits.reduce((acc, habit) => {
+        const logs = getHabitLogs(habit.id);
+        return acc + logs.filter(l => l.status === 'done').length;
+      }, 0);
+
+      let topStreak = 0;
+      habits.forEach(habit => {
+        const streak = calculateCurrentStreak(habit.id);
+        if (streak > topStreak) topStreak = streak;
+      });
+
+      // Calculate weekly tasks (last 7 days)
+      const weeklyTasks: number[] = [];
+      const today = new Date();
+      for (let i = 6; i >= 0; i--) {
+        const date = new Date(today);
+        date.setDate(date.getDate() - i);
+        const dateStr = date.toISOString().split('T')[0];
+        const completedOnDay = tasks.filter(t => 
+          t.status === 'completed' && t.due_date.startsWith(dateStr)
+        ).length;
+        weeklyTasks.push(completedOnDay);
+      }
+
+      setStats({
+        tasks_done: tasksDone,
+        habits_done: habitsDone,
+        focus_sessions: 0,
+        top_streak: topStreak,
+        weekly_tasks: weeklyTasks,
+      });
     }, 0);
-
-    let topStreak = 0;
-    habits.forEach(habit => {
-      const streak = calculateCurrentStreak(habit.id);
-      if (streak > topStreak) topStreak = streak;
-    });
-
-    // Calculate weekly tasks (last 7 days)
-    const weeklyTasks: number[] = [];
-    const today = new Date();
-    for (let i = 6; i >= 0; i--) {
-      const date = new Date(today);
-      date.setDate(date.getDate() - i);
-      const dateStr = date.toISOString().split('T')[0];
-      const completedOnDay = tasks.filter(t => 
-        t.status === 'completed' && t.due_date.startsWith(dateStr)
-      ).length;
-      weeklyTasks.push(completedOnDay);
-    }
-
-    setStats({
-      tasks_done: tasksDone,
-      habits_done: habitsDone,
-      focus_sessions: 0, // TODO: Add focus sessions tracking
-      top_streak: topStreak,
-      weekly_tasks: weeklyTasks,
-    });
   };
 
   const xpPercentage = user ? (user.xp / 200) * 100 : 0;
@@ -115,24 +125,35 @@ export default function HomeScreen() {
         }
       >
         {/* Header */}
-        <View style={dynamicStyles.header}>
-          <View>
-            <Text style={dynamicStyles.title}>{t('home.title')}</Text>
-            <Text style={dynamicStyles.subtitle}>{t('home.greeting')}, {currentUser?.name || 'User'}!</Text>
-          </View>
-          <View style={dynamicStyles.headerButtons}>
-            <TouchableOpacity
-              style={dynamicStyles.iconButton}
-              onPress={() => navigation.navigate('Notifications' as never)}
-            >
-              <Ionicons name="notifications-outline" size={24} color={theme.text} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={dynamicStyles.iconButton}
-              onPress={() => navigation.navigate('Settings')}
-            >
-              <Ionicons name="settings-outline" size={24} color={theme.text} />
-            </TouchableOpacity>
+        <View style={dynamicStyles.headerContainer}>
+          <View style={dynamicStyles.header}>
+            <View style={dynamicStyles.headerLeft}>
+              <TouchableOpacity
+                style={dynamicStyles.menuButton}
+                onPress={() => setDrawerVisible(true)}
+              >
+                <Ionicons name="menu" size={28} color={theme.text} />
+              </TouchableOpacity>
+              <View style={dynamicStyles.headerTextContainer}>
+                <Text style={dynamicStyles.welcomeText}>{t('home.greeting')}</Text>
+                <Text style={dynamicStyles.title}>{currentUser?.name || 'User'}</Text>
+              </View>
+            </View>
+            <View style={dynamicStyles.headerButtons}>
+              <TouchableOpacity
+                style={dynamicStyles.iconButton}
+                onPress={() => navigation.navigate('Notifications' as never)}
+              >
+                <View style={dynamicStyles.notificationDot} />
+                <Ionicons name="notifications-outline" size={22} color={theme.text} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={dynamicStyles.iconButton}
+                onPress={() => navigation.navigate('Settings')}
+              >
+                <Ionicons name="settings-outline" size={22} color={theme.text} />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -150,7 +171,11 @@ export default function HomeScreen() {
                   style={dynamicStyles.avatarImage}
                 />
               ) : (
-                <Ionicons name="person" size={40} color="#FFFFFF" />
+                <Image
+                  source={require('../../assets/icon.png')}
+                  style={dynamicStyles.avatarImage}
+                  resizeMode="cover"
+                />
               )}
             </View>
             <View style={dynamicStyles.profileInfo}>
@@ -162,11 +187,11 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* XP Bar */}
+          {/* XP Progress */}
           <View style={dynamicStyles.xpContainer}>
             <View style={dynamicStyles.xpHeader}>
-              <Text style={dynamicStyles.xpText}>{t('home.xpProgress')}</Text>
-              <Text style={dynamicStyles.xpValue}>{user?.xp || 0}/200</Text>
+              <Text style={dynamicStyles.xpText}>{t('profile.xp')}</Text>
+              <Text style={dynamicStyles.xpValue}>{user?.xp || 0} / 200</Text>
             </View>
             <View style={dynamicStyles.xpBar}>
               <View style={[dynamicStyles.xpFill, { width: `${xpPercentage}%` }]} />
@@ -219,48 +244,241 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Today's Progress */}
+        {/* Today's Progress Circle */}
         <View style={dynamicStyles.sectionCard}>
-          <View style={dynamicStyles.sectionHeader}>
-            <Ionicons name="today" size={20} color={theme.primary} />
-            <Text style={dynamicStyles.sectionTitle}>{t('home.todaysProgress')}</Text>
+          {/* Tabs */}
+          <View style={dynamicStyles.progressTabs}>
+            <TouchableOpacity 
+              style={[dynamicStyles.progressTab, progressView === 'today' && dynamicStyles.progressTabActive]}
+              onPress={() => setProgressView('today')}
+            >
+              <Text style={[dynamicStyles.progressTabText, progressView === 'today' && dynamicStyles.progressTabTextActive]}>{t('home.today')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[dynamicStyles.progressTab, progressView === 'weekly' && dynamicStyles.progressTabActive]}
+              onPress={() => setProgressView('weekly')}
+            >
+              <Text style={[dynamicStyles.progressTabText, progressView === 'weekly' && dynamicStyles.progressTabTextActive]}>{t('home.weekly')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[dynamicStyles.progressTab, progressView === 'overall' && dynamicStyles.progressTabActive]}
+              onPress={() => setProgressView('overall')}
+            >
+              <Text style={[dynamicStyles.progressTabText, progressView === 'overall' && dynamicStyles.progressTabTextActive]}>{t('home.overall')}</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity 
-            style={dynamicStyles.goalItem}
-            onPress={() => navigation.navigate('MainTabs', { screen: 'Tasks' })}
-          >
-            <Ionicons name="checkbox" size={20} color={theme.primary} />
-            <Text style={dynamicStyles.goalText}>{t('home.tasks')}</Text>
-            <View style={dynamicStyles.goalProgress}>
-              <Text style={dynamicStyles.goalProgressText}>
+
+          {/* Circular Progress */}
+          <View style={dynamicStyles.circleProgressContainer}>
+            {/* Center Circle */}
+            <View style={dynamicStyles.centerCircle}>
+              <Svg width="280" height="280" style={dynamicStyles.progressSvg}>
+                <Circle
+                  cx="140"
+                  cy="140"
+                  r="120"
+                  stroke={theme.primary}
+                  strokeWidth="12"
+                  fill="none"
+                  strokeDasharray={`${2 * Math.PI * 120}`}
+                  strokeDashoffset={`${2 * Math.PI * 120 * (1 - (() => {
+                    if (progressView === 'today') {
+                      return getAllHabits().length > 0
+                        ? getAllHabits().filter(h => {
+                            const logs = getHabitLogs(h.id);
+                            const today = new Date().toISOString().split('T')[0];
+                            return logs.some(l => l.date === today && l.status === 'done');
+                          }).length / getAllHabits().length
+                        : 0;
+                    } else if (progressView === 'weekly') {
+                      const weekDays = 7;
+                      let totalPossible = getAllHabits().length * weekDays;
+                      let totalCompleted = 0;
+                      const today = new Date();
+                      getAllHabits().forEach(h => {
+                        for (let i = 0; i < weekDays; i++) {
+                          const date = new Date(today);
+                          date.setDate(date.getDate() - i);
+                          const dateStr = date.toISOString().split('T')[0];
+                          const logs = getHabitLogs(h.id);
+                          if (logs.some(l => l.date === dateStr && l.status === 'done')) {
+                            totalCompleted++;
+                          }
+                        }
+                      });
+                      return totalPossible > 0 ? totalCompleted / totalPossible : 0;
+                    } else {
+                      let totalCompleted = 0;
+                      let totalLogs = 0;
+                      getAllHabits().forEach(h => {
+                        const logs = getHabitLogs(h.id);
+                        totalLogs += logs.length;
+                        totalCompleted += logs.filter(l => l.status === 'done').length;
+                      });
+                      return totalLogs > 0 ? totalCompleted / totalLogs : 0;
+                    }
+                  })())}`}
+                  strokeLinecap="round"
+                  rotation="-90"
+                  origin="140, 140"
+                />
+              </Svg>
+              <View style={dynamicStyles.centerContent}>
+                <Text style={dynamicStyles.centerScore}>
+                  {(() => {
+                    if (progressView === 'today') {
+                      return getAllHabits().length > 0 
+                        ? Math.round((getAllHabits().filter(h => {
+                            const logs = getHabitLogs(h.id);
+                            const today = new Date().toISOString().split('T')[0];
+                            return logs.some(l => l.date === today && l.status === 'done');
+                          }).length / getAllHabits().length) * 100) + '%'
+                        : '0%';
+                    } else if (progressView === 'weekly') {
+                      // Calculate weekly completion rate
+                      const weekDays = 7;
+                      let totalPossible = getAllHabits().length * weekDays;
+                      let totalCompleted = 0;
+                      const today = new Date();
+                      getAllHabits().forEach(h => {
+                        for (let i = 0; i < weekDays; i++) {
+                          const date = new Date(today);
+                          date.setDate(date.getDate() - i);
+                          const dateStr = date.toISOString().split('T')[0];
+                          const logs = getHabitLogs(h.id);
+                          if (logs.some(l => l.date === dateStr && l.status === 'done')) {
+                            totalCompleted++;
+                          }
+                        }
+                      });
+                      return totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) + '%' : '0%';
+                    } else {
+                      // Overall - total completion rate
+                      let totalCompleted = 0;
+                      let totalLogs = 0;
+                      getAllHabits().forEach(h => {
+                        const logs = getHabitLogs(h.id);
+                        totalLogs += logs.length;
+                        totalCompleted += logs.filter(l => l.status === 'done').length;
+                      });
+                      return totalLogs > 0 ? Math.round((totalCompleted / totalLogs) * 100) + '%' : '0%';
+                    }
+                  })()}
+                </Text>
+                <Text style={dynamicStyles.centerMessage}>
+                  {t('home.completed')}
+                </Text>
+              </View>
+            </View>
+
+            {/* Habits around circle with duration-based width - Above circle */}
+            {(() => {
+              const habits = getAllHabits().slice(0, 8);
+              const totalDuration = habits.reduce((sum, h) => sum + (h.duration || 30), 0);
+              let currentAngle = -90; // Start from top
+              
+              return habits.map((habit, index) => {
+                const habitDuration = habit.duration || 30;
+                const angleSpan = (habitDuration / totalDuration) * 360;
+                const centerAngle = currentAngle + (angleSpan / 2);
+                const angleRad = (centerAngle * Math.PI) / 180;
+                
+                const radius = 120;
+                const x = Math.cos(angleRad) * radius;
+                const y = Math.sin(angleRad) * radius;
+                
+                const logs = getHabitLogs(habit.id);
+                const today = new Date().toISOString().split('T')[0];
+                const isCompleted = logs.some(l => l.date === today && l.status === 'done');
+                
+                const habitColors = ['#E8D5F2', '#D5E8D4', '#FFE5D9', '#FFF4CC', '#E8F4F8', '#FFD9E5', '#D5E8F2', '#F2E5D5'];
+                
+                // Calculate width based on angle (arc length formula)
+                const arcLength = (angleSpan * Math.PI * radius) / 180;
+                const rectWidth = Math.max(arcLength - 5, 40); // Min 40px width
+                
+                const result = (
+                  <TouchableOpacity
+                    key={habit.id}
+                    style={[
+                      dynamicStyles.habitOrb,
+                      {
+                        backgroundColor: habitColors[index % habitColors.length],
+                        width: rectWidth,
+                        left: '50%',
+                        top: '50%',
+                        transform: [
+                          { translateX: x - (rectWidth / 2) },
+                          { translateY: y - 20 },
+                          { rotate: `${centerAngle + 90}deg` }
+                        ]
+                      }
+                    ]}
+                    onPress={() => navigation.navigate('HabitDetails', { habitId: habit.id })}
+                  >
+                    <Text style={dynamicStyles.habitOrbEmoji}>{habit.emoji || '⭐'}</Text>
+                    {isCompleted && (
+                      <View style={dynamicStyles.habitOrbCheck}>
+                        <Ionicons name="checkmark-circle" size={16} color={theme.success} />
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                );
+                
+                currentAngle += angleSpan;
+                return result;
+              });
+            })()}
+          </View>
+        </View>
+
+        {/* Quick Actions */}
+        <View style={dynamicStyles.quickActionsContainer}>
+          <Text style={dynamicStyles.quickActionsTitle}>{t('home.quickActions')}</Text>
+          <View style={dynamicStyles.quickActionsGrid}>
+            <TouchableOpacity 
+              style={dynamicStyles.quickActionCard}
+              onPress={() => navigation.navigate('MainTabs', { screen: 'Tasks' })}
+            >
+              <View style={[dynamicStyles.quickActionIcon, { backgroundColor: theme.primary + '20' }]}>
+                <Ionicons name="checkbox" size={28} color={theme.primary} />
+              </View>
+              <Text style={dynamicStyles.quickActionLabel}>{t('home.tasks')}</Text>
+              <Text style={dynamicStyles.quickActionValue}>
                 {getAllTasks().filter(t => t.status === 'completed' && t.due_date.startsWith(new Date().toISOString().split('T')[0])).length}/{getAllTasks().filter(t => t.due_date.startsWith(new Date().toISOString().split('T')[0])).length}
               </Text>
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={dynamicStyles.goalItem}
-            onPress={() => navigation.navigate('MainTabs', { screen: 'Habits' })}
-          >
-            <Ionicons name="repeat" size={20} color={theme.success} />
-            <Text style={dynamicStyles.goalText}>{t('home.habits')}</Text>
-            <View style={dynamicStyles.goalProgress}>
-              <Text style={dynamicStyles.goalProgressText}>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={dynamicStyles.quickActionCard}
+              onPress={() => navigation.navigate('MainTabs', { screen: 'Habits' })}
+            >
+              <View style={[dynamicStyles.quickActionIcon, { backgroundColor: theme.success + '20' }]}>
+                <Ionicons name="repeat" size={28} color={theme.success} />
+              </View>
+              <Text style={dynamicStyles.quickActionLabel}>{t('home.habits')}</Text>
+              <Text style={dynamicStyles.quickActionValue}>
                 {getAllHabits().filter(h => {
                   const logs = getHabitLogs(h.id);
                   const today = new Date().toISOString().split('T')[0];
                   return logs.some(l => l.date === today && l.status === 'done');
                 }).length}/{getAllHabits().length}
               </Text>
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={dynamicStyles.goalItem}
-            onPress={() => navigation.navigate('MainTabs', { screen: 'Notes' })}
-          >
-            <Ionicons name="document-text" size={20} color={theme.warning} />
-            <Text style={dynamicStyles.goalText}>Notes</Text>
-            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
-          </TouchableOpacity>
+            </TouchableOpacity>
+
+            <TouchableOpacity 
+              style={dynamicStyles.quickActionCard}
+              onPress={() => navigation.navigate('MainTabs', { screen: 'Notes' })}
+            >
+              <View style={[dynamicStyles.quickActionIcon, { backgroundColor: theme.warning + '20' }]}>
+                <Ionicons name="document-text" size={28} color={theme.warning} />
+              </View>
+              <Text style={dynamicStyles.quickActionLabel}>Notes</Text>
+              <Text style={dynamicStyles.quickActionValue}>
+                {getAllNotes().length}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Motivational Quote */}
@@ -274,6 +492,12 @@ export default function HomeScreen() {
 
         <View style={{ height: 20 }} />
       </ScrollView>
+
+      {/* Drawer Menu */}
+      <DrawerMenu 
+        visible={drawerVisible} 
+        onClose={() => setDrawerVisible(false)} 
+      />
     </SafeAreaView>
   );
 }
@@ -283,18 +507,58 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     backgroundColor: theme.background,
   },
+  headerContainer: {
+    paddingTop: 10,
+    paddingBottom: 20,
+    marginBottom: 10,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
+  },
+  headerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  menuButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.cardBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  userIconContainer: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerTextContainer: {
+    flex: 1,
+  },
+  welcomeText: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    fontSize: 13,
+    marginBottom: 2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   title: {
     ...typography.h1,
     color: theme.text,
-    marginBottom: 5,
+    fontSize: 20,
+    fontWeight: '700',
   },
   subtitle: {
     ...typography.caption,
@@ -302,15 +566,32 @@ const styles = (theme: any) => StyleSheet.create({
   },
   headerButtons: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 12,
   },
   iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: theme.cardBackground,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  notificationDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.5,
+    borderColor: theme.cardBackground,
+    zIndex: 1,
   },
   profileCard: {
     backgroundColor: theme.cardBackground,
@@ -344,23 +625,26 @@ const styles = (theme: any) => StyleSheet.create({
     overflow: 'hidden',
   },
   avatarImage: {
-    width: '100%',
-    height: '100%',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
   },
   profileInfo: {
     flex: 1,
     marginLeft: 15,
   },
   userName: {
-    ...typography.h3,
+    ...typography.body,
     color: theme.text,
-    fontWeight: '700',
+    fontWeight: '600',
+    fontSize: 16,
   },
   userLevel: {
     ...typography.caption,
     color: theme.primary,
-    marginTop: 4,
-    fontWeight: '600',
+    marginTop: 2,
+    fontWeight: '500',
+    fontSize: 12,
   },
   levelBadge: {
     width: 48,
@@ -423,6 +707,172 @@ const styles = (theme: any) => StyleSheet.create({
   miniStatDivider: {
     width: 1,
     backgroundColor: theme.border,
+  },
+  progressTabs: {
+    flexDirection: 'row',
+    backgroundColor: theme.background,
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 30,
+  },
+  progressTab: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  progressTabActive: {
+    backgroundColor: theme.text,
+  },
+  progressTabText: {
+    ...typography.bodyBold,
+    fontSize: 13,
+    color: theme.textSecondary,
+  },
+  progressTabTextActive: {
+    color: theme.background,
+  },
+  circleProgressContainer: {
+    height: 350,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    marginVertical: 20,
+  },
+  habitOrb: {
+    position: 'absolute',
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    zIndex: 10,
+  },
+  habitOrbEmoji: {
+    fontSize: 20,
+  },
+  habitOrbCheck: {
+    position: 'absolute',
+    bottom: -4,
+    right: -4,
+    backgroundColor: theme.cardBackground,
+    borderRadius: 10,
+  },
+  centerCircle: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  progressSvg: {
+    position: 'absolute',
+  },
+  centerContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 20,
+  },
+  centerScore: {
+    fontSize: 48,
+    fontWeight: '700',
+    color: theme.text,
+  },
+  centerMessage: {
+    ...typography.caption,
+    fontSize: 11,
+    color: theme.textSecondary,
+    textAlign: 'center',
+    maxWidth: 140,
+    marginTop: 4,
+  },
+  editButton: {
+    position: 'absolute',
+    top: -10,
+    right: -60,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: theme.cardBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  quickActionsContainer: {
+    marginHorizontal: 20,
+    marginTop: 20,
+  },
+  quickActionsTitle: {
+    ...typography.h4,
+    color: theme.text,
+    marginBottom: 16,
+    paddingLeft: 4,
+  },
+  quickActionsGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  quickActionCard: {
+    flex: 1,
+    backgroundColor: theme.cardBackground,
+    borderRadius: 18,
+    padding: 18,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  quickActionIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  quickActionLabel: {
+    ...typography.body,
+    fontSize: 13,
+    color: theme.textSecondary,
+    marginBottom: 4,
+  },
+  quickActionValue: {
+    ...typography.bodyBold,
+    fontSize: 16,
+    color: theme.text,
+  },
+  notesTagsContainer: {
+    marginTop: 8,
+    gap: 4,
+    width: '100%',
+  },
+  noteTagChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: theme.background,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  noteTagText: {
+    fontSize: 11,
+    color: theme.textSecondary,
+    flex: 1,
+  },
+  noteTagCount: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.warning,
+    marginLeft: 4,
   },
   quickStats: {
     flexDirection: 'row',

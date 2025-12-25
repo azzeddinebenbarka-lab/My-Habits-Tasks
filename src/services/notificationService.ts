@@ -93,11 +93,12 @@ class NotificationService {
               sound: true,
             },
             trigger: {
+              channelId: 'default',
               weekday: day === 0 ? 1 : day + 1, // Expo utilise 1-7 au lieu de 0-6
               hour: config.hour,
               minute: config.minute,
               repeats: true,
-            } as any,
+            },
           });
           notificationIds.push(notificationId);
         }
@@ -111,10 +112,11 @@ class NotificationService {
             sound: true,
           },
           trigger: {
+            channelId: 'default',
             hour: config.hour,
             minute: config.minute,
             repeats: true,
-          } as any,
+          },
         });
         notificationIds.push(notificationId);
       }
@@ -165,7 +167,10 @@ class NotificationService {
         data,
         sound: true,
       },
-      trigger: null, // Immédiatement
+      trigger: {
+        channelId: 'default',
+        seconds: 1,
+      },
     });
   }
 

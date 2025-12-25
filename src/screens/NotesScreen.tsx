@@ -1,24 +1,18 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Animated, PanResponder } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
-
-interface Note {
-  id: string;
-  title: string;
-  content: string;
-  date: string;
-  tag: string;
-  color: string;
-}
+import { getAllNotes, createNote, updateNote, deleteNote as deleteNoteDB } from '../database';
+import { generateId } from '../utils';
 
 const noteTags = ['Working', 'Blogging', 'Personal', 'Study', 'Ideas', 'Todo'];
 const noteColors = ['#FF6B6B', '#4ECDC4', '#95E1D3', '#AA96DA', '#FFD93D', '#F38181'];
 
-const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note: Note; onEdit: () => void; onDelete: () => void; isSelected?: boolean; t: any; theme: any }) => {
+const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note: any; onEdit: () => void; onDelete: () => void; isSelected?: boolean; t: any; theme: any }) => {
   const pan = useState(new Animated.ValueXY())[0];
 
   const panResponder = PanResponder.create({
@@ -73,9 +67,11 @@ const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note:
           <View style={dynamicStyles.noteFooter}>
             <View style={[dynamicStyles.noteTag, { backgroundColor: note.color }]}>
               <Ionicons name="pricetag" size={12} color="#FFFFFF" />
-              <Text style={dynamicStyles.noteTagText}>{t(`notes.tags.${note.tag.toLowerCase()}`)}</Text>
+              <Text style={dynamicStyles.noteTagText}>{note.tag}</Text>
             </View>
-            <Text style={dynamicStyles.noteDate}>{note.date}</Text>
+            <Text style={dynamicStyles.noteDate}>
+              {new Date(note.updated_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+            </Text>
           </View>
         </TouchableOpacity>
       </Animated.View>
@@ -86,42 +82,31 @@ const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note:
 export default function NotesScreen() {
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const [notes, setNotes] = useState<Note[]>([
-    {
-      id: '1',
-      title: 'Work on budget report for...',
-      content: 'Working on a budget report for the next quarter involves planning and forecasting the financial performance of a company or organization. It typically involves analyzing past...',
-      date: 'Today, 15:24',
-      tag: 'Working',
-      color: noteColors[0],
-    },
-    {
-      id: '2',
-      title: 'The Remarkable Story of...',
-      content: 'Jeff Bezos is a business magnate and the founder, CEO, and president of Amazon, the world\'s largest online retailer. Born on January 12, 1964, in Albuquerque, New Mexico...',
-      date: 'Today, 11:23',
-      tag: 'Blogging',
-      color: noteColors[1],
-    },
-    {
-      id: '3',
-      title: 'Grocery shopping after work..',
-      content: 'Grocery shopping after work can be a convenient way to get your weekly or monthly shopping done. It can be helpful to make a list of items you need beforehand...',
-      date: 'Today, 12:24',
-      tag: 'Personal',
-      color: noteColors[3],
-    },
-  ]);
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>('2');
+  const [notes, setNotes] = useState<any[]>([]);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
   const [newTag, setNewTag] = useState(noteTags[0]);
   const [newColor, setNewColor] = useState(noteColors[0]);
+  const [customTag, setCustomTag] = useState('');
+  const [showCustomTagInput, setShowCustomTagInput] = useState(false);
   const [headerVisible, setHeaderVisible] = useState(true);
+  const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const scrollY = useState(new Animated.Value(0))[0];
   const lastScrollY = useRef(0);
+
+  const loadNotes = () => {
+    const data = getAllNotes();
+    setNotes(data);
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      loadNotes();
+    }, [])
+  );
 
   const addNote = () => {
     if (!newTitle.trim() && !newContent.trim()) {
@@ -129,32 +114,40 @@ export default function NotesScreen() {
       return;
     }
     
-    const now = new Date();
-    const timeStr = `Today, ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+    const finalTag = showCustomTagInput && customTag.trim() ? customTag.trim() : newTag;
     
-    const note: Note = {
-      id: Date.now().toString(),
+    const note = {
+      id: generateId('note_'),
       title: newTitle.trim() || t('notes.untitledNote'),
       content: newContent.trim(),
-      date: timeStr,
-      tag: newTag,
+      tag: finalTag,
       color: newColor,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     };
     
-    setNotes([note, ...notes]);
+    createNote(note);
+    loadNotes();
     setNewTitle('');
     setNewContent('');
     setNewTag(noteTags[0]);
     setNewColor(noteColors[0]);
+    setCustomTag('');
+    setShowCustomTagInput(false);
     setIsAdding(false);
   };
 
-  const startEdit = (note: Note) => {
+  const startEdit = (note: any) => {
     setEditingId(note.id);
     setNewTitle(note.title);
     setNewContent(note.content);
     setNewTag(note.tag);
     setNewColor(note.color);
+    setCustomTag('');
+    setShowCustomTagInput(!noteTags.includes(note.tag));
+    if (!noteTags.includes(note.tag)) {
+      setCustomTag(note.tag);
+    }
     setIsAdding(false);
   };
 
@@ -164,27 +157,26 @@ export default function NotesScreen() {
       return;
     }
 
-    const now = new Date();
-    const timeStr = `Today, ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+    const finalTag = showCustomTagInput && customTag.trim() ? customTag.trim() : newTag;
 
-    setNotes(notes.map(note => 
-      note.id === editingId 
-        ? { 
-            ...note, 
-            title: newTitle.trim() || t('notes.untitledNote'), 
-            content: newContent.trim(),
-            date: timeStr,
-            tag: newTag,
-            color: newColor
-          }
-        : note
-    ));
+    const updatedNote = {
+      title: newTitle.trim() || t('notes.untitledNote'),
+      content: newContent.trim(),
+      tag: finalTag,
+      color: newColor,
+      updated_at: new Date().toISOString(),
+    };
+
+    updateNote(editingId!, updatedNote);
+    loadNotes();
     
     setEditingId(null);
     setNewTitle('');
     setNewContent('');
     setNewTag(noteTags[0]);
     setNewColor(noteColors[0]);
+    setCustomTag('');
+    setShowCustomTagInput(false);
   };
 
   const cancelEdit = () => {
@@ -193,10 +185,12 @@ export default function NotesScreen() {
     setNewContent('');
     setNewTag(noteTags[0]);
     setNewColor(noteColors[0]);
+    setCustomTag('');
+    setShowCustomTagInput(false);
     setIsAdding(false);
   };
 
-  const deleteNote = (id: string) => {
+  const deleteNoteLocal = (id: string) => {
     Alert.alert(
       'Delete Note',
       'Are you sure you want to delete this note?',
@@ -205,7 +199,10 @@ export default function NotesScreen() {
         { 
           text: 'Delete', 
           style: 'destructive',
-          onPress: () => setNotes(notes.filter(n => n.id !== id))
+          onPress: () => {
+            deleteNoteDB(id);
+            loadNotes();
+          }
         },
       ]
     );
@@ -237,14 +234,63 @@ export default function NotesScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.title}>{t('notes.myNotes').toUpperCase()}</Text>
-        <TouchableOpacity 
-          style={dynamicStyles.addButton}
-          onPress={() => setIsAdding(!isAdding)}
+      <View style={dynamicStyles.headerContainer}>
+        <View style={dynamicStyles.header}>
+          <View>
+            <Text style={dynamicStyles.welcomeText}>{t('notes.title')}</Text>
+            <Text style={dynamicStyles.title}>{t('notes.myNotes')}</Text>
+          </View>
+          <TouchableOpacity 
+            style={dynamicStyles.addButton}
+            onPress={() => setIsAdding(!isAdding)}
+          >
+            <Ionicons name={isAdding ? "close" : "add"} size={24} color="#FFF" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Tags Filter */}
+        <ScrollView 
+          horizontal 
+          showsHorizontalScrollIndicator={false}
+          style={dynamicStyles.tagsFilterContainer}
+          contentContainerStyle={dynamicStyles.tagsFilterContent}
         >
-          <Ionicons name={isAdding ? "close" : "add"} size={24} color={theme.text} />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              dynamicStyles.tagFilterChip,
+              !selectedTagFilter && dynamicStyles.tagFilterChipActive
+            ]}
+            onPress={() => setSelectedTagFilter(null)}
+          >
+            <Text style={[
+              dynamicStyles.tagFilterText,
+              !selectedTagFilter && dynamicStyles.tagFilterTextActive
+            ]}>
+              {t('tasks.all')} ({notes.length})
+            </Text>
+          </TouchableOpacity>
+          {Array.from(new Set(notes.map(n => n.tag).filter(t => t))).map((tag) => (
+            <TouchableOpacity
+              key={tag}
+              style={[
+                dynamicStyles.tagFilterChip,
+                selectedTagFilter === tag && dynamicStyles.tagFilterChipActive
+              ]}
+              onPress={() => setSelectedTagFilter(selectedTagFilter === tag ? null : tag)}
+            >
+              <View style={[
+                dynamicStyles.tagFilterDot,
+                { backgroundColor: notes.find(n => n.tag === tag)?.color || theme.primary }
+              ]} />
+              <Text style={[
+                dynamicStyles.tagFilterText,
+                selectedTagFilter === tag && dynamicStyles.tagFilterTextActive
+              ]}>
+                {tag} ({notes.filter(n => n.tag === tag).length})
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
       </View>
 
       <ScrollView 
@@ -260,22 +306,37 @@ export default function NotesScreen() {
                 <Ionicons name="close" size={24} color={theme.textSecondary} />
               </TouchableOpacity>
             </View>
-            <TextInput
-              style={dynamicStyles.input}
-              placeholder={t('notes.noteTitle')}
-              placeholderTextColor={theme.textSecondary}
-              value={newTitle}
-              onChangeText={setNewTitle}
-            />
-            <TextInput
-              style={[dynamicStyles.input, dynamicStyles.textArea]}
-              placeholder={t('notes.noteContent')}
-              placeholderTextColor={theme.textSecondary}
-              value={newContent}
-              onChangeText={setNewContent}
-              multiline
-              numberOfLines={4}
-            />
+            <View style={dynamicStyles.inputContainer}>
+              <Ionicons name="create-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+              <TextInput
+                style={dynamicStyles.inputField}
+                placeholder={t('notes.noteTitle')}
+                placeholderTextColor={theme.textSecondary}
+                value={newTitle}
+                onChangeText={setNewTitle}
+              />
+            </View>
+            <View style={[dynamicStyles.inputContainer, { alignItems: 'flex-start' }]}>
+              <Ionicons name="document-text-outline" size={20} color={theme.textSecondary} style={[dynamicStyles.inputIcon, { marginTop: 12 }]} />
+              <TextInput
+                style={[dynamicStyles.inputField, dynamicStyles.textArea]}
+                placeholder={t('notes.noteContent')}
+                placeholderTextColor={theme.textSecondary}
+                value={newContent}
+                onChangeText={setNewContent}
+                multiline
+                numberOfLines={4}
+              />
+            </View>
+            
+            {!newTitle.trim() && !newContent.trim() && (
+              <View style={dynamicStyles.hintContainer}>
+                <Ionicons name="information-circle-outline" size={16} color={theme.primary} />
+                <Text style={dynamicStyles.hintText}>
+                  Veuillez remplir au moins le titre ou le contenu
+                </Text>
+              </View>
+            )}
             
             <Text style={dynamicStyles.sectionLabel}>{t('notes.selectTag')}</Text>
             <View style={dynamicStyles.tagSelector}>
@@ -285,11 +346,13 @@ export default function NotesScreen() {
                   style={[
                     dynamicStyles.tagOption,
                     { backgroundColor: noteColors[index] },
-                    newTag === tag && dynamicStyles.tagOptionSelected
+                    newTag === tag && !showCustomTagInput && dynamicStyles.tagOptionSelected
                   ]}
                   onPress={() => {
                     setNewTag(tag);
                     setNewColor(noteColors[index]);
+                    setShowCustomTagInput(false);
+                    setCustomTag('');
                   }}
                 >
                   <Ionicons 
@@ -302,7 +365,53 @@ export default function NotesScreen() {
                   </Text>
                 </TouchableOpacity>
               ))}
+              <TouchableOpacity
+                style={[
+                  dynamicStyles.tagOption,
+                  { backgroundColor: theme.primary },
+                  showCustomTagInput && dynamicStyles.tagOptionSelected
+                ]}
+                onPress={() => {
+                  setShowCustomTagInput(true);
+                }}
+              >
+                <Ionicons name="add" size={14} color="#FFFFFF" />
+                <Text style={dynamicStyles.tagOptionText}>Autre</Text>
+              </TouchableOpacity>
             </View>
+
+            {showCustomTagInput && (
+              <View style={dynamicStyles.customTagContainer}>
+                <View style={dynamicStyles.inputContainer}>
+                  <Ionicons name="pricetag-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+                  <TextInput
+                    style={dynamicStyles.inputField}
+                    placeholder="Nouvelle étiquette..."
+                    placeholderTextColor={theme.textSecondary}
+                    value={customTag}
+                    onChangeText={setCustomTag}
+                    autoFocus
+                  />
+                </View>
+                <View style={dynamicStyles.colorPicker}>
+                  {noteColors.map((color, index) => (
+                    <TouchableOpacity
+                      key={color}
+                      style={[
+                        dynamicStyles.colorOption,
+                        { backgroundColor: color },
+                        newColor === color && dynamicStyles.colorOptionSelected
+                      ]}
+                      onPress={() => setNewColor(color)}
+                    >
+                      {newColor === color && (
+                        <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                      )}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
 
             <TouchableOpacity 
               style={dynamicStyles.saveButton} 
@@ -315,7 +424,7 @@ export default function NotesScreen() {
           </View>
         )}
 
-        {notes.map((note) => (
+        {(selectedTagFilter ? notes.filter(n => n.tag === selectedTagFilter) : notes).map((note) => (
           <SwipeableNote
             key={note.id}
             note={note}
@@ -323,7 +432,7 @@ export default function NotesScreen() {
               setSelectedNoteId(note.id);
               startEdit(note);
             }}
-            onDelete={() => deleteNote(note.id)}
+            onDelete={() => deleteNoteLocal(note.id)}
             isSelected={selectedNoteId === note.id}
             t={t}
             theme={theme}
@@ -347,28 +456,81 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     backgroundColor: theme.background,
   },
+  headerContainer: {
+    paddingTop: 10,
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border + '20',
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 16,
-    backgroundColor: theme.background,
   },
-  title: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1.5,
+  tagsFilterContainer: {
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  tagsFilterContent: {
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  tagFilterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: theme.background,
+    borderWidth: 1,
+    borderColor: theme.border,
+    gap: 6,
+  },
+  tagFilterChipActive: {
+    backgroundColor: theme.primary,
+    borderColor: theme.primary,
+  },
+  tagFilterDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  tagFilterText: {
+    ...typography.body,
+    fontSize: 13,
     color: theme.textSecondary,
   },
+  tagFilterTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  welcomeText: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    fontSize: 14,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  title: {
+    ...typography.h1,
+    color: theme.text,
+    fontSize: 28,
+    fontWeight: '700',
+  },
   addButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
-    backgroundColor: 'transparent',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: theme.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
   },
   content: {
     flex: 1,
@@ -396,6 +558,23 @@ const styles = (theme: any) => StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
+    color: theme.text,
+    ...typography.body,
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.background,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  inputIcon: {
+    marginRight: 8,
+  },
+  inputField: {
+    flex: 1,
+    padding: 12,
     color: theme.text,
     ...typography.body,
   },
@@ -442,6 +621,51 @@ const styles = (theme: any) => StyleSheet.create({
   saveButtonText: {
     ...typography.bodyBold,
     color: '#FFFFFF',
+  },
+  hintContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    backgroundColor: theme.primary + '10',
+    borderRadius: 8,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  hintText: {
+    ...typography.caption,
+    color: theme.primary,
+    flex: 1,
+  },
+  customTagContainer: {
+    marginTop: 12,
+    gap: 12,
+  },
+  customTagInput: {
+    backgroundColor: theme.background,
+    borderRadius: 12,
+    padding: 12,
+    ...typography.body,
+    color: theme.text,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  colorPicker: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  colorOption: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  colorOptionSelected: {
+    borderColor: theme.text,
   },
   swipeContainer: {
     marginBottom: 12,

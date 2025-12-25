@@ -1,5 +1,4 @@
 import * as SQLite from 'expo-sqlite';
-import { i18n } from '../i18n';
 
 const DATABASE_NAME = 'shopping.db';
 
@@ -72,18 +71,18 @@ export interface ItemSuggestion {
 
 let db: SQLite.SQLiteDatabase | null = null;
 
-// Default categories (using translation keys)
+// Default categories (using fixed names instead of translations during init)
 const getDefaultCategories = (): Omit<ShoppingCategory, 'id'>[] => [
-  { name: i18n.t('shopping.defaultCategories.fruitsVeggies'), icon: '🥬', color: '#10B981', order: 0 },
-  { name: i18n.t('shopping.defaultCategories.meatFish'), icon: '🍖', color: '#EF4444', order: 1 },
-  { name: i18n.t('shopping.defaultCategories.dairy'), icon: '🥛', color: '#3B82F6', order: 2 },
-  { name: i18n.t('shopping.defaultCategories.bakery'), icon: '🍞', color: '#F59E0B', order: 3 },
-  { name: i18n.t('shopping.defaultCategories.grocery'), icon: '🥫', color: '#8B5CF6', order: 4 },
-  { name: i18n.t('shopping.defaultCategories.frozen'), icon: '❄️', color: '#06B6D4', order: 5 },
-  { name: i18n.t('shopping.defaultCategories.drinks'), icon: '🥤', color: '#EC4899', order: 6 },
-  { name: i18n.t('shopping.defaultCategories.hygiene'), icon: '🧴', color: '#14B8A6', order: 7 },
-  { name: i18n.t('shopping.defaultCategories.cleaning'), icon: '🧹', color: '#6B7280', order: 8 },
-  { name: i18n.t('shopping.defaultCategories.other'), icon: '📦', color: '#64748B', order: 9 },
+  { name: 'Fruits & Légumes', icon: '🥬', color: '#10B981', order: 0 },
+  { name: 'Viande & Poisson', icon: '🍖', color: '#EF4444', order: 1 },
+  { name: 'Produits Laitiers', icon: '🥛', color: '#3B82F6', order: 2 },
+  { name: 'Boulangerie', icon: '🍞', color: '#F59E0B', order: 3 },
+  { name: 'Épicerie', icon: '🥫', color: '#8B5CF6', order: 4 },
+  { name: 'Surgelés', icon: '❄️', color: '#06B6D4', order: 5 },
+  { name: 'Boissons', icon: '🥤', color: '#EC4899', order: 6 },
+  { name: 'Hygiène', icon: '🧴', color: '#14B8A6', order: 7 },
+  { name: 'Entretien', icon: '🧹', color: '#6B7280', order: 8 },
+  { name: 'Autres', icon: '📦', color: '#64748B', order: 9 },
 ];
 
 // Check if column exists in table
@@ -237,84 +236,42 @@ export const initDatabase = async (): Promise<void> => {
     
     // Migration: Update default category and template names to current language
     console.log('🔄 Updating default categories and templates translations...');
-    const defaultCategories = getDefaultCategories();
-    const categoryMapping: { [key: string]: string } = {
-      '🥬': defaultCategories[0].name,
-      '🍖': defaultCategories[1].name,
-      '🥛': defaultCategories[2].name,
-      '🍞': defaultCategories[3].name,
-      '🥫': defaultCategories[4].name,
-      '❄️': defaultCategories[5].name,
-      '🥤': defaultCategories[6].name,
-      '🧴': defaultCategories[7].name,
-      '🧹': defaultCategories[8].name,
-      '📦': defaultCategories[9].name,
-    };
-    
-    // Update categories by icon (since default categories have unique icons)
-    for (const [icon, name] of Object.entries(categoryMapping)) {
-      await db.runAsync(
-        'UPDATE shopping_categories SET name = ? WHERE icon = ?',
-        [name, icon]
-      );
+    try {
+      const defaultCategories = getDefaultCategories();
+      const categoryMapping: { [key: string]: string } = {
+        '🥬': defaultCategories[0].name,
+        '🍖': defaultCategories[1].name,
+        '🥛': defaultCategories[2].name,
+        '🍞': defaultCategories[3].name,
+        '🥫': defaultCategories[4].name,
+        '❄️': defaultCategories[5].name,
+        '🥤': defaultCategories[6].name,
+        '🧴': defaultCategories[7].name,
+        '🧹': defaultCategories[8].name,
+        '📦': defaultCategories[9].name,
+      };
+      
+      // Update categories by icon (since default categories have unique icons)
+      // Only update if the new name is different from the current one
+      for (const [icon, name] of Object.entries(categoryMapping)) {
+        const existing = await db.getFirstAsync<ShoppingCategory>(
+          'SELECT * FROM shopping_categories WHERE icon = ?',
+          [icon]
+        );
+        
+        if (existing && existing.name !== name) {
+          await db.runAsync(
+            'UPDATE shopping_categories SET name = ? WHERE icon = ? AND id = ?',
+            [name, icon, existing.id]
+          );
+        }
+      }
+    } catch (error) {
+      console.log('⚠️ Translation update skipped (categories may already be up to date)');
     }
     
-    // Update default templates by icon
-    await db.runAsync(
-      'UPDATE shopping_templates SET name = ? WHERE icon = ?',
-      [i18n.t('shopping.defaultTemplates.weekly'), '🛒']
-    );
-    await db.runAsync(
-      'UPDATE shopping_templates SET name = ? WHERE icon = ?',
-      [i18n.t('shopping.defaultTemplates.party'), '🎉']
-    );
-    await db.runAsync(
-      'UPDATE shopping_templates SET name = ? WHERE icon = ?',
-      [i18n.t('shopping.defaultTemplates.breakfast'), '☕']
-    );
-    
-    // Update template items - map old French text to translation keys
-    const itemTranslations: { [key: string]: string } = {
-      'Pain': i18n.t('shopping.defaultItems.bread'),
-      'Lait': i18n.t('shopping.defaultItems.milk'),
-      'Oeufs': i18n.t('shopping.defaultItems.eggs'),
-      'Fruits frais': i18n.t('shopping.defaultItems.freshFruits'),
-      'Légumes': i18n.t('shopping.defaultItems.vegetables'),
-      'Viande/Poisson': i18n.t('shopping.defaultItems.meatFish'),
-      'Pâtes/Riz': i18n.t('shopping.defaultItems.pastaRice'),
-      'Café/Thé': i18n.t('shopping.defaultItems.coffeeTea'),
-      'Fromage': i18n.t('shopping.defaultItems.cheese'),
-      'Yaourts': i18n.t('shopping.defaultItems.yogurt'),
-      'Eau': i18n.t('shopping.defaultItems.water'),
-      'Huile/Condiments': i18n.t('shopping.defaultItems.oilCondiments'),
-      'Papier toilette': i18n.t('shopping.defaultItems.toiletPaper'),
-      'Savon': i18n.t('shopping.defaultItems.soap'),
-      'Éponges': i18n.t('shopping.defaultItems.sponges'),
-      'Chips': i18n.t('shopping.defaultItems.chips'),
-      'Cacahuètes': i18n.t('shopping.defaultItems.peanuts'),
-      'Sodas': i18n.t('shopping.defaultItems.sodas'),
-      'Jus de fruits': i18n.t('shopping.defaultItems.fruitJuice'),
-      'Fromages variés': i18n.t('shopping.defaultItems.assortedCheeses'),
-      'Charcuterie': i18n.t('shopping.defaultItems.coldCuts'),
-      'Pain crackers': i18n.t('shopping.defaultItems.crackers'),
-      'Tomates cerises': i18n.t('shopping.defaultItems.cherryTomatoes'),
-      'Olives': i18n.t('shopping.defaultItems.olives'),
-      'Gâteaux apéritif': i18n.t('shopping.defaultItems.partyCakes'),
-      'Pain/Viennoiseries': i18n.t('shopping.defaultItems.breadPastries'),
-      'Beurre': i18n.t('shopping.defaultItems.butter'),
-      'Confiture': i18n.t('shopping.defaultItems.jam'),
-      'Céréales': i18n.t('shopping.defaultItems.cereal'),
-      'Jus d\'orange': i18n.t('shopping.defaultItems.orangeJuice'),
-      'Café': i18n.t('shopping.defaultItems.coffee'),
-    };
-    
-    for (const [oldText, newText] of Object.entries(itemTranslations)) {
-      await db.runAsync(
-        'UPDATE template_items SET text = ? WHERE text = ?',
-        [newText, oldText]
-      );
-    }
-    console.log('✅ Translations updated');
+    // Removed template translation updates to avoid i18n initialization issues
+    console.log('✅ Database initialization complete');
     
     // Seed default categories if table is empty
     const existingCategories = await db.getAllAsync<ShoppingCategory>(
@@ -348,25 +305,25 @@ export const initDatabase = async (): Promise<void> => {
       await db.runAsync(
         `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [template1Id, i18n.t('shopping.defaultTemplates.weekly'), '🛒', '#3B82F6', 15, now, now]
+        [template1Id, 'Courses Hebdomadaires', '🛒', '#3B82F6', 15, now, now]
       );
       
       const weeklyItems = [
-        { text: i18n.t('shopping.defaultItems.bread'), categoryId: 3 },
-        { text: i18n.t('shopping.defaultItems.milk'), categoryId: 2 },
-        { text: i18n.t('shopping.defaultItems.eggs'), categoryId: 2 },
-        { text: i18n.t('shopping.defaultItems.freshFruits'), categoryId: 0 },
-        { text: i18n.t('shopping.defaultItems.vegetables'), categoryId: 0 },
-        { text: i18n.t('shopping.defaultItems.meatFish'), categoryId: 1 },
-        { text: i18n.t('shopping.defaultItems.pastaRice'), categoryId: 4 },
-        { text: i18n.t('shopping.defaultItems.coffeeTea'), categoryId: 6 },
-        { text: i18n.t('shopping.defaultItems.cheese'), categoryId: 2 },
-        { text: i18n.t('shopping.defaultItems.yogurt'), categoryId: 2 },
-        { text: i18n.t('shopping.defaultItems.water'), categoryId: 6 },
-        { text: i18n.t('shopping.defaultItems.oilCondiments'), categoryId: 4 },
-        { text: i18n.t('shopping.defaultItems.toiletPaper'), categoryId: 8 },
-        { text: i18n.t('shopping.defaultItems.soap'), categoryId: 7 },
-        { text: i18n.t('shopping.defaultItems.sponges'), categoryId: 8 },
+        { text: 'Pain', categoryId: 3 },
+        { text: 'Lait', categoryId: 2 },
+        { text: 'Œufs', categoryId: 2 },
+        { text: 'Fruits frais', categoryId: 0 },
+        { text: 'Légumes', categoryId: 0 },
+        { text: 'Viande/Poisson', categoryId: 1 },
+        { text: 'Pâtes/Riz', categoryId: 4 },
+        { text: 'Café/Thé', categoryId: 6 },
+        { text: 'Fromage', categoryId: 2 },
+        { text: 'Yaourts', categoryId: 2 },
+        { text: 'Eau', categoryId: 6 },
+        { text: 'Huile/Condiments', categoryId: 4 },
+        { text: 'Papier toilette', categoryId: 8 },
+        { text: 'Savon', categoryId: 7 },
+        { text: 'Éponges', categoryId: 8 },
       ];
       
       // Template 2: Party/Appetizers
@@ -374,20 +331,20 @@ export const initDatabase = async (): Promise<void> => {
       await db.runAsync(
         `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [template2Id, i18n.t('shopping.defaultTemplates.party'), '🎉', '#EC4899', 10, now, now]
+        [template2Id, 'Soirée/Apéro', '🎉', '#EC4899', 10, now, now]
       );
       
       const partyItems = [
-        { text: i18n.t('shopping.defaultItems.chips'), categoryId: 4 },
-        { text: i18n.t('shopping.defaultItems.peanuts'), categoryId: 4 },
-        { text: i18n.t('shopping.defaultItems.sodas'), categoryId: 6 },
-        { text: i18n.t('shopping.defaultItems.fruitJuice'), categoryId: 6 },
-        { text: i18n.t('shopping.defaultItems.assortedCheeses'), categoryId: 2 },
-        { text: i18n.t('shopping.defaultItems.coldCuts'), categoryId: 1 },
-        { text: i18n.t('shopping.defaultItems.crackers'), categoryId: 3 },
-        { text: i18n.t('shopping.defaultItems.cherryTomatoes'), categoryId: 0 },
-        { text: i18n.t('shopping.defaultItems.olives'), categoryId: 4 },
-        { text: i18n.t('shopping.defaultItems.partyCakes'), categoryId: 4 },
+        { text: 'Chips', categoryId: 4 },
+        { text: 'Cacahuètes', categoryId: 4 },
+        { text: 'Sodas', categoryId: 6 },
+        { text: 'Jus de fruits', categoryId: 6 },
+        { text: 'Fromages variés', categoryId: 2 },
+        { text: 'Charcuterie', categoryId: 1 },
+        { text: 'Pain crackers', categoryId: 3 },
+        { text: 'Tomates cerises', categoryId: 0 },
+        { text: 'Olives', categoryId: 4 },
+        { text: 'Gâteaux apéritif', categoryId: 4 },
       ];
       
       // Template 3: Breakfast
@@ -395,18 +352,18 @@ export const initDatabase = async (): Promise<void> => {
       await db.runAsync(
         `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [template3Id, i18n.t('shopping.defaultTemplates.breakfast'), '☕', '#F59E0B', 8, now, now]
+        [template3Id, 'Petit Déjeuner', '☕', '#F59E0B', 8, now, now]
       );
       
       const breakfastItems = [
-        { text: i18n.t('shopping.defaultItems.breadPastries'), categoryId: 3 },
-        { text: i18n.t('shopping.defaultItems.butter'), categoryId: 2 },
-        { text: i18n.t('shopping.defaultItems.jam'), categoryId: 4 },
-        { text: i18n.t('shopping.defaultItems.cereal'), categoryId: 4 },
-        { text: i18n.t('shopping.defaultItems.milk'), categoryId: 2 },
-        { text: i18n.t('shopping.defaultItems.orangeJuice'), categoryId: 6 },
-        { text: i18n.t('shopping.defaultItems.coffee'), categoryId: 6 },
-        { text: i18n.t('shopping.defaultItems.freshFruits'), categoryId: 0 },
+        { text: 'Pain/Viennoiseries', categoryId: 3 },
+        { text: 'Beurre', categoryId: 2 },
+        { text: 'Confiture', categoryId: 4 },
+        { text: 'Céréales', categoryId: 4 },
+        { text: 'Lait', categoryId: 2 },
+        { text: 'Jus d\'orange', categoryId: 6 },
+        { text: 'Café', categoryId: 6 },
+        { text: 'Fruits frais', categoryId: 0 },
       ];
       
       // Get category IDs

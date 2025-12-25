@@ -107,11 +107,16 @@ export default function FocusScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.title}>{t('focus.title')}</Text>
-        <View style={dynamicStyles.sessionsContainer}>
-          <Ionicons name="flame" size={20} color={theme.streak} />
-          <Text style={dynamicStyles.sessionsText}>{sessions} {t('focus.sessions')}</Text>
+      <View style={dynamicStyles.headerContainer}>
+        <View style={dynamicStyles.header}>
+          <View>
+            <Text style={dynamicStyles.welcomeText}>{t('focus.pomodoro')}</Text>
+            <Text style={dynamicStyles.title}>{t('focus.title')}</Text>
+          </View>
+          <View style={dynamicStyles.sessionsContainer}>
+            <Ionicons name="flame" size={22} color={theme.streak} />
+            <Text style={dynamicStyles.sessionsText}>{sessions}</Text>
+          </View>
         </View>
       </View>
 
@@ -233,30 +238,50 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     backgroundColor: theme.background,
   },
+  headerContainer: {
+    paddingTop: 10,
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border + '20',
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
+  },
+  welcomeText: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    fontSize: 14,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   title: {
     ...typography.h1,
     color: theme.text,
+    fontSize: 28,
+    fontWeight: '700',
   },
   sessionsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: theme.cardBackground,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   sessionsText: {
-    ...typography.caption,
+    ...typography.bodyBold,
     color: theme.text,
-    marginLeft: 4,
+    marginLeft: 8,
+    fontSize: 16,
   },
   scrollView: {
     flex: 1,

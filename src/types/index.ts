@@ -32,6 +32,7 @@ export interface Habit {
   frequency_value?: number;
   repeat_days?: string[]; // ['Mon', 'Tue', 'Wed']
   reminders?: string[]; // ['13:00', '21:00']
+  duration?: number; // en minutes
   color: string;
   start_date: string;
   category_id?: string;
@@ -61,3 +62,53 @@ export interface Stats {
   top_streak: number;
   weekly_tasks: number[];
 }
+
+export interface Meal {
+  id: string;
+  day_of_week: number; // 0 = lundi, 6 = dimanche
+  meal_type: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  title: string;
+  description?: string;
+  week_start_date: string; // Format: YYYY-MM-DD (lundi de la semaine)
+  is_recurring: number; // 0 ou 1 (SQLite boolean)
+  created_at: string;
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  content: string;
+  tag: string;
+  color: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface YearlyGoal {
+  id: number;
+  category: string;
+  title: string;
+  description?: string;
+  target_value?: string;
+  current_value?: string;
+  unit?: string;
+  icon?: string;
+  color?: string;
+  is_completed: number;
+  progress: number;
+  year: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type GoalCategory = 
+  | 'Voyage'
+  | 'Finance'
+  | 'Spiritualité'
+  | 'Santé'
+  | 'Développement'
+  | 'Carrière'
+  | 'Relations'
+  | 'Loisirs'
+  | 'Habitudes'
+  | 'Impact';

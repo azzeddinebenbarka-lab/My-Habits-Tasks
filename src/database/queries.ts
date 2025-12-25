@@ -1,9 +1,14 @@
-import { db } from './database';
+import { getDb } from './database';
 import { Category, Task, Habit, HabitLog, UserProfile } from '../types';
+import { generateId } from '../utils';
 
 // ============ CATEGORIES ============
 export const getAllCategories = (): Category[] => {
   try {
+    const db = getDb();
+    if (!db) {
+      throw new Error('Database not initialized');
+    }
     return db.getAllSync('SELECT * FROM categories ORDER BY name') as Category[];
   } catch (error) {
     console.error('Error getting categories:', error);
@@ -13,6 +18,7 @@ export const getAllCategories = (): Category[] => {
 
 export const getCategoryById = (id: string): Category | null => {
   try {
+    const db = getDb();
     return db.getFirstSync('SELECT * FROM categories WHERE id = ?', [id]) as Category | null;
   } catch (error) {
     console.error('Error getting category:', error);
@@ -21,15 +27,52 @@ export const getCategoryById = (id: string): Category | null => {
 };
 
 export const createCategory = (category: Omit<Category, 'created_at'>): void => {
+  const db = getDb();
   db.runSync(
     'INSERT INTO categories (id, name, color, icon, created_at) VALUES (?, ?, ?, ?, ?)',
     [category.id, category.name, category.color, category.icon, new Date().toISOString()]
   );
 };
 
+export const updateCategory = (id: string, category: Partial<Omit<Category, 'id' | 'created_at'>>): void => {
+  const db = getDb();
+  const updates: string[] = [];
+  const values: any[] = [];
+  
+  if (category.name !== undefined) {
+    updates.push('name = ?');
+    values.push(category.name);
+  }
+  if (category.color !== undefined) {
+    updates.push('color = ?');
+    values.push(category.color);
+  }
+  if (category.icon !== undefined) {
+    updates.push('icon = ?');
+    values.push(category.icon);
+  }
+  
+  if (updates.length > 0) {
+    values.push(id);
+    db.runSync(
+      `UPDATE categories SET ${updates.join(', ')} WHERE id = ?`,
+      values
+    );
+  }
+};
+
+export const deleteCategory = (id: string): void => {
+  const db = getDb();
+  // Set category_id to null for tasks using this category
+  db.runSync('UPDATE tasks SET category_id = NULL WHERE category_id = ?', [id]);
+  // Delete the category
+  db.runSync('DELETE FROM categories WHERE id = ?', [id]);
+};
+
 // ============ TASKS ============
 export const getAllTasks = (): Task[] => {
   try {
+    const db = getDb();
     const tasks = db.getAllSync('SELECT * FROM tasks ORDER BY due_date, due_time') as any[];
     return tasks.map(task => ({
       ...task,
@@ -43,6 +86,7 @@ export const getAllTasks = (): Task[] => {
 
 export const getTasksByDate = (date: string): Task[] => {
   try {
+    const db = getDb();
     const tasks = db.getAllSync('SELECT * FROM tasks WHERE due_date = ? ORDER BY due_time', [date]) as any[];
     return tasks.map(task => ({
       ...task,
@@ -56,6 +100,7 @@ export const getTasksByDate = (date: string): Task[] => {
 
 export const getTaskById = (id: string): Task | null => {
   try {
+    const db = getDb();
     const task = db.getFirstSync('SELECT * FROM tasks WHERE id = ?', [id]) as any;
     if (!task) return null;
     return {
@@ -69,6 +114,7 @@ export const getTaskById = (id: string): Task | null => {
 };
 
 export const createTask = (task: Omit<Task, 'created_at' | 'updated_at'>): void => {
+  const db = getDb();
   const now = new Date().toISOString();
   db.runSync(
     `INSERT INTO tasks (id, title, description, due_date, due_time, duration, priority, status, category_id, repeat, repeat_days, reminder_enabled, reminder_time, created_at, updated_at) 
@@ -97,6 +143,7 @@ export const updateTask = (id: string, updates: Partial<Task>): void => {
   const task = getTaskById(id);
   if (!task) return;
 
+  const db = getDb();
   const updatedTask = { ...task, ...updates, updated_at: new Date().toISOString() };
   db.runSync(
     `UPDATE tasks SET title = ?, description = ?, due_date = ?, due_time = ?, duration = ?, priority = ?, status = ?, category_id = ?, repeat = ?, repeat_days = ?, updated_at = ?
@@ -119,12 +166,14 @@ export const updateTask = (id: string, updates: Partial<Task>): void => {
 };
 
 export const deleteTask = (id: string): void => {
+  const db = getDb();
   db.runSync('DELETE FROM tasks WHERE id = ?', [id]);
 };
 
 export const toggleTaskStatus = (id: string): void => {
   const task = getTaskById(id);
   if (!task) return;
+  const db = getDb();
   const newStatus = task.status === 'completed' ? 'pending' : 'completed';
   db.runSync('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?', [
     newStatus,
@@ -136,7 +185,8 @@ export const toggleTaskStatus = (id: string): void => {
 // ============ HABITS ============
 export const getAllHabits = (): Habit[] => {
   try {
-    const habits = db.getAllSync('SELECT * FROM habits ORDER BY created_at') as any[];
+    const db = getDb();
+    const habits = db.getAllSync('SELECT * FROM habits ORDER BY sort_order, created_at') as any[];
     return habits.map(habit => ({
       ...habit,
       repeat_days: habit.repeat_days ? JSON.parse(habit.repeat_days) : undefined,
@@ -150,6 +200,7 @@ export const getAllHabits = (): Habit[] => {
 
 export const getHabitById = (id: string): Habit | null => {
   try {
+    const db = getDb();
     const habit = db.getFirstSync('SELECT * FROM habits WHERE id = ?', [id]) as any;
     if (!habit) return null;
     return {
@@ -164,6 +215,7 @@ export const getHabitById = (id: string): Habit | null => {
 };
 
 export const createHabit = (habit: Omit<Habit, 'created_at'>): void => {
+  const db = getDb();
   db.runSync(
     `INSERT INTO habits (id, title, description, emoji, frequency_type, frequency_value, repeat_days, reminders, color, start_date, category_id, created_at) 
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -188,6 +240,7 @@ export const updateHabit = (id: string, updates: Partial<Habit>): void => {
   const habit = getHabitById(id);
   if (!habit) return;
 
+  const db = getDb();
   const updatedHabit = { ...habit, ...updates };
   db.runSync(
     `UPDATE habits SET title = ?, description = ?, emoji = ?, frequency_type = ?, frequency_value = ?, repeat_days = ?, reminders = ?, color = ?, start_date = ?, category_id = ?
@@ -209,13 +262,27 @@ export const updateHabit = (id: string, updates: Partial<Habit>): void => {
 };
 
 export const deleteHabit = (id: string): void => {
+  const db = getDb();
   db.runSync('DELETE FROM habits WHERE id = ?', [id]);
   db.runSync('DELETE FROM habit_logs WHERE habit_id = ?', [id]);
+};
+
+export const updateHabitsOrder = (habits: { id: string; sort_order: number }[]): void => {
+  try {
+    const db = getDb();
+    habits.forEach(habit => {
+      db.runSync('UPDATE habits SET sort_order = ? WHERE id = ?', [habit.sort_order, habit.id]);
+    });
+  } catch (error) {
+    console.error('Error updating habits order:', error);
+    throw error;
+  }
 };
 
 // ============ HABIT LOGS ============
 export const getHabitLogs = (habitId: string): HabitLog[] => {
   try {
+    const db = getDb();
     return db.getAllSync('SELECT * FROM habit_logs WHERE habit_id = ? ORDER BY date DESC', [habitId]) as HabitLog[];
   } catch (error) {
     console.error('Error getting habit logs:', error);
@@ -225,6 +292,7 @@ export const getHabitLogs = (habitId: string): HabitLog[] => {
 
 export const getHabitLogByDate = (habitId: string, date: string): HabitLog | null => {
   try {
+    const db = getDb();
     return db.getFirstSync('SELECT * FROM habit_logs WHERE habit_id = ? AND date = ?', [habitId, date]) as HabitLog | null;
   } catch (error) {
     console.error('Error getting habit log:', error);
@@ -233,6 +301,7 @@ export const getHabitLogByDate = (habitId: string, date: string): HabitLog | nul
 };
 
 export const createHabitLog = (log: Omit<HabitLog, 'created_at'>): void => {
+  const db = getDb();
   // Vérifier si un log existe déjà pour ce jour
   const existing = getHabitLogByDate(log.habit_id, log.date);
   if (existing) {
@@ -248,6 +317,7 @@ export const createHabitLog = (log: Omit<HabitLog, 'created_at'>): void => {
 };
 
 export const toggleHabitLog = (habitId: string, date: string): void => {
+  const db = getDb();
   const existing = getHabitLogByDate(habitId, date);
   if (existing) {
     const newStatus = existing.status === 'done' ? 'skipped' : 'done';
@@ -265,6 +335,7 @@ export const toggleHabitLog = (habitId: string, date: string): void => {
 // ============ USER PROFILE ============
 export const getUserProfile = (): UserProfile | null => {
   try {
+    const db = getDb();
     return db.getFirstSync('SELECT * FROM user_profile LIMIT 1') as UserProfile | null;
   } catch (error) {
     console.error('Error getting user profile:', error);
@@ -276,6 +347,7 @@ export const updateUserProfile = (updates: Partial<UserProfile>): void => {
   const user = getUserProfile();
   if (!user) return;
 
+  const db = getDb();
   const updatedUser = { ...user, ...updates };
   db.runSync(
     'UPDATE user_profile SET name = ?, level = ?, xp = ? WHERE id = ?',
@@ -297,4 +369,586 @@ export const addXP = (amount: number): void => {
   }
 
   updateUserProfile({ xp: newXP, level: newLevel });
+};
+
+// ============ MEALS ============
+export const getMealsByWeek = (weekStartDate: string) => {
+  try {
+    const db = getDb();
+    return db.getAllSync(
+      'SELECT * FROM meals WHERE week_start_date = ? ORDER BY day_of_week, meal_type',
+      [weekStartDate]
+    ) as any[];
+  } catch (error) {
+    console.error('Error getting meals:', error);
+    return [];
+  }
+};
+
+export const createMeal = (meal: Omit<any, 'created_at'>) => {
+  const db = getDb();
+  db.runSync(
+    'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [meal.id, meal.day_of_week, meal.meal_type, meal.title, meal.description || '', meal.week_start_date, meal.is_recurring || 0, new Date().toISOString()]
+  );
+};
+
+export const updateMeal = (id: string, meal: Partial<any>) => {
+  const db = getDb();
+  const updates: string[] = [];
+  const values: any[] = [];
+  
+  if (meal.title !== undefined) {
+    updates.push('title = ?');
+    values.push(meal.title);
+  }
+  if (meal.description !== undefined) {
+    updates.push('description = ?');
+    values.push(meal.description);
+  }
+  if (meal.meal_type !== undefined) {
+    updates.push('meal_type = ?');
+    values.push(meal.meal_type);
+  }
+  
+  if (updates.length > 0) {
+    values.push(id);
+    db.runSync(`UPDATE meals SET ${updates.join(', ')} WHERE id = ?`, values);
+  }
+};
+
+export const deleteMeal = (id: string) => {
+  const db = getDb();
+  db.runSync('DELETE FROM meals WHERE id = ?', [id]);
+};
+
+export const deleteMealsByDay = (weekStartDate: string, dayOfWeek: number) => {
+  const db = getDb();
+  db.runSync('DELETE FROM meals WHERE week_start_date = ? AND day_of_week = ?', [weekStartDate, dayOfWeek]);
+};
+
+export const getRecurringMeals = () => {
+  try {
+    const db = getDb();
+    return db.getAllSync('SELECT * FROM meals WHERE is_recurring = 1') as any[];
+  } catch (error) {
+    console.error('Error getting recurring meals:', error);
+    return [];
+  }
+};
+
+export const copyRecurringMealsToWeek = (weekStartDate: string) => {
+  const recurringMeals = getRecurringMeals();
+  const existingMeals = getMealsByWeek(weekStartDate);
+  
+  recurringMeals.forEach(meal => {
+    // Vérifier si un repas existe déjà pour ce jour/type
+    const exists = existingMeals.some(
+      m => m.day_of_week === meal.day_of_week && m.meal_type === meal.meal_type
+    );
+    
+    if (!exists) {
+      const db = getDb();
+      db.runSync(
+        'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [generateId('meal_'), meal.day_of_week, meal.meal_type, meal.title, meal.description || '', weekStartDate, 1, new Date().toISOString()]
+      );
+    }
+  });
+};
+
+export const copyWeekMeals = (fromWeekStartDate: string, toWeekStartDate: string) => {
+  console.log('copyWeekMeals called - from:', fromWeekStartDate, 'to:', toWeekStartDate);
+  const sourceMeals = getMealsByWeek(fromWeekStartDate);
+  const existingMeals = getMealsByWeek(toWeekStartDate);
+  
+  console.log('Source meals found:', sourceMeals.length);
+  console.log('Existing meals in destination:', existingMeals.length);
+  
+  let copiedCount = 0;
+  sourceMeals.forEach(meal => {
+    // Vérifier si un repas existe déjà pour ce jour/type dans la semaine de destination
+    const exists = existingMeals.some(
+      m => m.day_of_week === meal.day_of_week && m.meal_type === meal.meal_type
+    );
+    
+    if (!exists) {
+      const db = getDb();
+      db.runSync(
+        'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [generateId('meal_'), meal.day_of_week, meal.meal_type, meal.title, meal.description || '', toWeekStartDate, meal.is_recurring, new Date().toISOString()]
+      );
+      copiedCount++;
+    }
+  });
+  
+  console.log('Meals copied:', copiedCount);
+};
+
+// ============ NOTES ============
+export const getAllNotes = () => {
+  try {
+    const db = getDb();
+    return db.getAllSync('SELECT * FROM notes ORDER BY updated_at DESC') as any[];
+  } catch (error) {
+    console.error('Error getting notes:', error);
+    return [];
+  }
+};
+
+export const createNote = (note: any) => {
+  const db = getDb();
+  db.runSync(
+    'INSERT INTO notes (id, title, content, tag, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [note.id, note.title, note.content, note.tag, note.color, note.created_at, note.updated_at]
+  );
+};
+
+export const updateNote = (id: string, note: any) => {
+  const db = getDb();
+  db.runSync(
+    'UPDATE notes SET title = ?, content = ?, tag = ?, color = ?, updated_at = ? WHERE id = ?',
+    [note.title, note.content, note.tag, note.color, note.updated_at, id]
+  );
+};
+
+export const deleteNote = (id: string) => {
+  const db = getDb();
+  db.runSync('DELETE FROM notes WHERE id = ?', [id]);
+};
+
+// ============ MEAL TEMPLATES ============
+export const getAllMealTemplates = () => {
+  try {
+    const db = getDb();
+    return db.getAllSync('SELECT * FROM meal_templates ORDER BY meal_type, name') as any[];
+  } catch (error) {
+    console.error('Error getting meal templates:', error);
+    return [];
+  }
+};
+
+export const getMealTemplatesByType = (mealType: string) => {
+  try {
+    const db = getDb();
+    return db.getAllSync(
+      'SELECT * FROM meal_templates WHERE meal_type = ? ORDER BY name',
+      [mealType]
+    ) as any[];
+  } catch (error) {
+    console.error('Error getting meal templates by type:', error);
+    return [];
+  }
+};
+
+export const createMealTemplate = (template: Omit<any, 'created_at'>) => {
+  const db = getDb();
+  db.runSync(
+    'INSERT INTO meal_templates (id, name, meal_type, description, image, calories, prepTime, isFavorite, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      template.id, 
+      template.name, 
+      template.meal_type, 
+      template.description || '', 
+      template.image || null,
+      template.calories || null,
+      template.prepTime || null,
+      template.isFavorite || 0,
+      new Date().toISOString()
+    ]
+  );
+};
+
+export const updateMealTemplate = (id: string, template: Partial<any>) => {
+  const db = getDb();
+  const updates: string[] = [];
+  const values: any[] = [];
+  
+  if (template.name !== undefined) {
+    updates.push('name = ?');
+    values.push(template.name);
+  }
+  if (template.description !== undefined) {
+    updates.push('description = ?');
+    values.push(template.description);
+  }
+  if (template.meal_type !== undefined) {
+    updates.push('meal_type = ?');
+    values.push(template.meal_type);
+  }
+  if (template.image !== undefined) {
+    updates.push('image = ?');
+    values.push(template.image);
+  }
+  if (template.calories !== undefined) {
+    updates.push('calories = ?');
+    values.push(template.calories);
+  }
+  if (template.prepTime !== undefined) {
+    updates.push('prepTime = ?');
+    values.push(template.prepTime);
+  }
+  if (template.isFavorite !== undefined) {
+    updates.push('isFavorite = ?');
+    values.push(template.isFavorite ? 1 : 0);
+  }
+  
+  if (updates.length > 0) {
+    values.push(id);
+    db.runSync(`UPDATE meal_templates SET ${updates.join(', ')} WHERE id = ?`, values);
+  }
+};
+
+export const deleteMealTemplate = (id: string) => {
+  const db = getDb();
+  db.runSync('DELETE FROM meal_templates WHERE id = ?', [id]);
+};
+// ===== INGREDIENTS QUERIES (Phase 3) =====
+
+export const getIngredientsByMealTemplate = (mealTemplateId: string) => {
+  const db = getDb();
+  return db.getAllSync('SELECT * FROM ingredients WHERE meal_template_id = ?', [mealTemplateId]);
+};
+
+export const createIngredient = (ingredient: any) => {
+  const db = getDb();
+  db.runSync(
+    'INSERT INTO ingredients (id, meal_template_id, name, quantity, unit) VALUES (?, ?, ?, ?, ?)',
+    [ingredient.id, ingredient.meal_template_id, ingredient.name, ingredient.quantity || '', ingredient.unit || '']
+  );
+};
+
+export const updateIngredient = (id: string, updates: any) => {
+  const db = getDb();
+  db.runSync(
+    'UPDATE ingredients SET name = ?, quantity = ?, unit = ? WHERE id = ?',
+    [updates.name, updates.quantity || '', updates.unit || '', id]
+  );
+};
+
+export const deleteIngredient = (id: string) => {
+  const db = getDb();
+  db.runSync('DELETE FROM ingredients WHERE id = ?', [id]);
+};
+
+export const getShoppingListFromWeeklyMeals = (weekStartDate: string) => {
+  const db = getDb();
+  // Récupère tous les ingrédients des repas planifiés pour la semaine
+  const query = `
+    SELECT i.name, i.quantity, i.unit, COUNT(*) as count
+    FROM meals m
+    JOIN meal_templates mt ON m.title = mt.name
+    JOIN ingredients i ON mt.id = i.meal_template_id
+    WHERE m.week_start_date = ?
+    GROUP BY i.name, i.unit
+  `;
+  return db.getAllSync(query, [weekStartDate]);
+};
+
+// ===== MEAL PHOTOS QUERIES (Phase 3) =====
+
+export const getPhotosByMealTemplate = (mealTemplateId: string) => {
+  const db = getDb();
+  return db.getAllSync('SELECT * FROM meal_photos WHERE meal_template_id = ? ORDER BY created_at DESC', [mealTemplateId]);
+};
+
+export const createMealPhoto = (photo: any) => {
+  const db = getDb();
+  db.runSync(
+    'INSERT INTO meal_photos (id, meal_template_id, photo_uri, created_at) VALUES (?, ?, ?, ?)',
+    [photo.id, photo.meal_template_id, photo.photo_uri, photo.created_at]
+  );
+};
+
+export const deleteMealPhoto = (id: string) => {
+  const db = getDb();
+  db.runSync('DELETE FROM meal_photos WHERE id = ?', [id]);
+};
+
+// ===== TAGS QUERIES (Phase 3) =====
+
+export const getAllTags = () => {
+  const db = getDb();
+  return db.getAllSync('SELECT * FROM tags ORDER BY name');
+};
+
+export const getTagsByMealTemplate = (mealTemplateId: string) => {
+  const db = getDb();
+  const query = `
+    SELECT t.*
+    FROM tags t
+    JOIN meal_template_tags mtt ON t.id = mtt.tag_id
+    WHERE mtt.meal_template_id = ?
+  `;
+  return db.getAllSync(query, [mealTemplateId]);
+};
+
+export const addTagToMealTemplate = (mealTemplateId: string, tagId: string) => {
+  const db = getDb();
+  try {
+    db.runSync(
+      'INSERT INTO meal_template_tags (meal_template_id, tag_id) VALUES (?, ?)',
+      [mealTemplateId, tagId]
+    );
+  } catch (e) {
+    // Tag already added
+  }
+};
+
+export const removeTagFromMealTemplate = (mealTemplateId: string, tagId: string) => {
+  const db = getDb();
+  db.runSync(
+    'DELETE FROM meal_template_tags WHERE meal_template_id = ? AND tag_id = ?',
+    [mealTemplateId, tagId]
+  );
+};
+
+export const getMealTemplatesByTag = (tagId: string) => {
+  const db = getDb();
+  const query = `
+    SELECT mt.*
+    FROM meal_templates mt
+    JOIN meal_template_tags mtt ON mt.id = mtt.meal_template_id
+    WHERE mtt.tag_id = ?
+  `;
+  return db.getAllSync(query, [tagId]);
+};
+
+// ===== MEAL HISTORY QUERIES (Phase 3 - Intelligence) =====
+
+export const addMealToHistory = (mealTemplateId: string, mealType: string) => {
+  const db = getDb();
+  const id = `history_${Date.now()}`;
+  db.runSync(
+    'INSERT INTO meal_history (id, meal_template_id, selected_at, meal_type) VALUES (?, ?, ?, ?)',
+    [id, mealTemplateId, new Date().toISOString(), mealType]
+  );
+};
+
+export const getMostPopularMeals = (mealType?: string, limit: number = 5) => {
+  const db = getDb();
+  let query = `
+    SELECT mt.*, COUNT(mh.id) as usage_count
+    FROM meal_templates mt
+    JOIN meal_history mh ON mt.id = mh.meal_template_id
+  `;
+  
+  if (mealType) {
+    query += ` WHERE mh.meal_type = ?`;
+  }
+  
+  query += ` GROUP BY mt.id ORDER BY usage_count DESC LIMIT ?`;
+  
+  return mealType 
+    ? db.getAllSync(query, [mealType, limit])
+    : db.getAllSync(query, [limit]);
+};
+
+export const getSuggestedMeals = (mealType: string, excludeRecentDays: number = 7) => {
+  const db = getDb();
+  const recentDate = new Date();
+  recentDate.setDate(recentDate.getDate() - excludeRecentDays);
+  
+  const query = `
+    SELECT mt.*, COUNT(mh.id) as usage_count
+    FROM meal_templates mt
+    LEFT JOIN meal_history mh ON mt.id = mh.meal_template_id
+    WHERE mt.meal_type = ?
+    AND (mh.selected_at IS NULL OR mh.selected_at < ?)
+    GROUP BY mt.id
+    ORDER BY usage_count DESC, mt.isFavorite DESC
+    LIMIT 5
+  `;
+  
+  return db.getAllSync(query, [mealType, recentDate.toISOString()]);
+};
+
+// ===== STATISTICS QUERIES (Phase 3) =====
+
+export const getWeeklyNutritionStats = (weekStartDate: string) => {
+  const db = getDb();
+  const query = `
+    SELECT 
+      SUM(mt.calories) as total_calories,
+      SUM(mt.prepTime) as total_prep_time,
+      COUNT(*) as meal_count,
+      AVG(mt.calories) as avg_calories
+    FROM meals m
+    JOIN meal_templates mt ON m.title = mt.name
+    WHERE m.week_start_date = ?
+  `;
+  return db.getFirstSync(query, [weekStartDate]);
+};
+
+export const getNutritionStatsByMealType = (weekStartDate: string) => {
+  const db = getDb();
+  const query = `
+    SELECT 
+      m.meal_type,
+      SUM(mt.calories) as total_calories,
+      COUNT(*) as meal_count
+    FROM meals m
+    JOIN meal_templates mt ON m.title = mt.name
+    WHERE m.week_start_date = ?
+    GROUP BY m.meal_type
+  `;
+  return db.getAllSync(query, [weekStartDate]);
+};
+
+// ============ YEARLY GOALS ============
+
+export const createYearlyGoal = (goal: {
+  category: string;
+  title: string;
+  description?: string;
+  target_value?: string;
+  current_value?: string;
+  unit?: string;
+  icon?: string;
+  color?: string;
+  year: number;
+}): void => {
+  const db = getDb();
+  db.runSync(
+    `INSERT INTO yearly_goals (category, title, description, target_value, current_value, unit, icon, color, year, created_at, updated_at) 
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      goal.category,
+      goal.title,
+      goal.description || null,
+      goal.target_value || null,
+      goal.current_value || '0',
+      goal.unit || null,
+      goal.icon || null,
+      goal.color || null,
+      goal.year,
+      new Date().toISOString(),
+      new Date().toISOString(),
+    ]
+  );
+};
+
+export const getYearlyGoals = (year: number): any[] => {
+  try {
+    const db = getDb();
+    return db.getAllSync(
+      'SELECT * FROM yearly_goals WHERE year = ? ORDER BY category, created_at DESC',
+      [year]
+    ) as any[];
+  } catch (error) {
+    console.error('Error getting yearly goals:', error);
+    return [];
+  }
+};
+
+export const getGoalsByCategory = (category: string, year: number): any[] => {
+  try {
+    const db = getDb();
+    return db.getAllSync(
+      'SELECT * FROM yearly_goals WHERE category = ? AND year = ? ORDER BY created_at DESC',
+      [category, year]
+    ) as any[];
+  } catch (error) {
+    console.error('Error getting goals by category:', error);
+    return [];
+  }
+};
+
+export const updateYearlyGoal = (id: number, updates: {
+  category?: string;
+  title?: string;
+  description?: string;
+  target_value?: string;
+  current_value?: string;
+  unit?: string;
+  icon?: string;
+  color?: string;
+  progress?: number;
+  is_completed?: number;
+}): void => {
+  const db = getDb();
+  const fields: string[] = [];
+  const values: any[] = [];
+
+  if (updates.category !== undefined) {
+    fields.push('category = ?');
+    values.push(updates.category);
+  }
+  if (updates.title !== undefined) {
+    fields.push('title = ?');
+    values.push(updates.title);
+  }
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+  if (updates.target_value !== undefined) {
+    fields.push('target_value = ?');
+    values.push(updates.target_value);
+  }
+  if (updates.current_value !== undefined) {
+    fields.push('current_value = ?');
+    values.push(updates.current_value);
+  }
+  if (updates.unit !== undefined) {
+    fields.push('unit = ?');
+    values.push(updates.unit);
+  }
+  if (updates.icon !== undefined) {
+    fields.push('icon = ?');
+    values.push(updates.icon);
+  }
+  if (updates.color !== undefined) {
+    fields.push('color = ?');
+    values.push(updates.color);
+  }
+  if (updates.progress !== undefined) {
+    fields.push('progress = ?');
+    values.push(updates.progress);
+  }
+  if (updates.is_completed !== undefined) {
+    fields.push('is_completed = ?');
+    values.push(updates.is_completed);
+  }
+
+  fields.push('updated_at = ?');
+  values.push(new Date().toISOString());
+
+  values.push(id);
+
+  db.runSync(
+    `UPDATE yearly_goals SET ${fields.join(', ')} WHERE id = ?`,
+    values
+  );
+};
+
+export const deleteYearlyGoal = (id: number): void => {
+  const db = getDb();
+  db.runSync('DELETE FROM yearly_goals WHERE id = ?', [id]);
+};
+
+export const updateGoalProgress = (id: number, currentValue: string): void => {
+  const db = getDb();
+  const goal = db.getFirstSync('SELECT target_value FROM yearly_goals WHERE id = ?', [id]) as any;
+  
+  if (goal && goal.target_value) {
+    const current = parseFloat(currentValue) || 0;
+    const target = parseFloat(goal.target_value) || 1;
+    const progress = Math.min(100, Math.round((current / target) * 100));
+    const isCompleted = progress >= 100 ? 1 : 0;
+    
+    db.runSync(
+      'UPDATE yearly_goals SET current_value = ?, progress = ?, is_completed = ?, updated_at = ? WHERE id = ?',
+      [currentValue, progress, isCompleted, new Date().toISOString(), id]
+    );
+  }
+};
+
+export const toggleGoalCompletion = (id: number, isCompleted: boolean): void => {
+  const db = getDb();
+  const progress = isCompleted ? 100 : 0;
+  db.runSync(
+    'UPDATE yearly_goals SET is_completed = ?, progress = ?, updated_at = ? WHERE id = ?',
+    [isCompleted ? 1 : 0, progress, new Date().toISOString(), id]
+  );
 };

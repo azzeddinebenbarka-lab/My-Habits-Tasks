@@ -136,27 +136,32 @@ export default function ShoppingListScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.title}>{t('shopping.myLists')}</Text>
-        <View style={dynamicStyles.headerButtons}>
-          <TouchableOpacity 
-            style={dynamicStyles.importButton}
-            onPress={handleImportList}
-          >
-            <Ionicons name="cloud-download-outline" size={22} color={theme.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={dynamicStyles.templateButton}
-            onPress={() => setShowTemplates(!showTemplates)}
-          >
-            <Ionicons name="document-text-outline" size={22} color={theme.primary} />
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={dynamicStyles.addButton}
-            onPress={() => setIsAdding(!isAdding)}
-          >
-            <Ionicons name={isAdding ? "close" : "add"} size={24} color="#FFFFFF" />
-          </TouchableOpacity>
+      <View style={dynamicStyles.headerContainer}>
+        <View style={dynamicStyles.header}>
+          <View>
+            <Text style={dynamicStyles.welcomeText}>{t('shopping.title')}</Text>
+            <Text style={dynamicStyles.title}>{t('shopping.myLists')}</Text>
+          </View>
+          <View style={dynamicStyles.headerButtons}>
+            <TouchableOpacity 
+              style={dynamicStyles.iconButton}
+              onPress={handleImportList}
+            >
+              <Ionicons name="cloud-download-outline" size={20} color={theme.text} />
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={dynamicStyles.iconButton}
+              onPress={() => setShowTemplates(!showTemplates)}
+            >
+              <Ionicons name="document-text-outline" size={20} color={theme.text} />
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={dynamicStyles.addButton}
+              onPress={() => setIsAdding(!isAdding)}
+            >
+              <Ionicons name={isAdding ? "close" : "add"} size={24} color="#FFF" />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -251,50 +256,61 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     backgroundColor: theme.background,
   },
+  headerContainer: {
+    paddingTop: 10,
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border + '20',
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 16,
+  },
+  welcomeText: {
+    ...typography.caption,
+    color: theme.textSecondary,
+    fontSize: 14,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   title: {
+    ...typography.h1,
+    color: theme.text,
     fontSize: 28,
     fontWeight: '700',
-    color: theme.text,
   },
   headerButtons: {
     flexDirection: 'row',
     gap: 12,
   },
-  importButton: {
+  iconButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
     backgroundColor: theme.cardBackground,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  templateButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: theme.border,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   addButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: theme.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: theme.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
   },
   content: {
     flex: 1,

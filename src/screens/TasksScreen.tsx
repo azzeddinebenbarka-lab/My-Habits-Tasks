@@ -29,18 +29,25 @@ export default function TasksScreen() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()));
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       loadData();
-    }, [selectedDate])
+    }, [selectedDate, selectedCategoryFilter])
   );
 
   const loadData = () => {
     const cats = getAllCategories();
     setCategories(cats);
 
-    const dayTasks = getTasksByDate(selectedDate);
+    let dayTasks = getTasksByDate(selectedDate);
+    
+    // Filtrer par catégorie si un filtre est sélectionné
+    if (selectedCategoryFilter) {
+      dayTasks = dayTasks.filter(task => task.category_id === selectedCategoryFilter);
+    }
+    
     setTasks(dayTasks);
   };
 
@@ -83,9 +90,19 @@ export default function TasksScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.title}>{t('tasks.title')}</Text>
-        <Text style={dynamicStyles.subtitle}>{new Date().toLocaleDateString(t('common.cancel') === 'Cancel' ? 'en-US' : 'fr-FR', { month: 'long', year: 'numeric' })}</Text>
+      <View style={dynamicStyles.headerContainer}>
+        <View style={dynamicStyles.header}>
+          <View>
+            <Text style={dynamicStyles.title}>{t('tasks.title')}</Text>
+            <Text style={dynamicStyles.subtitle}>{new Date().toLocaleDateString(t('common.cancel') === 'Cancel' ? 'en-US' : 'fr-FR', { month: 'long', year: 'numeric' })}</Text>
+          </View>
+          <TouchableOpacity
+            style={dynamicStyles.addButton}
+            onPress={() => navigation.navigate('NewTask', { date: selectedDate })}
+          >
+            <Ionicons name="add" size={24} color="#FFF" />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView>
@@ -94,6 +111,52 @@ export default function TasksScreen() {
           onDayPress={(day) => setSelectedDate(day.dateString)}
           selectedDate={selectedDate}
         />
+
+        {/* Category Filter */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={dynamicStyles.categoryFilterContainer}
+          contentContainerStyle={dynamicStyles.categoryFilterContent}
+        >
+          <TouchableOpacity
+            style={[
+              dynamicStyles.categoryFilterButton,
+              !selectedCategoryFilter && dynamicStyles.categoryFilterButtonActive,
+            ]}
+            onPress={() => setSelectedCategoryFilter(null)}
+          >
+            <Text
+              style={[
+                dynamicStyles.categoryFilterText,
+                !selectedCategoryFilter && dynamicStyles.categoryFilterTextActive,
+              ]}
+            >
+              {t('tasks.all')}
+            </Text>
+          </TouchableOpacity>
+          {categories.map(category => (
+            <TouchableOpacity
+              key={category.id}
+              style={[
+                dynamicStyles.categoryFilterButton,
+                selectedCategoryFilter === category.id && dynamicStyles.categoryFilterButtonActive,
+                { borderColor: category.color },
+              ]}
+              onPress={() => setSelectedCategoryFilter(category.id)}
+            >
+              <Text style={dynamicStyles.categoryFilterIcon}>{category.icon}</Text>
+              <Text
+                style={[
+                  dynamicStyles.categoryFilterText,
+                  selectedCategoryFilter === category.id && dynamicStyles.categoryFilterTextActive,
+                ]}
+              >
+                {category.name}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
 
         {/* Timeline */}
         <View style={dynamicStyles.timeline}>
@@ -159,7 +222,7 @@ export default function TasksScreen() {
 
       {/* Add Button */}
       <TouchableOpacity
-        style={dynamicStyles.addButton}
+        style={dynamicStyles.addButtonFloating}
         onPress={() => navigation.navigate('NewTask', { date: selectedDate })}
       >
         <Ionicons name="add" size={32} color={theme.text} />
@@ -173,19 +236,42 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     backgroundColor: theme.background,
   },
+  headerContainer: {
+    paddingTop: 10,
+    paddingBottom: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.border + '20',
+  },
   header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 10,
   },
   title: {
     ...typography.h1,
     color: theme.text,
-    marginBottom: 5,
+    fontSize: 28,
+    fontWeight: '700',
+    marginBottom: 4,
   },
   subtitle: {
     ...typography.caption,
     color: theme.textSecondary,
+    fontSize: 14,
+  },
+  addButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: theme.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
   },
   calendarContainer: {
     paddingHorizontal: 20,
@@ -282,7 +368,41 @@ const styles = (theme: any) => StyleSheet.create({
     marginTop: 8,
     textAlign: 'center',
   },
-  addButton: {
+  categoryFilterContainer: {
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  categoryFilterContent: {
+    paddingHorizontal: 20,
+    gap: 10,
+  },
+  categoryFilterButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: theme.cardBackground,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    gap: 6,
+  },
+  categoryFilterButtonActive: {
+    backgroundColor: theme.primary,
+  },
+  categoryFilterIcon: {
+    fontSize: 16,
+  },
+  categoryFilterText: {
+    ...typography.body,
+    color: theme.text,
+    fontSize: 14,
+  },
+  categoryFilterTextActive: {
+    color: theme.text,
+    fontWeight: '600',
+  },
+  addButtonFloating: {
     position: 'absolute',
     bottom: 30,
     right: 30,

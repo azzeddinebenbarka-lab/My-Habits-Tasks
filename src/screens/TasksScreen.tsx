@@ -12,7 +12,8 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { SimpleCalendar } from '../components/SimpleCalendar';
 import { colors, typography } from '../theme';
-import { getAllTasks, getTasksByDate, getAllCategories, toggleTaskStatus } from '../database';
+import { getAllTasks, getTasksByDate, getAllCategories, getTaskById, toggleTaskStatus } from '../database';
+import { syncTaskReminder } from '../services/taskReminders';
 import { formatDate, formatTime } from '../utils';
 import { Task, Category } from '../types';
 import { RootStackParamList } from '../navigation';
@@ -54,6 +55,8 @@ export default function TasksScreen() {
   const handleToggleTask = (taskId: string) => {
     toggleTaskStatus(taskId);
     loadData();
+    const task = getTaskById(taskId);
+    if (task) void syncTaskReminder(task).catch(error => console.error('Task reminder update failed:', error));
   };
 
   const getCategoryById = (categoryId: string): Category | undefined => {

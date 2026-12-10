@@ -19,6 +19,9 @@ export interface Task {
   category_id: string;
   repeat?: 'none' | 'daily' | 'weekly' | 'monthly';
   repeat_days?: string[]; // ['Mon', 'Tue', 'Wed']
+  reminder_enabled?: boolean;
+  reminder_time?: string;
+  reminder_day_offset?: number;
   created_at: string;
   updated_at: string;
 }

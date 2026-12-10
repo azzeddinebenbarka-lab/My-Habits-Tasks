@@ -28,9 +28,7 @@ export default function ShoppingListScreen() {
   const { theme } = useTheme();
   const navigation = useNavigation<NavigationProp>();
   const [lists, setLists] = useState<ShoppingDB.ShoppingList[]>([]);
-  const [templates, setTemplates] = useState<ShoppingDB.ShoppingTemplate[]>([]);
   const [isAdding, setIsAdding] = useState(false);
-  const [showTemplates, setShowTemplates] = useState(false);
   const [newListName, setNewListName] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -44,9 +42,7 @@ export default function ShoppingListScreen() {
   const loadLists = async () => {
     try {
       const loadedLists = await ShoppingDB.getAllLists();
-      const loadedTemplates = await ShoppingDB.getAllTemplates();
       setLists(loadedLists);
-      setTemplates(loadedTemplates);
     } catch (error) {
       console.error('Error loading lists:', error);
     } finally {
@@ -105,31 +101,46 @@ export default function ShoppingListScreen() {
     navigation.navigate('ShoppingListDetails', { listId });
   };
 
-  const createFromTemplate = async (templateId: string) => {
-    try {
-      const newList = await ShoppingDB.createListFromTemplate(templateId);
-      setShowTemplates(false);
-      await loadLists();
-      navigation.navigate('ShoppingListDetails', { listId: newList.id });
-    } catch (error) {
-      console.error('Error creating list from template:', error);
-      Alert.alert(t('common.error'), 'Failed to create list from template');
-    }
-  };
-
   const handleImportList = async () => {
     try {
       const success = await importList();
       if (success) {
         Alert.alert(t('common.success'), t('shopping.importSuccess'));
         await loadLists();
-      } else {
-        Alert.alert(t('common.error'), t('shopping.importCancelled'));
       }
+      // Si success est false, c'est que l'utilisateur a annulé - pas d'alerte
     } catch (error) {
       console.error('Error importing list:', error);
-      Alert.alert(t('common.error'), t('shopping.importError'));
+      const errorMessage = error instanceof Error ? error.message : t('shopping.importError');
+      Alert.alert(t('common.error'), errorMessage);
     }
+  };
+
+  const resetAllLists = () => {
+    Alert.alert(
+      t('shopping.resetAllLists'),
+      t('shopping.resetAllListsMessage'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              // Delete all lists
+              for (const list of lists) {
+                await ShoppingDB.deleteList(list.id);
+              }
+              await loadLists();
+              Alert.alert(t('common.success'), t('shopping.resetSuccess'));
+            } catch (error) {
+              console.error('Error resetting lists:', error);
+              Alert.alert(t('common.error'), 'Failed to reset lists');
+            }
+          },
+        },
+      ]
+    );
   };
 
   const dynamicStyles = styles(theme);
@@ -145,15 +156,15 @@ export default function ShoppingListScreen() {
           <View style={dynamicStyles.headerButtons}>
             <TouchableOpacity 
               style={dynamicStyles.iconButton}
-              onPress={handleImportList}
+              onPress={resetAllLists}
             >
-              <Ionicons name="cloud-download-outline" size={20} color={theme.text} />
+              <Ionicons name="trash-outline" size={20} color={theme.error} />
             </TouchableOpacity>
             <TouchableOpacity 
               style={dynamicStyles.iconButton}
-              onPress={() => setShowTemplates(!showTemplates)}
+              onPress={handleImportList}
             >
-              <Ionicons name="document-text-outline" size={20} color={theme.text} />
+              <Ionicons name="cloud-download-outline" size={20} color={theme.text} />
             </TouchableOpacity>
             <TouchableOpacity 
               style={dynamicStyles.addButton}
@@ -166,25 +177,6 @@ export default function ShoppingListScreen() {
       </View>
 
       <ScrollView style={dynamicStyles.content}>
-        {showTemplates && (
-          <View style={dynamicStyles.templatesSection}>
-            <Text style={dynamicStyles.sectionTitle}>📋 {t('shopping.templates')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={dynamicStyles.templatesScroll}>
-              {templates.map((template) => (
-                <TouchableOpacity
-                  key={template.id}
-                  style={[dynamicStyles.templateCard, { borderColor: template.color }]}
-                  onPress={() => createFromTemplate(template.id)}
-                >
-                  <Text style={dynamicStyles.templateIcon}>{template.icon}</Text>
-                  <Text style={dynamicStyles.templateName}>{template.name}</Text>
-                  <Text style={dynamicStyles.templateCount}>{template.itemsCount} articles</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
         {isAdding && (
           <View style={dynamicStyles.newListCard}>
             <TextInput

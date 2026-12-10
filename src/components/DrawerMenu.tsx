@@ -33,7 +33,7 @@ interface MenuItem {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
   screen: keyof RootStackParamList;
-  tabScreen?: 'Home' | 'Tasks' | 'Habits' | 'Notes' | 'Shopping' | 'Focus';
+  tabScreen?: 'Home' | 'Tasks' | 'Habits' | 'Notes' | 'Shopping' | 'Focus' | 'Calendar';
 }
 
 export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
@@ -52,6 +52,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
 
   const menuItems: MenuItem[] = [
     { id: 'home', title: t('drawer.home'), icon: 'home', screen: 'MainTabs', tabScreen: 'Home' },
+    { id: 'calendar', title: t('drawer.calendar'), icon: 'calendar', screen: 'MainTabs', tabScreen: 'Calendar' },
     { id: 'tasks', title: t('drawer.tasks'), icon: 'checkmark-circle', screen: 'MainTabs', tabScreen: 'Tasks' },
     { id: 'habits', title: t('drawer.habits'), icon: 'infinite', screen: 'MainTabs', tabScreen: 'Habits' },
     { id: 'notes', title: t('drawer.notes'), icon: 'document-text', screen: 'MainTabs', tabScreen: 'Notes' },
@@ -59,6 +60,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
     { id: 'focus', title: t('drawer.focus'), icon: 'timer', screen: 'MainTabs', tabScreen: 'Focus' },
     { id: 'meals', title: t('drawer.meals'), icon: 'restaurant', screen: 'MealPlan' },
     { id: 'goals', title: 'Objectifs', icon: 'trophy', screen: 'Goals' },
+    { id: 'challenges', title: t('weeklyChallenges.title'), icon: 'flash', screen: 'WeeklyChallenges' },
     { id: 'notifications', title: t('drawer.notifications'), icon: 'notifications', screen: 'Notifications' },
     { id: 'profile', title: t('drawer.profile'), icon: 'person', screen: 'Profile' },
     { id: 'settings', title: t('drawer.settings'), icon: 'settings', screen: 'Settings' },

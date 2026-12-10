@@ -22,6 +22,16 @@ export interface ShoppingItem {
   createdAt: string;
 }
 
+export const readLegacyShoppingData = async (): Promise<{ lists: ShoppingList[]; items: ShoppingItem[] }> => {
+  const values = new Map(await AsyncStorage.multiGet([STORAGE_KEY, ITEMS_STORAGE_KEY]));
+  const lists: ShoppingList[] = JSON.parse(values.get(STORAGE_KEY) ?? '[]');
+  const items: ShoppingItem[] = JSON.parse(values.get(ITEMS_STORAGE_KEY) ?? '[]');
+  if (!Array.isArray(lists) || !Array.isArray(items)) {
+    throw new Error('Invalid legacy shopping data');
+  }
+  return { lists, items };
+};
+
 // ============= LISTS =============
 
 export const saveShoppingLists = async (lists: ShoppingList[]): Promise<void> => {

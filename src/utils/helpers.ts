@@ -1,94 +1,43 @@
-import { getHabitLogs } from '../database';
+import { getHabitById, getHabitLogs } from '../database';
+import { habitOccursOn, previousHabitOccurrence } from './habitSchedule';
 
-// Calculer le streak actuel d'une habitude
 export const calculateCurrentStreak = (habitId: string): number => {
-  const logs = getHabitLogs(habitId);
-  if (logs.length === 0) return 0;
+  const habit = getHabitById(habitId);
+  if (!habit) return 0;
 
+  const completed = new Set(getHabitLogs(habitId).filter(log => log.status === 'done').map(log => log.date));
+  const today = formatDate(new Date());
+  let date = habitOccursOn(habit, today) && completed.has(today)
+    ? today
+    : previousHabitOccurrence(habit, today);
   let streak = 0;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  // Trier les logs par date décroissante
-  const sortedLogs = logs
-    .filter(log => log.status === 'done')
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-  if (sortedLogs.length === 0) return 0;
-
-  // Vérifier si l'utilisateur a validé aujourd'hui ou hier
-  const lastLogDate = new Date(sortedLogs[0].date);
-  lastLogDate.setHours(0, 0, 0, 0);
-
-  const daysDiff = Math.floor((today.getTime() - lastLogDate.getTime()) / (1000 * 60 * 60 * 24));
-
-  // Si le dernier log est plus vieux que hier, le streak est cassé
-  if (daysDiff > 1) return 0;
-
-  // Compter les jours consécutifs
-  let currentDate = new Date(sortedLogs[0].date);
-  currentDate.setHours(0, 0, 0, 0);
-
-  for (let i = 0; i < sortedLogs.length; i++) {
-    const logDate = new Date(sortedLogs[i].date);
-    logDate.setHours(0, 0, 0, 0);
-
-    const diff = Math.floor((currentDate.getTime() - logDate.getTime()) / (1000 * 60 * 60 * 24));
-
-    if (diff === 0) {
-      streak++;
-      currentDate.setDate(currentDate.getDate() - 1);
-    } else if (diff === 1) {
-      streak++;
-      currentDate = logDate;
-      currentDate.setDate(currentDate.getDate() - 1);
-    } else {
-      break;
-    }
+  while (date && completed.has(date)) {
+    streak++;
+    date = previousHabitOccurrence(habit, date);
   }
-
   return streak;
 };
 
-// Calculer le nombre total de complétions
 export const calculateTotalCompletions = (habitId: string): number => {
-  const logs = getHabitLogs(habitId);
-  return logs.filter(log => log.status === 'done').length;
+  return getHabitLogs(habitId).filter(log => log.status === 'done').length;
 };
 
-// Obtenir le meilleur streak
 export const calculateBestStreak = (habitId: string): number => {
-  const logs = getHabitLogs(habitId);
-  if (logs.length === 0) return 0;
+  const habit = getHabitById(habitId);
+  if (!habit) return 0;
 
-  const sortedLogs = logs
-    .filter(log => log.status === 'done')
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
-  let maxStreak = 0;
-  let currentStreak = 0;
-  let lastDate: Date | null = null;
-
-  for (const log of sortedLogs) {
-    const logDate = new Date(log.date);
-    logDate.setHours(0, 0, 0, 0);
-
-    if (!lastDate) {
-      currentStreak = 1;
-    } else {
-      const daysDiff = Math.floor((logDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-      if (daysDiff === 1) {
-        currentStreak++;
-      } else {
-        maxStreak = Math.max(maxStreak, currentStreak);
-        currentStreak = 1;
-      }
-    }
-
-    lastDate = logDate;
+  const completed = new Set(getHabitLogs(habitId)
+    .filter(log => log.status === 'done' && habitOccursOn(habit, log.date))
+    .map(log => log.date));
+  let best = 0;
+  let current = 0;
+  let previous: string | undefined;
+  for (const date of [...completed].sort()) {
+    current = previous && previousHabitOccurrence(habit, date) === previous ? current + 1 : 1;
+    best = Math.max(best, current);
+    previous = date;
   }
-
-  return Math.max(maxStreak, currentStreak);
+  return best;
 };
 
 // Formater la date au format YYYY-MM-DD

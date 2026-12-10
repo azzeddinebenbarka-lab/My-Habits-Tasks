@@ -14,6 +14,14 @@ export const openDatabase = () => {
 export const initDatabase = async () => {
   const db = openDatabase();
 
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS pending_backup_restore (
+      slot INTEGER PRIMARY KEY CHECK (slot = 1),
+      token TEXT NOT NULL,
+      shopping_payload TEXT NOT NULL
+    );
+  `);
+
   // Table Categories
   db.execSync(`
     CREATE TABLE IF NOT EXISTS categories (
@@ -25,78 +33,50 @@ export const initDatabase = async () => {
     );
   `);
 
-  // Table Tasks
-  db.execSync(`
-    CREATE TABLE IF NOT EXISTS tasks (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      description TEXT,
-      due_date TEXT NOT NULL,
-      due_time TEXT,
-      duration INTEGER,
-      priority INTEGER DEFAULT 0,
-      status TEXT DEFAULT 'pending',
-      category_id TEXT,
-      repeat TEXT DEFAULT 'none',
-      repeat_days TEXT,
-      reminder_enabled INTEGER DEFAULT 0,
-      reminder_time TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      FOREIGN KEY (category_id) REFERENCES categories (id)
-    );
-  `);
+  const taskSchema = `
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT,
+    due_date TEXT NOT NULL,
+    due_time TEXT,
+    duration INTEGER,
+    priority INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'pending',
+    category_id TEXT,
+    repeat TEXT DEFAULT 'none',
+    repeat_days TEXT,
+    reminder_enabled INTEGER DEFAULT 0,
+    reminder_time TEXT,
+    reminder_day_offset INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (category_id) REFERENCES categories (id)
+  `;
+  db.execSync(`CREATE TABLE IF NOT EXISTS tasks (${taskSchema});`);
 
-  // Ajouter les colonnes de rappel si elles n'existent pas
-  try {
-    db.execSync('ALTER TABLE tasks ADD COLUMN reminder_enabled INTEGER DEFAULT 0');
-  } catch (e) {
-    // Column already exists
-  }
-  try {
-    db.execSync('ALTER TABLE tasks ADD COLUMN reminder_time TEXT');
-  } catch (e) {
-    // Column already exists
-  }
+  const taskColumns = db.getAllSync<{ name: string; notnull: number }>('PRAGMA table_info(tasks)');
+  db.withTransactionSync(() => {
+    if (!taskColumns.some(column => column.name === 'reminder_enabled')) {
+      db.execSync('ALTER TABLE tasks ADD COLUMN reminder_enabled INTEGER DEFAULT 0');
+    }
+    if (!taskColumns.some(column => column.name === 'reminder_time')) {
+      db.execSync('ALTER TABLE tasks ADD COLUMN reminder_time TEXT');
+    }
+    if (!taskColumns.some(column => column.name === 'reminder_day_offset')) {
+      db.execSync('ALTER TABLE tasks ADD COLUMN reminder_day_offset INTEGER NOT NULL DEFAULT 0');
+    }
 
-  // Migration: Permettre category_id NULL pour les tâches existantes
-  // SQLite ne supporte pas ALTER COLUMN, donc on doit recréer la table si nécessaire
-  try {
-    // Vérifier si on peut insérer une tâche sans category_id
-    const testId = 'test_migration_' + Date.now();
-    db.runSync(
-      'INSERT INTO tasks (id, title, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-      [testId, 'Test', new Date().toISOString().split('T')[0], new Date().toISOString(), new Date().toISOString()]
-    );
-    db.runSync('DELETE FROM tasks WHERE id = ?', [testId]);
-  } catch (e) {
-    // La contrainte NOT NULL existe, on doit migrer
-    console.log('Migrating tasks table to allow NULL category_id...');
+    if (taskColumns.find(column => column.name === 'category_id')?.notnull !== 1) return;
+
+    db.execSync(`CREATE TABLE tasks_new (${taskSchema});`);
+    const columns = `id, title, description, due_date, due_time, duration, priority, status,
+      category_id, repeat, repeat_days, reminder_enabled, reminder_time, reminder_day_offset, created_at, updated_at`;
     db.execSync(`
-      CREATE TABLE tasks_new (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        description TEXT,
-        due_date TEXT NOT NULL,
-        due_time TEXT,
-        duration INTEGER,
-        priority INTEGER DEFAULT 0,
-        status TEXT DEFAULT 'pending',
-        category_id TEXT,
-        repeat TEXT DEFAULT 'none',
-        repeat_days TEXT,
-        reminder_enabled INTEGER DEFAULT 0,
-        reminder_time TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        FOREIGN KEY (category_id) REFERENCES categories (id)
-      );
+      INSERT INTO tasks_new (${columns}) SELECT ${columns} FROM tasks;
+      DROP TABLE tasks;
+      ALTER TABLE tasks_new RENAME TO tasks;
     `);
-    db.execSync('INSERT INTO tasks_new SELECT * FROM tasks;');
-    db.execSync('DROP TABLE tasks;');
-    db.execSync('ALTER TABLE tasks_new RENAME TO tasks;');
-    console.log('✅ Tasks table migration complete');
-  }
+  });
 
   // Table Habits
   db.execSync(`
@@ -332,6 +312,11 @@ export const initDatabase = async () => {
   `);
 
   // Créer des catégories par défaut si elles n'existent pas
+  db.execSync(`
+    CREATE INDEX IF NOT EXISTS tasks_due_date_time ON tasks (due_date, due_time);
+    CREATE INDEX IF NOT EXISTS habit_logs_date ON habit_logs (date);
+    CREATE INDEX IF NOT EXISTS meals_week_day ON meals (week_start_date, day_of_week);
+  `);
   await seedDefaultCategories(db);
   await seedDefaultUser(db);
 
@@ -368,7 +353,7 @@ const seedDefaultUser = async (db: SQLite.SQLiteDatabase) => {
     if (!result) {
       db.runSync(
         'INSERT INTO user_profile (id, name, level, xp, created_at) VALUES (?, ?, ?, ?, ?)',
-        ['user1', 'Your Name', 3, 110, new Date().toISOString()]
+        ['user1', '', 1, 0, new Date().toISOString()]
       );
     }
   } catch (error) {

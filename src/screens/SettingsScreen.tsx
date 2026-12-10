@@ -4,10 +4,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as NavigationBar from 'expo-navigation-bar';
+import * as Updates from 'expo-updates';
+import * as Notifications from 'expo-notifications';
 import { colors, typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
+import { diagnoseNotifications, createTestNotification, guideExactAlarmSetup } from '../services/notificationDebug';
 import { authService } from '../services/authService';
 import { exportAllData, importData, createAutoBackup, getBackupFiles, importFromBackup } from '../services/exportService';
 
@@ -33,6 +36,7 @@ export default function SettingsScreen() {
     checkBackupStatus();
     checkImmersiveMode();
     loadAvatar();
+    loadNotificationPreference();
   }, []);
 
   const loadAvatar = async () => {
@@ -44,6 +48,17 @@ export default function SettingsScreen() {
       }
     } catch (error) {
       console.error('Error loading avatar:', error);
+    }
+  };
+
+  const loadNotificationPreference = async () => {
+    try {
+      const enabled = await AsyncStorage.getItem('notificationsEnabled');
+      if (enabled !== null) {
+        setNotificationsEnabled(enabled === 'true');
+      }
+    } catch (error) {
+      console.error('Error loading notification preference:', error);
     }
   };
 
@@ -116,19 +131,25 @@ export default function SettingsScreen() {
               if (success) {
                 Alert.alert(
                   t('settings.importSuccess'),
-                  t('settings.importSuccessMsg')
-                );
-              } else {
-                Alert.alert(
-                  t('common.error'),
-                  t('settings.importCancelled')
+                  t('settings.importSuccessMsg') + '\n\n' + t('settings.appWillRestart'),
+                  [
+                    {
+                      text: 'OK',
+                      onPress: () => {
+                        // Redémarrer l'application pour rafraîchir toutes les données
+                        Updates.reloadAsync();
+                      }
+                    }
+                  ]
                 );
               }
-            } catch (error) {
+              // Si success est false, c'est que l'utilisateur a annulé la sélection du fichier
+              // On n'affiche rien dans ce cas
+            } catch (error: any) {
               console.error('Import error:', error);
               Alert.alert(
                 t('common.error'),
-                t('settings.importError')
+                error?.message || t('settings.importError')
               );
             } finally {
               setIsImporting(false);
@@ -221,11 +242,14 @@ export default function SettingsScreen() {
       const granted = await notificationService.requestPermissions();
       if (granted) {
         setNotificationsEnabled(true);
+        await AsyncStorage.setItem('notificationsEnabled', 'true');
         Alert.alert(
           t('common.success'),
           t('settings.notificationsEnabledMsg')
         );
       } else {
+        setNotificationsEnabled(false);
+        await AsyncStorage.setItem('notificationsEnabled', 'false');
         Alert.alert(
           t('common.error'),
           t('settings.permissionDeniedMsg')
@@ -243,6 +267,7 @@ export default function SettingsScreen() {
             onPress: async () => {
               await notificationService.cancelAllNotifications();
               setNotificationsEnabled(false);
+              await AsyncStorage.setItem('notificationsEnabled', 'false');
               setScheduledCount(0);
             },
           },
@@ -255,6 +280,106 @@ export default function SettingsScreen() {
     await notificationService.sendImmediateNotification(
       `🔔 ${t('settings.testNotifTitle')}`,
       t('settings.testNotifMsg')
+    );
+  };
+
+  const handleDiagnoseNotifications = async () => {
+    Alert.alert(
+      '🔍 Diagnostic des notifications',
+      'Le diagnostic va:\n\n' +
+      '1. Vérifier les permissions\n' +
+      '2. Lister les notifications programmées\n' +
+      '3. Créer des notifications de test\n\n' +
+      'IMPORTANT (Android 12+):\n' +
+      'Vous devez activer "Alarmes et rappels"\n' +
+      'dans les paramètres Android!\n\n' +
+      'Vérifiez les logs dans Metro Bundler.',
+      [
+        {
+          text: 'Paramètres Android',
+          onPress: () => guideExactAlarmSetup(),
+        },
+        {
+          text: 'Lancer le diagnostic',
+          onPress: async () => {
+            const result = await diagnoseNotifications();
+            await checkNotificationStatus(); // Rafraîchir le compteur
+            
+            Alert.alert(
+              '✅ Diagnostic terminé',
+              `Permissions: ${result.permissionStatus}\n` +
+              `Notifications avant: ${result.scheduledCount}\n` +
+              `Notifications après: ${result.scheduledAfterTest}\n\n` +
+              'Vous devriez recevoir:\n' +
+              '• Test dans 5 secondes\n' +
+              '• Test dans 30 secondes\n' +
+              '• Test récurrent quotidien\n\n' +
+              'Si rien n\'arrive:\n' +
+              '→ Vérifiez "Alarmes et rappels" dans paramètres Android\n\n' +
+              'Logs détaillés dans Metro Bundler.'
+            );
+          },
+        },
+      ]
+    );
+  };
+
+  const handleCreateTestNotification = async () => {
+    Alert.alert(
+      '🧪 Notification de test',
+      'Choisissez le type de test:',
+      [
+        {
+          text: 'Annuler',
+          style: 'cancel',
+        },
+        {
+          text: 'Immédiat (10 sec)',
+          onPress: async () => {
+            try {
+              // Test ultra simple avec timeInterval
+              const id = await Notifications.scheduleNotificationAsync({
+                content: {
+                  title: '⚡ Test Immédiat',
+                  body: 'Cette notification devrait arriver dans 10 secondes',
+                  sound: true,
+                },
+                trigger: {
+                  type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+                  seconds: 10,
+                },
+              });
+              
+              await checkNotificationStatus();
+              console.log('🧪 Test notification créée:', id);
+              
+              Alert.alert(
+                '✅ Créée!',
+                `Notification programmée pour dans 10 secondes.\n\nID: ${id}\n\nRestez sur l'écran d'accueil pour voir la notification arriver.`
+              );
+            } catch (error) {
+              console.error('Erreur test:', error);
+              Alert.alert('❌ Erreur', String(error));
+            }
+          },
+        },
+        {
+          text: '1 minute',
+          onPress: async () => {
+            await createTestNotification(1);
+            await checkNotificationStatus();
+            Alert.alert('✅ Créée', 'Notification programmée dans 1 minute');
+          },
+        },
+        {
+          text: '2 minutes',
+          onPress: async () => {
+            await createTestNotification(2);
+            await checkNotificationStatus();
+            Alert.alert('✅ Créée', 'Notification programmée dans 2 minutes');
+          },
+        },
+      ]
     );
   };
 
@@ -278,9 +403,72 @@ export default function SettingsScreen() {
         setImmersiveModeEnabled(value);
       } catch (error) {
         console.error('Error toggling immersive mode:', error);
-        Alert.alert(t('common.error'), t('settings.immersiveModeError'));
       }
     }
+  };
+
+  const handleCheckForUpdates = async () => {
+    try {
+      if (!__DEV__) {
+        const update = await Updates.checkForUpdateAsync();
+        if (update.isAvailable) {
+          Alert.alert(
+            t('settings.updateAvailable'),
+            t('settings.updateAvailableMsg'),
+            [
+              { text: t('common.cancel'), style: 'cancel' },
+              {
+                text: t('settings.downloadUpdate'),
+                onPress: async () => {
+                  await Updates.fetchUpdateAsync();
+                  Alert.alert(
+                    t('settings.updateDownloaded'),
+                    t('settings.restartToApply'),
+                    [
+                      { text: t('common.later'), style: 'cancel' },
+                      { text: t('settings.restartNow'), onPress: () => Updates.reloadAsync() }
+                    ]
+                  );
+                }
+              }
+            ]
+          );
+        } else {
+          Alert.alert(
+            t('settings.upToDate'),
+            t('settings.noUpdatesAvailable')
+          );
+        }
+      } else {
+        Alert.alert(
+          t('common.info'),
+          'OTA updates are only available in production builds.'
+        );
+      }
+    } catch (error) {
+      console.error('Error checking for updates:', error);
+      Alert.alert(
+        t('common.error'),
+        t('settings.updateCheckError')
+      );
+    }
+  };
+
+  const handleRestartApp = async () => {
+    Alert.alert(
+      t('settings.restartApp'),
+      t('settings.restartAppMsg'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('settings.restart'),
+          style: 'destructive',
+          onPress: async () => {
+            await Updates.reloadAsync();
+          }
+        }
+      ]
+    );
   };
 
   const handleLogout = () => {
@@ -293,11 +481,12 @@ export default function SettingsScreen() {
           text: t('auth.logout'),
           style: 'destructive',
           onPress: async () => {
-            await authService.logout();
-            Alert.alert(
-              t('common.success'),
-              t('auth.restartAppMsg')
-            );
+            try {
+              await authService.logout();
+            } catch (error) {
+              console.error('Error closing local profile:', error);
+              Alert.alert(t('common.error'), t('auth.closeProfileError'));
+            }
           },
         },
       ]
@@ -338,7 +527,7 @@ export default function SettingsScreen() {
               </View>
               <View style={dynamicStyles.userInfo}>
                 <Text style={dynamicStyles.userName}>{currentUser.name}</Text>
-                <Text style={dynamicStyles.userEmail}>{currentUser.email}</Text>
+                {currentUser.email ? <Text style={dynamicStyles.userEmail}>{currentUser.email}</Text> : null}
               </View>
             </View>
           </View>
@@ -491,6 +680,26 @@ export default function SettingsScreen() {
               {t('settings.testNotifications')}
             </Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[dynamicStyles.testButton, { backgroundColor: theme.warning + '20', marginTop: 8 }]}
+            onPress={handleDiagnoseNotifications}
+          >
+            <Ionicons name="bug" size={20} color={theme.warning} />
+            <Text style={[dynamicStyles.testButtonText, { color: theme.warning }]}>
+              🔍 Diagnostic complet
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[dynamicStyles.testButton, { backgroundColor: theme.success + '20', marginTop: 8 }]}
+            onPress={handleCreateTestNotification}
+          >
+            <Ionicons name="time" size={20} color={theme.success} />
+            <Text style={[dynamicStyles.testButtonText, { color: theme.success }]}>
+              🧪 Test dans X minutes
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* Data Management */}
@@ -580,6 +789,35 @@ export default function SettingsScreen() {
             <Ionicons name="save-outline" size={24} color={theme.primary} />
             <Text style={dynamicStyles.dataButtonText}>
               {t('settings.createBackup')}
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+          </TouchableOpacity>
+        </View>
+
+        {/* App Updates */}
+        <View style={dynamicStyles.section}>
+          <Text style={dynamicStyles.sectionTitle}>
+            {t('settings.appUpdates')}
+          </Text>
+
+          <TouchableOpacity
+            style={dynamicStyles.dataButton}
+            onPress={handleCheckForUpdates}
+          >
+            <Ionicons name="cloud-download-outline" size={24} color={theme.primary} />
+            <Text style={dynamicStyles.dataButtonText}>
+              {t('settings.checkUpdates')}
+            </Text>
+            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={dynamicStyles.dataButton}
+            onPress={handleRestartApp}
+          >
+            <Ionicons name="refresh-outline" size={24} color={theme.warning} />
+            <Text style={dynamicStyles.dataButtonText}>
+              {t('settings.restartApp')}
             </Text>
             <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>

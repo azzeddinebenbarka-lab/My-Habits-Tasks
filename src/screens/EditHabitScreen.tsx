@@ -173,19 +173,29 @@ export default function EditHabitScreen() {
       return;
     }
 
+    if (!allDays && selectedDays.length === 0) {
+      Alert.alert(t('common.error'), t('habits.selectDays'));
+      return;
+    }
+
+    const habitId = route.params.habitId;
+    const previous = getHabitById(habitId);
     const habitData = {
       title: title.trim(),
       emoji,
       color: selectedColor,
+      frequency_type: allDays ? 'daily' as const : 'weekly' as const,
       repeat_days: allDays ? undefined : selectedDays,
       reminders: reminders.length > 0 ? reminders : undefined,
     };
 
-    updateHabit(route.params.habitId, habitData);
+    updateHabit(habitId, habitData);
 
-    // Annuler les anciennes notifications et programmer les nouvelles
-    await notificationService.cancelNotification(`habit_${route.params.habitId}`);
-    
+    for (const oldTime of previous?.reminders ?? []) {
+      await notificationService.cancelNotification(`habit_${habitId}_${oldTime}`);
+    }
+
+    // Programmer les nouvelles notifications
     if (reminders.length > 0) {
       for (const time of reminders) {
         await notificationService.scheduleHabitReminder(

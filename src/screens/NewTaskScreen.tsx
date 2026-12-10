@@ -17,11 +17,11 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors, typography } from '../theme';
-import { createTask, getAllCategories, createCategory, updateCategory, deleteCategory } from '../database';
+import { createTask, getDb, getAllCategories, createCategory, updateCategory, deleteCategory } from '../database';
 import { generateId, formatDate, formatTime } from '../utils';
 import { RootStackParamList } from '../navigation';
 import { Category } from '../types';
-import { notificationService } from '../services/notificationService';
+import { getTaskReminderDate, syncTaskReminder } from '../services/taskReminders';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 
@@ -66,6 +66,8 @@ export default function NewTaskScreen() {
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminderTime, setReminderTime] = useState(new Date());
+  const [reminderDayOffset, setReminderDayOffset] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [showReminderPicker, setShowReminderPicker] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [showManageCategoriesModal, setShowManageCategoriesModal] = useState(false);
@@ -96,6 +98,7 @@ export default function NewTaskScreen() {
       // Copier l'heure de la tâche pour le rappel
       const newReminderTime = new Date(time);
       setReminderTime(newReminderTime);
+      setReminderDayOffset(0);
     }
   }, [time, reminderEnabled]);
 
@@ -185,7 +188,15 @@ export default function NewTaskScreen() {
     }
   };
 
+  const setReminderMinutesBefore = (minutes: number) => {
+    const reminder = new Date(time);
+    reminder.setMinutes(reminder.getMinutes() - minutes);
+    setReminderTime(reminder);
+    setReminderDayOffset(formatDate(reminder) === formatDate(time) ? 0 : -1);
+  };
+
   const handleSave = async () => {
+    if (saving) return;
     if (!title.trim()) {
       Alert.alert(t('common.error'), t('tasks.enterTitle'));
       return;
@@ -195,6 +206,8 @@ export default function NewTaskScreen() {
       Alert.alert(t('common.error'), t('tasks.selectCategory'));
       return;
     }
+
+    const tasks: Parameters<typeof createTask>[0][] = [];
 
     // Si le toggle de répétition est activé
     if (isRepeating) {
@@ -242,23 +255,12 @@ export default function NewTaskScreen() {
           category_id: selectedCategory,
           repeat: repeatInterval as any,
           repeat_days: undefined,
-          reminder_enabled: reminderEnabled ? 1 : 0,
-          reminder_time: reminderEnabled ? formatTime(time) : null,
+          reminder_enabled: reminderEnabled,
+          reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
+          reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
         };
-        createTask(task);
+        tasks.push(task);
 
-        // Programmer la notification si activée
-        if (reminderEnabled) {
-          const reminderDate = new Date(currentDate);
-          const [hours, minutes] = formatTime(time).split(':');
-          reminderDate.setHours(parseInt(hours), parseInt(minutes));
-          
-          await notificationService.scheduleTaskReminder(
-            taskId,
-            title.trim(),
-            reminderDate
-          );
-        }
 
         // Passer à la prochaine occurrence
         currentDate = new Date(currentDate);
@@ -291,10 +293,11 @@ export default function NewTaskScreen() {
           category_id: selectedCategory,
           repeat: 'none' as any,
           repeat_days: undefined,
-          reminder_enabled: reminderEnabled ? 1 : 0,
-          reminder_time: reminderEnabled ? formatTime(reminderTime) : null,
+          reminder_enabled: reminderEnabled,
+          reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
+          reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
         };
-        createTask(task);
+        tasks.push(task);
       }
     } else if (repeat === 'fifteenDays') {
       // Créer une tâche pour chaque jour des 15 prochains jours
@@ -314,10 +317,11 @@ export default function NewTaskScreen() {
           category_id: selectedCategory,
           repeat: 'none' as any,
           repeat_days: undefined,
-          reminder_enabled: reminderEnabled ? 1 : 0,
-          reminder_time: reminderEnabled ? formatTime(reminderTime) : null,
+          reminder_enabled: reminderEnabled,
+          reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
+          reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
         };
-        createTask(task);
+        tasks.push(task);
       }
     } else if (repeat === 'oneMonth') {
       // Créer une tâche pour chaque jour du mois prochain
@@ -338,10 +342,11 @@ export default function NewTaskScreen() {
           category_id: selectedCategory,
           repeat: 'none' as any,
           repeat_days: undefined,
-          reminder_enabled: reminderEnabled ? 1 : 0,
-          reminder_time: reminderEnabled ? formatTime(reminderTime) : null,
+          reminder_enabled: reminderEnabled,
+          reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
+          reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
         };
-        createTask(task);
+        tasks.push(task);
       }
     } else {
       // Mode normal (daily, weekly, none)
@@ -357,21 +362,39 @@ export default function NewTaskScreen() {
         category_id: selectedCategory,
         repeat: repeat as any,
         repeat_days: repeat === 'weekly' ? selectedDays : undefined,
-        reminder_enabled: reminderEnabled ? 1 : 0,
-        reminder_time: reminderEnabled ? formatTime(reminderTime) : null,
+        reminder_enabled: reminderEnabled,
+        reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
+        reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
       };
-      createTask(task);
+      tasks.push(task);
       
-      // Programmer la notification si activée
-      if (reminderEnabled) {
-        await notificationService.scheduleTaskReminder(
-          taskId,
-          title.trim(),
-          reminderTime
-        );
-      }
     }
 
+    if (tasks.length === 0) {
+      Alert.alert(t('common.error'), t('tasks.noOccurrences'));
+      return;
+    }
+
+    setSaving(true);
+    try {
+      getDb().withTransactionSync(() => {
+        for (const task of tasks) createTask(task);
+      });
+    } catch (error) {
+      setSaving(false);
+      Alert.alert(t('common.error'), String(error));
+      return;
+    }
+
+    let reminderFailed = false;
+    for (const task of tasks) {
+      const reminder = getTaskReminderDate(task);
+      if (reminder && reminder.getTime() > Date.now()) {
+        const scheduled = await syncTaskReminder(task).catch(() => false);
+        if (!scheduled) reminderFailed = true;
+      }
+    }
+    if (reminderFailed) Alert.alert(t('tasks.reminder'), t('tasks.reminderSchedulingFailed'));
     navigation.goBack();
   };
 
@@ -385,7 +408,7 @@ export default function NewTaskScreen() {
           <Text style={dynamicStyles.cancelButton}>{t('newTask.cancel')}</Text>
         </TouchableOpacity>
         <Text style={dynamicStyles.headerTitle}>{t('newTask.title')}</Text>
-        <TouchableOpacity onPress={handleSave}>
+        <TouchableOpacity onPress={handleSave} disabled={saving}>
           <Text style={dynamicStyles.addButton}>{t('newTask.add')}</Text>
         </TouchableOpacity>
       </View>
@@ -961,32 +984,32 @@ export default function NewTaskScreen() {
               >
                 <Ionicons name="alarm" size={24} color={theme.primary} />
                 <Text style={dynamicStyles.pickerText}>
-                  {t('tasks.remindMeAt')} {formatTime(reminderTime)}
+                  {t('tasks.remindMeAt')} {formatTime(reminderTime)}{reminderDayOffset === -1 ? ` (${t('tasks.previousDay')})` : ''}
                 </Text>
               </TouchableOpacity>
               
               <View style={dynamicStyles.reminderOptions}>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(time.getTime() - 5 * 60000))}
+                  onPress={() => setReminderMinutesBefore(5)}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>5 {t('focus.minutes')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(time.getTime() - 15 * 60000))}
+                  onPress={() => setReminderMinutesBefore(15)}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>15 {t('focus.minutes')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(time.getTime() - 30 * 60000))}
+                  onPress={() => setReminderMinutesBefore(30)}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>30 {t('focus.minutes')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={dynamicStyles.reminderOptionButton}
-                  onPress={() => setReminderTime(new Date(time.getTime() - 60 * 60000))}
+                  onPress={() => setReminderMinutesBefore(60)}
                 >
                   <Text style={dynamicStyles.reminderOptionText}>1h</Text>
                 </TouchableOpacity>
@@ -1001,7 +1024,10 @@ export default function NewTaskScreen() {
               is24Hour
               onChange={(event, selectedTime) => {
                 setShowReminderPicker(Platform.OS === 'ios');
-                if (selectedTime) setReminderTime(selectedTime);
+                if (selectedTime) {
+                  setReminderTime(selectedTime);
+                  setReminderDayOffset(0);
+                }
               }}
             />
           )}
@@ -1248,11 +1274,6 @@ const styles = (theme: any) => StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginTop: 10,
-  },
-  reminderInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
   },
   reminderLabel: {
     ...typography.body,

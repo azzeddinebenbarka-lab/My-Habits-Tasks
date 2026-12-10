@@ -21,7 +21,7 @@ import { getTaskById, updateTask, getAllCategories, createCategory } from '../da
 import { formatDate, formatTime, generateId } from '../utils';
 import { RootStackParamList } from '../navigation';
 import { Category } from '../types';
-import { notificationService } from '../services/notificationService';
+import { getTaskReminderDate, syncTaskReminder } from '../services/taskReminders';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 
@@ -56,6 +56,10 @@ export default function EditTaskScreen() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderTime, setReminderTime] = useState(new Date());
+  const [reminderDayOffset, setReminderDayOffset] = useState(0);
+  const [showReminderPicker, setShowReminderPicker] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryIcon, setNewCategoryIcon] = useState('📁');
@@ -78,7 +82,7 @@ export default function EditTaskScreen() {
     const task = getTaskById(route.params.taskId);
     if (task) {
       setTitle(task.title);
-      setDate(new Date(task.due_date));
+      setDate(new Date(`${task.due_date}T00:00:00`));
       if (task.due_time) {
         const [hours, minutes] = task.due_time.split(':');
         const timeDate = new Date();
@@ -89,7 +93,15 @@ export default function EditTaskScreen() {
       setSelectedCategory(task.category_id);
       setSelectedDays(task.repeat_days || []);
       setAllDays(!task.repeat_days || task.repeat_days.length === 0);
-      setReminderEnabled(false); // TODO: stocker reminder dans metadata
+      const savedReminder = task.reminder_time ?? task.due_time;
+      if (savedReminder) {
+        const [hours, minutes] = savedReminder.split(':').map(Number);
+        const reminder = new Date();
+        reminder.setHours(hours, minutes, 0, 0);
+        setReminderTime(reminder);
+      }
+      setReminderDayOffset(task.reminder_day_offset ?? 0);
+      setReminderEnabled(Boolean(task.reminder_enabled));
     }
   };
 
@@ -128,7 +140,8 @@ export default function EditTaskScreen() {
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saving) return;
     if (!title.trim()) {
       Alert.alert(t('common.error'), t('tasks.enterTitle'));
       return;
@@ -146,22 +159,32 @@ export default function EditTaskScreen() {
       duration,
       category_id: selectedCategory,
       repeat_days: allDays ? undefined : selectedDays,
-      reminder_time: reminderEnabled ? formatTime(time) : undefined,
+      reminder_enabled: reminderEnabled,
+      reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
+      reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
     };
 
-    updateTask(route.params.taskId, taskData);
-
-    if (reminderEnabled) {
-      const fullTask = getTaskById(route.params.taskId);
-      if (fullTask) {
-        notificationService.scheduleTaskReminder(
-          fullTask.id,
-          fullTask.title,
-          new Date(`${fullTask.due_date} ${fullTask.due_time}`)
-        );
-      }
+    setSaving(true);
+    try {
+      updateTask(route.params.taskId, taskData);
+    } catch (error) {
+      Alert.alert(t('common.error'), String(error));
+      setSaving(false);
+      return;
     }
 
+    const task = getTaskById(route.params.taskId);
+    if (task) {
+      try {
+        const date = getTaskReminderDate(task);
+        const scheduled = await syncTaskReminder(task);
+        if (!scheduled && date && date.getTime() > Date.now()) {
+          Alert.alert(t('tasks.reminder'), t('tasks.reminderSchedulingFailed'));
+        }
+      } catch (error) {
+        Alert.alert(t('tasks.reminder'), String(error));
+      }
+    }
     navigation.goBack();
   };
 
@@ -175,7 +198,7 @@ export default function EditTaskScreen() {
           <Text style={dynamicStyles.cancelButton}>{t('common.cancel')}</Text>
         </TouchableOpacity>
         <Text style={dynamicStyles.headerTitle}>Modifier la tâche</Text>
-        <TouchableOpacity onPress={handleSave}>
+        <TouchableOpacity onPress={handleSave} disabled={saving}>
           <Text style={dynamicStyles.addButton}>{t('common.save')}</Text>
         </TouchableOpacity>
       </View>
@@ -400,9 +423,14 @@ export default function EditTaskScreen() {
           <View style={dynamicStyles.reminderRow}>
             <View>
               <Text style={dynamicStyles.sectionTitle}>{t('tasks.reminder')}</Text>
-              <Text style={dynamicStyles.reminderSubtext}>
-                {t('tasks.remindMeAt')} {formatTime(time)}
-              </Text>
+              {reminderEnabled && (
+                <TouchableOpacity onPress={() => setShowReminderPicker(true)}>
+                  <Text style={dynamicStyles.reminderSubtext}>
+                    {t('tasks.remindMeAt')} {formatTime(reminderTime)}
+                    {reminderDayOffset === -1 ? ` (${t('tasks.previousDay')})` : ''}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
             <Switch
               value={reminderEnabled}
@@ -413,6 +441,18 @@ export default function EditTaskScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {showReminderPicker && reminderEnabled && (
+        <DateTimePicker
+          value={reminderTime}
+          mode="time"
+          is24Hour
+          onChange={(_event, selectedTime) => {
+            setShowReminderPicker(Platform.OS === 'ios');
+            if (selectedTime) setReminderTime(selectedTime);
+          }}
+        />
+      )}
 
       {/* Date Picker */}
       {showDatePicker && (

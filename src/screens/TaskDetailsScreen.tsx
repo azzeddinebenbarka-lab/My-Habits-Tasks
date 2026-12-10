@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography } from '../theme';
@@ -17,6 +17,7 @@ import { Task, Category } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
+import { syncTaskReminder } from '../services/taskReminders';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'TaskDetails'>;
 type RouteProps = RouteProp<RootStackParamList, 'TaskDetails'>;
@@ -29,11 +30,7 @@ export default function TaskDetailsScreen() {
   const [task, setTask] = useState<Task | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
 
-  useEffect(() => {
-    loadTask();
-  }, []);
-
-  const loadTask = () => {
+  useFocusEffect(useCallback(() => {
     const taskData = getTaskById(route.params.taskId);
     setTask(taskData);
 
@@ -42,7 +39,7 @@ export default function TaskDetailsScreen() {
       const cat = categories.find(c => c.id === taskData.category_id);
       setCategory(cat || null);
     }
-  };
+  }, [route.params.taskId]));
 
   const handleDelete = () => {
     Alert.alert(
@@ -56,10 +53,15 @@ export default function TaskDetailsScreen() {
         {
           text: t('common.delete'),
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
             if (task) {
-              deleteTask(task.id);
-              navigation.goBack();
+              try {
+                await syncTaskReminder({ ...task, status: 'cancelled' });
+                deleteTask(task.id);
+                navigation.goBack();
+              } catch (error) {
+                Alert.alert(t('common.error'), String(error));
+              }
             }
           },
         },

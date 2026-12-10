@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -7,6 +7,7 @@ import { typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
+import { syncAllNotifications } from '../services/syncNotifications';
 import * as Notifications from 'expo-notifications';
 
 interface NotificationItem {
@@ -15,7 +16,7 @@ interface NotificationItem {
   body: string;
   date: Date;
   read: boolean;
-  type: 'task' | 'habit' | 'system';
+  type: 'task' | 'habit' | 'system' | 'upcoming';
 }
 
 export default function NotificationsScreen() {
@@ -23,25 +24,68 @@ export default function NotificationsScreen() {
   const { t } = useTranslation();
   const { theme } = useTheme();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [upcomingCount, setUpcomingCount] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     loadNotifications();
+    
+    // Listen for new notifications
+    const subscription = Notifications.addNotificationReceivedListener(notification => {
+      loadNotifications();
+    });
+    
+    return () => subscription.remove();
   }, []);
 
   const loadNotifications = async () => {
-    // Get all scheduled notifications
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    
-    const items: NotificationItem[] = scheduled.map(notif => ({
-      id: notif.identifier,
-      title: notif.content.title || '',
-      body: notif.content.body || '',
-      date: notif.trigger && 'date' in notif.trigger ? new Date(notif.trigger.date) : new Date(),
-      read: false,
-      type: 'task',
-    }));
+    try {
+      console.log('📱 Loading notifications...');
+      
+      // Get all scheduled (upcoming) notifications
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      console.log(`✅ Found ${scheduled.length} scheduled notifications:`, scheduled);
+      setUpcomingCount(scheduled.length);
+      
+      // Get notification history from presented notifications
+      const presented = await Notifications.getPresentedNotificationsAsync();
+      console.log(`📜 Found ${presented.length} presented notifications`);
+      
+      const items: NotificationItem[] = [
+        // Add upcoming scheduled notifications
+        ...scheduled.slice(0, 5).map(notif => {
+          console.log('Scheduled notification:', {
+            id: notif.identifier,
+            title: notif.content.title,
+            trigger: notif.trigger
+          });
+          return {
+            id: notif.identifier,
+            title: notif.content.title || t('notifications.reminder'),
+            body: notif.content.body || '',
+            date: notif.trigger && 'date' in notif.trigger ? new Date(notif.trigger.date) : new Date(),
+            read: false,
+            type: 'upcoming' as const,
+          };
+        }),
+        // Add presented notifications
+        ...presented.map(notif => ({
+          id: notif.request.identifier,
+          title: notif.request.content.title || '',
+          body: notif.request.content.body || '',
+          date: new Date(notif.date),
+          read: true,
+          type: (notif.request.content.data?.type || 'system') as 'task' | 'habit' | 'system',
+        }))
+      ];
 
-    setNotifications(items.sort((a, b) => b.date.getTime() - a.date.getTime()));
+      console.log(`📋 Total items to display: ${items.length}`);
+      setNotifications(items.sort((a, b) => b.date.getTime() - a.date.getTime()));
+    } catch (error) {
+      console.error('❌ Error loading notifications:', error);
+      setNotifications([]);
+      setUpcomingCount(0);
+    }
   };
 
   const markAsRead = (id: string) => {
@@ -60,10 +104,44 @@ export default function NotificationsScreen() {
     setNotifications([]);
   };
 
+  const handleSync = async () => {
+    setRefreshing(true);
+    try {
+      const result = await syncAllNotifications();
+      console.log('Sync result:', result);
+      await loadNotifications();
+    } catch (error) {
+      console.error('Sync error:', error);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadNotifications();
+    setRefreshing(false);
+  };
+
   const formatDate = (date: Date) => {
     const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const minutes = Math.floor(diff / 60000);
+    const diff = date.getTime() - now.getTime();
+    const diffPast = now.getTime() - date.getTime();
+    
+    // Future dates (upcoming notifications)
+    if (diff > 0) {
+      const minutes = Math.floor(diff / 60000);
+      const hours = Math.floor(minutes / 60);
+      const days = Math.floor(hours / 24);
+      
+      if (minutes < 60) return t('notifications.inMinutes', { count: minutes });
+      if (hours < 24) return t('notifications.inHours', { count: hours });
+      if (days < 7) return t('notifications.inDays', { count: days });
+      return date.toLocaleDateString();
+    }
+    
+    // Past dates
+    const minutes = Math.floor(diffPast / 60000);
     const hours = Math.floor(minutes / 60);
     const days = Math.floor(hours / 24);
 
@@ -81,6 +159,8 @@ export default function NotificationsScreen() {
         return 'checkbox-outline';
       case 'habit':
         return 'repeat-outline';
+      case 'upcoming':
+        return 'time-outline';
       default:
         return 'information-circle-outline';
     }
@@ -94,7 +174,14 @@ export default function NotificationsScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={dynamicStyles.title}>{t('notifications.title')}</Text>
+        <View>
+          <Text style={dynamicStyles.title}>{t('notifications.title')}</Text>
+          {upcomingCount > 0 && (
+            <Text style={dynamicStyles.subtitle}>
+              {t('notifications.upcomingCount', { count: upcomingCount })}
+            </Text>
+          )}
+        </View>
         {notifications.length > 0 && (
           <TouchableOpacity onPress={clearAll}>
             <Text style={dynamicStyles.clearButton}>{t('notifications.clearAll')}</Text>
@@ -103,12 +190,40 @@ export default function NotificationsScreen() {
         {notifications.length === 0 && <View style={{ width: 60 }} />}
       </View>
 
-      <ScrollView style={dynamicStyles.content}>
+      <ScrollView 
+        style={dynamicStyles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }
+      >
         {notifications.length === 0 ? (
           <View style={dynamicStyles.emptyState}>
             <Ionicons name="notifications-off-outline" size={64} color={theme.textSecondary} />
             <Text style={dynamicStyles.emptyTitle}>{t('notifications.noNotifications')}</Text>
-            <Text style={dynamicStyles.emptySubtitle}>{t('notifications.noNotificationsDesc')}</Text>
+            <Text style={dynamicStyles.emptySubtitle}>
+              {t('notifications.noNotificationsDesc')}
+            </Text>
+            <Text style={dynamicStyles.emptyHint}>
+              {t('notifications.createRemindersHint')}
+            </Text>
+            
+            {/* Bouton de synchronisation - icône seulement */}
+            <TouchableOpacity
+              style={dynamicStyles.syncButton}
+              onPress={handleSync}
+              disabled={refreshing}
+            >
+              <Ionicons 
+                name="sync-outline"
+                size={24} 
+                color="#FFFFFF"
+              />
+            </TouchableOpacity>
           </View>
         ) : (
           notifications.map((notification) => (
@@ -163,11 +278,20 @@ const styles = (theme: any) => StyleSheet.create({
     borderBottomColor: theme.border,
   },
   title: {
-    ...typography.h2,
+    fontSize: typography.h2.fontSize,
+    lineHeight: typography.h2.lineHeight,
+    fontWeight: '700' as const,
     color: theme.text,
   },
+  subtitle: {
+    fontSize: typography.caption.fontSize,
+    lineHeight: typography.caption.lineHeight,
+    color: theme.textSecondary,
+    marginTop: 4,
+  },
   clearButton: {
-    ...typography.body,
+    fontSize: typography.body.fontSize,
+    lineHeight: typography.body.lineHeight,
     color: theme.primary,
     fontWeight: '600',
   },
@@ -181,16 +305,41 @@ const styles = (theme: any) => StyleSheet.create({
     paddingHorizontal: 40,
   },
   emptyTitle: {
-    ...typography.h3,
+    fontSize: typography.h3.fontSize,
+    lineHeight: typography.h3.lineHeight,
+    fontWeight: '600' as const,
     color: theme.text,
     marginTop: 16,
-    textAlign: 'center',
+    textAlign: 'center' as const,
   },
   emptySubtitle: {
-    ...typography.body,
+    fontSize: typography.body.fontSize,
+    lineHeight: typography.body.lineHeight,
     color: theme.textSecondary,
     marginTop: 8,
     textAlign: 'center',
+  },
+  emptyHint: {
+    fontSize: typography.caption.fontSize,
+    lineHeight: typography.caption.lineHeight,
+    color: theme.textSecondary,
+    marginTop: 16,
+    textAlign: 'center' as const,
+    fontStyle: 'italic',
+  },
+  syncButton: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: theme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
   },
   notificationCard: {
     flexDirection: 'row',
@@ -205,7 +354,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   unreadCard: {
     borderColor: theme.primary,
-    backgroundColor: theme.primary + '10',
+    backgroundColor: `${theme.primary}10`,
   },
   iconContainer: {
     width: 40,
@@ -220,18 +369,21 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
   },
   notificationTitle: {
-    ...typography.body,
+    fontSize: typography.body.fontSize,
+    lineHeight: typography.body.lineHeight,
     color: theme.text,
     fontWeight: '600',
     marginBottom: 4,
   },
   notificationBody: {
-    ...typography.body,
+    fontSize: typography.body.fontSize,
+    lineHeight: typography.body.lineHeight,
     color: theme.textSecondary,
     marginBottom: 8,
   },
   notificationDate: {
-    ...typography.caption,
+    fontSize: typography.caption.fontSize,
+    lineHeight: typography.caption.lineHeight,
     color: theme.textSecondary,
   },
   deleteButton: {

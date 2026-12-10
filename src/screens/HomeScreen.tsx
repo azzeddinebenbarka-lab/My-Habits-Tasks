@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useSyncExternalStore } from 'react';
 import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -6,14 +6,17 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 import { colors, typography } from '../theme';
 import { getUserProfile, getAllHabits, getAllTasks, getHabitLogs, getAllNotes } from '../database';
-import { calculateCurrentStreak } from '../utils';
+import { calculateCurrentStreak, formatDate } from '../utils';
+import { habitOccursOn } from '../utils/habitSchedule';
 import { UserProfile, Stats } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { authService } from '../services/authService';
+import { focusTimerService } from '../services/focusTimerService';
 import { DrawerMenu } from '../components/DrawerMenu';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -22,21 +25,22 @@ const { width } = Dimensions.get('window');
 
 export default function HomeScreen() {
   const navigation = useNavigation<NavigationProp>();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { theme } = useTheme();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [progressView, setProgressView] = useState<'today' | 'weekly' | 'overall'>('today');
-  const [stats, setStats] = useState<Stats>({
+  const [notificationCount, setNotificationCount] = useState(0);
+  const [stats, setStats] = useState<Omit<Stats, 'focus_sessions'>>({
     tasks_done: 0,
     habits_done: 0,
-    focus_sessions: 0,
     top_streak: 0,
     weekly_tasks: [0, 0, 0, 0, 0, 0, 0],
   });
 
+  const focusSessions = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot).sessions;
   const currentUser = authService.getCurrentUser();
 
   useFocusEffect(
@@ -90,7 +94,7 @@ export default function HomeScreen() {
       for (let i = 6; i >= 0; i--) {
         const date = new Date(today);
         date.setDate(date.getDate() - i);
-        const dateStr = date.toISOString().split('T')[0];
+        const dateStr = formatDate(date);
         const completedOnDay = tasks.filter(t => 
           t.status === 'completed' && t.due_date.startsWith(dateStr)
         ).length;
@@ -100,15 +104,75 @@ export default function HomeScreen() {
       setStats({
         tasks_done: tasksDone,
         habits_done: habitsDone,
-        focus_sessions: 0,
         top_streak: topStreak,
         weekly_tasks: weeklyTasks,
       });
     }, 0);
+
+    // Charger le nombre de notifications
+    loadNotificationCount();
+  };
+
+  const loadNotificationCount = async () => {
+    try {
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      setNotificationCount(scheduled.length);
+    } catch (error) {
+      console.error('Error loading notification count:', error);
+      setNotificationCount(0);
+    }
   };
 
   const xpPercentage = user ? (user.xp / 200) * 100 : 0;
 
+  const getCurrentWeekNumber = () => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), 0, 1);
+    const diff = now.getTime() - start.getTime();
+    const oneWeek = 1000 * 60 * 60 * 24 * 7;
+    return Math.ceil(diff / oneWeek);
+  };
+
+  const currentWeek = getCurrentWeekNumber();
+  const currentChallenge = (t as any)(`weeklyChallenges.challenges.${currentWeek}`);
+
+  const now = new Date();
+  const today = formatDate(now);
+  const habits = getAllHabits();
+  const habitLogs = new Map(habits.map(habit => [habit.id, getHabitLogs(habit.id)]));
+  const completedDates = new Map(habits.map(habit => [
+    habit.id,
+    new Set(habitLogs.get(habit.id)?.filter(log => log.status === 'done').map(log => log.date)),
+  ]));
+  const habitsToday = habits.filter(habit => habitOccursOn(habit, today));
+  const completedToday = habitsToday.filter(habit => completedDates.get(habit.id)?.has(today)).length;
+  const tasksToday = getAllTasks().filter(task => task.due_date.startsWith(today));
+  let expected = habitsToday.length;
+  let completed = completedToday;
+
+  if (progressView === 'weekly') {
+    expected = 0;
+    completed = 0;
+    for (let offset = 0; offset < 7; offset++) {
+      const day = new Date(now);
+      day.setDate(now.getDate() - offset);
+      const date = formatDate(day);
+      for (const habit of habits) {
+        if (!habitOccursOn(habit, date)) continue;
+        expected++;
+        if (completedDates.get(habit.id)?.has(date)) completed++;
+      }
+    }
+  } else if (progressView === 'overall') {
+    expected = 0;
+    completed = 0;
+    for (const logs of habitLogs.values()) {
+      expected += logs.length;
+      completed += logs.filter(log => log.status === 'done').length;
+    }
+  }
+
+  const progress = expected ? completed / expected : 0;
   const dynamicStyles = styles(theme);
 
   return (
@@ -144,7 +208,13 @@ export default function HomeScreen() {
                 style={dynamicStyles.iconButton}
                 onPress={() => navigation.navigate('Notifications' as never)}
               >
-                <View style={dynamicStyles.notificationDot} />
+                {notificationCount > 0 && (
+                  <View style={dynamicStyles.notificationBadge}>
+                    <Text style={dynamicStyles.notificationBadgeText}>
+                      {notificationCount > 99 ? '99+' : notificationCount}
+                    </Text>
+                  </View>
+                )}
                 <Ionicons name="notifications-outline" size={22} color={theme.text} />
               </TouchableOpacity>
               <TouchableOpacity
@@ -211,38 +281,64 @@ export default function HomeScreen() {
             </View>
             <View style={dynamicStyles.miniStatDivider} />
             <View style={dynamicStyles.miniStatItem}>
-              <Text style={dynamicStyles.miniStatValue}>{stats.focus_sessions}</Text>
+              <Text style={dynamicStyles.miniStatValue}>{focusSessions}</Text>
               <Text style={dynamicStyles.miniStatLabel}>{t('home.focus')}</Text>
             </View>
           </View>
         </TouchableOpacity>
 
+        {/* Weekly Challenge Card */}
+        <TouchableOpacity 
+          style={dynamicStyles.weeklyChallengeCard}
+          onPress={() => navigation.navigate('WeeklyChallenges' as never)}
+          activeOpacity={0.8}
+        >
+          <View style={dynamicStyles.challengeHeader}>
+            <View style={dynamicStyles.challengeIconContainer}>
+              <Ionicons name="flash" size={20} color="#fff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={dynamicStyles.challengeTitle}>{t('weeklyChallenges.weeklyChallenge')}</Text>
+              <Text style={dynamicStyles.challengeWeek}>{t('weeklyChallenges.week')} {currentWeek}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#fff" />
+          </View>
+          <View style={dynamicStyles.challengeContent}>
+            <Text style={dynamicStyles.challengeText} numberOfLines={2}>
+              {currentChallenge?.ar}
+            </Text>
+            <Text style={dynamicStyles.challengeTextSecondary} numberOfLines={1}>
+              {language === 'fr' ? currentChallenge?.fr : currentChallenge?.en}
+            </Text>
+          </View>
+        </TouchableOpacity>
+
         {/* Quick Stats */}
         <View style={dynamicStyles.quickStats}>
-          <View style={dynamicStyles.quickStatCard}>
-            <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.primary + '20' }]}>
-              <Ionicons name="checkmark-circle" size={28} color={theme.primary} />
+            <View style={dynamicStyles.quickStatCard}>
+              <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.primary + '20' }]}>
+                <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+              </View>
+              <Text style={dynamicStyles.quickStatValue}>{stats.tasks_done}</Text>
+              <Text style={dynamicStyles.quickStatLabel}>{t('home.completedTasks')}</Text>
             </View>
-            <Text style={dynamicStyles.quickStatValue}>{stats.tasks_done}</Text>
-            <Text style={dynamicStyles.quickStatLabel}>{t('home.completedTasks')}</Text>
-          </View>
 
-          <View style={dynamicStyles.quickStatCard}>
-            <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.success + '20' }]}>
-              <Ionicons name="repeat" size={28} color={theme.success} />
+            <View style={dynamicStyles.quickStatCard}>
+              <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.success + '20' }]}>
+                <Ionicons name="repeat" size={24} color={theme.success} />
+              </View>
+              <Text style={dynamicStyles.quickStatValue}>{stats.habits_done}</Text>
+              <Text style={dynamicStyles.quickStatLabel}>{t('home.habitLogs')}</Text>
             </View>
-            <Text style={dynamicStyles.quickStatValue}>{stats.habits_done}</Text>
-            <Text style={dynamicStyles.quickStatLabel}>{t('home.habitLogs')}</Text>
-          </View>
 
-          <View style={dynamicStyles.quickStatCard}>
-            <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.warning + '20' }]}>
-              <Ionicons name="trending-up" size={28} color={theme.warning} />
+            <View style={dynamicStyles.quickStatCard}>
+              <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.warning + '20' }]}>
+                <Ionicons name="trending-up" size={24} color={theme.warning} />
+              </View>
+              <Text style={dynamicStyles.quickStatValue}>{stats.top_streak}d</Text>
+              <Text style={dynamicStyles.quickStatLabel}>{t('home.topStreak')}</Text>
             </View>
-            <Text style={dynamicStyles.quickStatValue}>{stats.top_streak}d</Text>
-            <Text style={dynamicStyles.quickStatLabel}>{t('home.topStreak')}</Text>
           </View>
-        </View>
 
         {/* Today's Progress Circle */}
         <View style={dynamicStyles.sectionCard}>
@@ -281,43 +377,7 @@ export default function HomeScreen() {
                   strokeWidth="12"
                   fill="none"
                   strokeDasharray={`${2 * Math.PI * 120}`}
-                  strokeDashoffset={`${2 * Math.PI * 120 * (1 - (() => {
-                    if (progressView === 'today') {
-                      return getAllHabits().length > 0
-                        ? getAllHabits().filter(h => {
-                            const logs = getHabitLogs(h.id);
-                            const today = new Date().toISOString().split('T')[0];
-                            return logs.some(l => l.date === today && l.status === 'done');
-                          }).length / getAllHabits().length
-                        : 0;
-                    } else if (progressView === 'weekly') {
-                      const weekDays = 7;
-                      let totalPossible = getAllHabits().length * weekDays;
-                      let totalCompleted = 0;
-                      const today = new Date();
-                      getAllHabits().forEach(h => {
-                        for (let i = 0; i < weekDays; i++) {
-                          const date = new Date(today);
-                          date.setDate(date.getDate() - i);
-                          const dateStr = date.toISOString().split('T')[0];
-                          const logs = getHabitLogs(h.id);
-                          if (logs.some(l => l.date === dateStr && l.status === 'done')) {
-                            totalCompleted++;
-                          }
-                        }
-                      });
-                      return totalPossible > 0 ? totalCompleted / totalPossible : 0;
-                    } else {
-                      let totalCompleted = 0;
-                      let totalLogs = 0;
-                      getAllHabits().forEach(h => {
-                        const logs = getHabitLogs(h.id);
-                        totalLogs += logs.length;
-                        totalCompleted += logs.filter(l => l.status === 'done').length;
-                      });
-                      return totalLogs > 0 ? totalCompleted / totalLogs : 0;
-                    }
-                  })())}`}
+                  strokeDashoffset={2 * Math.PI * 120 * (1 - progress)}
                   strokeLinecap="round"
                   rotation="-90"
                   origin="140, 140"
@@ -325,45 +385,7 @@ export default function HomeScreen() {
               </Svg>
               <View style={dynamicStyles.centerContent}>
                 <Text style={dynamicStyles.centerScore}>
-                  {(() => {
-                    if (progressView === 'today') {
-                      return getAllHabits().length > 0 
-                        ? Math.round((getAllHabits().filter(h => {
-                            const logs = getHabitLogs(h.id);
-                            const today = new Date().toISOString().split('T')[0];
-                            return logs.some(l => l.date === today && l.status === 'done');
-                          }).length / getAllHabits().length) * 100) + '%'
-                        : '0%';
-                    } else if (progressView === 'weekly') {
-                      // Calculate weekly completion rate
-                      const weekDays = 7;
-                      let totalPossible = getAllHabits().length * weekDays;
-                      let totalCompleted = 0;
-                      const today = new Date();
-                      getAllHabits().forEach(h => {
-                        for (let i = 0; i < weekDays; i++) {
-                          const date = new Date(today);
-                          date.setDate(date.getDate() - i);
-                          const dateStr = date.toISOString().split('T')[0];
-                          const logs = getHabitLogs(h.id);
-                          if (logs.some(l => l.date === dateStr && l.status === 'done')) {
-                            totalCompleted++;
-                          }
-                        }
-                      });
-                      return totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) + '%' : '0%';
-                    } else {
-                      // Overall - total completion rate
-                      let totalCompleted = 0;
-                      let totalLogs = 0;
-                      getAllHabits().forEach(h => {
-                        const logs = getHabitLogs(h.id);
-                        totalLogs += logs.length;
-                        totalCompleted += logs.filter(l => l.status === 'done').length;
-                      });
-                      return totalLogs > 0 ? Math.round((totalCompleted / totalLogs) * 100) + '%' : '0%';
-                    }
-                  })()}
+                  {Math.round(progress * 100)}%
                 </Text>
                 <Text style={dynamicStyles.centerMessage}>
                   {t('home.completed')}
@@ -373,7 +395,7 @@ export default function HomeScreen() {
 
             {/* Habits around circle with duration-based width - Above circle */}
             {(() => {
-              const habits = getAllHabits().slice(0, 8);
+              const habits = habitsToday.slice(0, 8);
               const totalDuration = habits.reduce((sum, h) => sum + (h.duration || 30), 0);
               let currentAngle = -90; // Start from top
               
@@ -387,10 +409,8 @@ export default function HomeScreen() {
                 const x = Math.cos(angleRad) * radius;
                 const y = Math.sin(angleRad) * radius;
                 
-                const logs = getHabitLogs(habit.id);
-                const today = new Date().toISOString().split('T')[0];
-                const isCompleted = logs.some(l => l.date === today && l.status === 'done');
-                
+                const isCompleted = completedDates.get(habit.id)?.has(today);
+
                 const habitColors = ['#E8D5F2', '#D5E8D4', '#FFE5D9', '#FFF4CC', '#E8F4F8', '#FFD9E5', '#D5E8F2', '#F2E5D5'];
                 
                 // Calculate width based on angle (arc length formula)
@@ -445,7 +465,7 @@ export default function HomeScreen() {
               </View>
               <Text style={dynamicStyles.quickActionLabel}>{t('home.tasks')}</Text>
               <Text style={dynamicStyles.quickActionValue}>
-                {getAllTasks().filter(t => t.status === 'completed' && t.due_date.startsWith(new Date().toISOString().split('T')[0])).length}/{getAllTasks().filter(t => t.due_date.startsWith(new Date().toISOString().split('T')[0])).length}
+                {tasksToday.filter(task => task.status === 'completed').length}/{tasksToday.length}
               </Text>
             </TouchableOpacity>
 
@@ -458,11 +478,7 @@ export default function HomeScreen() {
               </View>
               <Text style={dynamicStyles.quickActionLabel}>{t('home.habits')}</Text>
               <Text style={dynamicStyles.quickActionValue}>
-                {getAllHabits().filter(h => {
-                  const logs = getHabitLogs(h.id);
-                  const today = new Date().toISOString().split('T')[0];
-                  return logs.some(l => l.date === today && l.status === 'done');
-                }).length}/{getAllHabits().length}
+                {completedToday}/{habitsToday.length}
               </Text>
             </TouchableOpacity>
 
@@ -592,6 +608,27 @@ const styles = (theme: any) => StyleSheet.create({
     borderWidth: 1.5,
     borderColor: theme.cardBackground,
     zIndex: 1,
+  },
+  notificationBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#EF4444',
+    borderWidth: 1.5,
+    borderColor: theme.background,
+    zIndex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  notificationBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 12,
   },
   profileCard: {
     backgroundColor: theme.cardBackground,
@@ -874,40 +911,96 @@ const styles = (theme: any) => StyleSheet.create({
     color: theme.warning,
     marginLeft: 4,
   },
+  weeklyChallengeCard: {
+    backgroundColor: theme.primary,
+    marginHorizontal: 20,
+    marginTop: 20,
+    borderRadius: 14,
+    padding: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  challengeHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+    gap: 8,
+  },
+  challengeIconContainer: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  challengeTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  challengeWeek: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.8)',
+    marginTop: 1,
+  },
+  challengeContent: {
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 10,
+    padding: 10,
+  },
+  challengeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#fff',
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  challengeTextSecondary: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.9)',
+    marginTop: 4,
+    lineHeight: 16,
+    textAlign: 'center',
+  },
   quickStats: {
     flexDirection: 'row',
-    paddingHorizontal: 20,
-    marginTop: 20,
-    gap: 12,
+    marginHorizontal: 20,
+    marginTop: 12,
+    gap: 10,
   },
   quickStatCard: {
     flex: 1,
     backgroundColor: theme.cardBackground,
-    borderRadius: 18,
-    padding: 18,
+    borderRadius: 12,
+    padding: 12,
     alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowRadius: 4,
+    elevation: 2,
   },
   quickStatIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   quickStatValue: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: theme.text,
     marginBottom: 4,
   },
   quickStatLabel: {
-    fontSize: 12,
+    fontSize: 11,
     color: theme.textSecondary,
     textAlign: 'center',
   },

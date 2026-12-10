@@ -1,78 +1,40 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput } from 'react-native';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
+import { AppState, View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 
-type TimerMode = 'focus' | 'shortBreak' | 'longBreak';
-
-const TIMER_DURATIONS = {
-  focus: 25 * 60, // 25 minutes
-  shortBreak: 5 * 60, // 5 minutes
-  longBreak: 15 * 60, // 15 minutes
-};
+import { focusSecondsRemaining, focusTimerService } from '../services/focusTimerService';
 
 export default function FocusScreen() {
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const [mode, setMode] = useState<TimerMode>('focus');
-  const [timeLeft, setTimeLeft] = useState(TIMER_DURATIONS.focus);
-  const [isRunning, setIsRunning] = useState(false);
-  const [sessions, setSessions] = useState(0);
+  const timer = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot);
+  const { mode, sessions } = timer;
+  const isRunning = timer.endsAt !== null;
+  const [now, setNow] = useState(Date.now);
+  const timeLeft = focusSecondsRemaining(timer, now);
   const [isEditing, setIsEditing] = useState(false);
   const [editMinutes, setEditMinutes] = useState('25');
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    if (isRunning && timeLeft > 0) {
-      intervalRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            handleTimerComplete();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    }
-
-    const dynamicStyles = styles(theme);
-
-  return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+    setNow(Date.now());
+    if (!isRunning) return;
+    const tick = () => setNow(Date.now());
+    const interval = setInterval(tick, 250);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') tick();
+    });
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
     };
-  }, [isRunning, timeLeft]);
+  }, [isRunning]);
 
-  const handleTimerComplete = () => {
-    setIsRunning(false);
-    if (mode === 'focus') {
-      setSessions(sessions + 1);
-      const nextMode = (sessions + 1) % 4 === 0 ? 'longBreak' : 'shortBreak';
-      setMode(nextMode);
-      setTimeLeft(TIMER_DURATIONS[nextMode]);
-    } else {
-      setMode('focus');
-      setTimeLeft(TIMER_DURATIONS.focus);
-    }
-  };
-
-  const toggleTimer = () => {
-    setIsRunning(!isRunning);
-  };
-
-  const resetTimer = () => {
-    setIsRunning(false);
-    setTimeLeft(TIMER_DURATIONS[mode]);
-  };
-
-  const changeMode = (newMode: TimerMode) => {
-    setMode(newMode);
-    setTimeLeft(TIMER_DURATIONS[newMode]);
-    setIsRunning(false);
+  const updateTimer = (operation: Promise<void>) => {
+    void operation.catch(error => console.error('Error updating focus timer:', error));
   };
 
   const formatTime = (seconds: number) => {
@@ -97,11 +59,9 @@ export default function FocusScreen() {
   const handleMinutesSubmit = () => {
     const minutes = parseInt(editMinutes) || 1;
     const clampedMinutes = Math.max(1, Math.min(minutes, 180)); // Entre 1 et 180 minutes
-    setTimeLeft(clampedMinutes * 60);
+    updateTimer(focusTimerService.changeDuration(clampedMinutes * 60));
     setIsEditing(false);
   };
-
-  const progress = 1 - timeLeft / TIMER_DURATIONS[mode];
 
   const dynamicStyles = styles(theme);
 
@@ -128,7 +88,7 @@ export default function FocusScreen() {
         <View style={dynamicStyles.modeSelector}>
         <TouchableOpacity
           style={[dynamicStyles.modeButton, mode === 'focus' && dynamicStyles.modeButtonActive]}
-          onPress={() => changeMode('focus')}
+          onPress={() => updateTimer(focusTimerService.changeMode('focus'))}
         >
           <Text style={[dynamicStyles.modeButtonText, mode === 'focus' && dynamicStyles.modeButtonTextActive]}>
             {t('focus.focus')}
@@ -136,7 +96,7 @@ export default function FocusScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={[dynamicStyles.modeButton, mode === 'shortBreak' && dynamicStyles.modeButtonActive]}
-          onPress={() => changeMode('shortBreak')}
+          onPress={() => updateTimer(focusTimerService.changeMode('shortBreak'))}
         >
           <Text style={[dynamicStyles.modeButtonText, mode === 'shortBreak' && dynamicStyles.modeButtonTextActive]}>
             {t('focus.shortBreak')}
@@ -144,7 +104,7 @@ export default function FocusScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={[dynamicStyles.modeButton, mode === 'longBreak' && dynamicStyles.modeButtonActive]}
-          onPress={() => changeMode('longBreak')}
+          onPress={() => updateTimer(focusTimerService.changeMode('longBreak'))}
         >
           <Text style={[dynamicStyles.modeButtonText, mode === 'longBreak' && dynamicStyles.modeButtonTextActive]}>
             {t('focus.longBreak')}
@@ -195,7 +155,7 @@ export default function FocusScreen() {
         <View style={dynamicStyles.controls}>
           <TouchableOpacity
             style={[dynamicStyles.controlButton, dynamicStyles.mainButton]}
-            onPress={toggleTimer}
+            onPress={() => updateTimer(focusTimerService.toggle())}
           >
             <Ionicons 
               name={isRunning ? 'pause' : 'play'} 
@@ -205,7 +165,7 @@ export default function FocusScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={dynamicStyles.controlButton}
-            onPress={resetTimer}
+            onPress={() => updateTimer(focusTimerService.reset())}
           >
             <Ionicons name="refresh" size={28} color={theme.primary} />
           </TouchableOpacity>

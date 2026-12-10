@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View, StyleSheet, Text as RNText, Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ActivityIndicator, AppState, View, StyleSheet, Text as RNText, Platform } from 'react-native';
 import * as NavigationBar from 'expo-navigation-bar';
+import * as Updates from 'expo-updates';
 import { RootNavigator } from './src/navigation';
 import { initDatabase } from './src/database';
 import { initDatabase as initShoppingDatabase } from './src/services/shoppingDatabase';
-import { seedTestData } from './src/utils/seedData';
 import { colors } from './src/theme';
 import { i18n } from './src/i18n';
 import { notificationService } from './src/services/notificationService';
@@ -14,17 +13,55 @@ import { authService } from './src/services/authService';
 import { LoginScreen } from './src/screens';
 import { ThemeProvider } from './src/contexts/ThemeContext';
 import { migrateShoppingData } from './src/services/migrationService';
+import { resumePendingBackupRestore } from './src/services/exportService';
+import { focusTimerService } from './src/services/focusTimerService';
 
 export default function App() {
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const profile = useSyncExternalStore(authService.subscribe, authService.getCurrentUser);
+
+  const focusDeadline = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot).endsAt;
+
+  useEffect(() => {
+    const refresh = () => {
+      void focusTimerService.refresh().catch(error => console.error('Error refreshing focus timer:', error));
+    };
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    const timer = focusDeadline === null ? undefined : setTimeout(refresh, Math.max(0, focusDeadline - Date.now()));
+    return () => {
+      subscription.remove();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [focusDeadline]);
 
   useEffect(() => {
     async function prepare() {
       try {
+        // Vérifier et télécharger les mises à jour OTA au démarrage
+        if (!__DEV__) {
+          try {
+            console.log('🔍 Checking for OTA updates...');
+            const update = await Updates.checkForUpdateAsync();
+            if (update.isAvailable) {
+              console.log('📥 Downloading OTA update...');
+              await Updates.fetchUpdateAsync();
+              console.log('✅ Update downloaded, reloading app...');
+              await Updates.reloadAsync();
+            } else {
+              console.log('✅ App is up to date');
+            }
+          } catch (updateError) {
+            console.warn('⚠️ OTA update check failed:', updateError);
+            // Continue normal startup even if update check fails
+          }
+        }
+
         await i18n.init();
         await authService.initialize();
+        await focusTimerService.initialize().catch(error => console.error('Error loading focus timer:', error));
         await notificationService.initialize();
         
         console.log('🔄 Initializing databases...');
@@ -35,20 +72,16 @@ export default function App() {
         try {
           await initShoppingDatabase();
           console.log('✅ Shopping database initialization complete');
-          
-          // Migrate shopping data from AsyncStorage to SQLite
-          await migrateShoppingData();
-          console.log('✅ Migration complete');
         } catch (dbError) {
           console.error('❌ Shopping database error:', dbError);
           // Continue without shopping database
         }
 
-        const hasSeededRaw = await AsyncStorage.getItem('hasSeeded');
-        const hasSeeded = hasSeededRaw === 'true';
-        if (!hasSeeded) {
-          seedTestData();
-          await AsyncStorage.setItem('hasSeeded', 'true');
+        await resumePendingBackupRestore();
+        try {
+          await migrateShoppingData();
+        } catch (migrationError) {
+          console.error('Shopping migration failed:', migrationError);
         }
 
         // Configure immersive mode on Android
@@ -63,7 +96,6 @@ export default function App() {
         }
 
         // Vérifier l'authentification
-        setIsAuthenticated(authService.isAuthenticated());
         
         setIsReady(true);
       } catch (err) {
@@ -75,10 +107,6 @@ export default function App() {
 
     prepare();
   }, []);
-
-  const handleAuthSuccess = () => {
-    setIsAuthenticated(true);
-  };
 
   if (!isReady) {
     return (
@@ -98,18 +126,9 @@ export default function App() {
     );
   }
 
-  if (!isAuthenticated) {
-    return (
-      <ThemeProvider>
-        <LoginScreen onSuccess={handleAuthSuccess} />
-        <StatusBar style="auto" />
-      </ThemeProvider>
-    );
-  }
-
   return (
     <ThemeProvider>
-      <RootNavigator />
+      {profile ? <RootNavigator key={profile.id} /> : <LoginScreen />}
       <StatusBar style="auto" />
     </ThemeProvider>
   );

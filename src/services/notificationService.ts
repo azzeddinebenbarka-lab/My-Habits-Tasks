@@ -1,4 +1,6 @@
+import { getHabitWeekday } from '../utils/habitSchedule';
 import * as Notifications from 'expo-notifications';
+import { SchedulableTriggerInputTypes } from 'expo-notifications';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -74,7 +76,10 @@ class NotificationService {
 
   async scheduleNotification(config: NotificationConfig): Promise<boolean> {
     const hasPermission = await this.requestPermissions();
-    if (!hasPermission) return false;
+    if (!hasPermission) {
+      console.log('❌ No notification permission');
+      return false;
+    }
 
     try {
       // Annuler les notifications existantes pour cet ID
@@ -84,7 +89,11 @@ class NotificationService {
 
       if (config.days && config.days.length > 0) {
         // Notification récurrente pour des jours spécifiques
+        console.log(`📅 Scheduling recurring notifications for days:`, config.days);
         for (const day of config.days) {
+          const weekday = day === 0 ? 1 : day + 1; // Expo utilise 1-7 (1=dimanche, 2=lundi, etc.)
+          console.log(`  Creating notification for day ${day} (weekday ${weekday}) at ${config.hour}:${config.minute}`);
+          
           const notificationId = await Notifications.scheduleNotificationAsync({
             content: {
               title: config.title,
@@ -93,17 +102,18 @@ class NotificationService {
               sound: true,
             },
             trigger: {
-              channelId: 'default',
-              weekday: day === 0 ? 1 : day + 1, // Expo utilise 1-7 au lieu de 0-6
+              type: SchedulableTriggerInputTypes.WEEKLY,
+              weekday,
               hour: config.hour,
               minute: config.minute,
-              repeats: true,
             },
           });
+          console.log(`    ✅ Notification ID: ${notificationId}`);
           notificationIds.push(notificationId);
         }
       } else {
         // Notification quotidienne
+        console.log(`📅 Scheduling daily notification at ${config.hour}:${config.minute}`);
         const notificationId = await Notifications.scheduleNotificationAsync({
           content: {
             title: config.title,
@@ -112,12 +122,12 @@ class NotificationService {
             sound: true,
           },
           trigger: {
-            channelId: 'default',
+            type: SchedulableTriggerInputTypes.DAILY,
             hour: config.hour,
             minute: config.minute,
-            repeats: true,
           },
         });
+        console.log(`  ✅ Notification ID: ${notificationId}`);
         notificationIds.push(notificationId);
       }
 
@@ -134,14 +144,20 @@ class NotificationService {
   }
 
   async cancelNotification(id: string): Promise<void> {
-    const notificationIds = this.notificationIds.get(id);
-    if (notificationIds) {
-      for (const notifId of notificationIds) {
-        await Notifications.cancelScheduledNotificationAsync(notifId);
-      }
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    const storedIds = this.notificationIds.get(id) ?? [];
+    const registered = scheduled.filter(notification => {
+      const data = notification.content.data;
+      return storedIds.includes(notification.identifier)
+        || data?.originalId === id
+        || (data?.type === 'task' && `task_${data.taskId}` === id);
+    });
+    for (const notification of registered) {
+      await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+    }
+    if (this.notificationIds.has(id)) {
       this.notificationIds.delete(id);
       await this.saveNotificationIds();
-      console.log(`❌ Cancelled notification(s) for ${id}`);
     }
   }
 
@@ -168,6 +184,7 @@ class NotificationService {
         sound: true,
       },
       trigger: {
+        type: SchedulableTriggerInputTypes.TIME_INTERVAL,
         channelId: 'default',
         seconds: 1,
       },
@@ -187,34 +204,71 @@ class NotificationService {
   async scheduleHabitReminder(habitId: string, habitName: string, time: string, days?: string[]) {
     const [hour, minute] = time.split(':').map(Number);
     
-    const dayNumbers = days?.map(day => {
-      const dayMap: { [key: string]: number } = {
-        'Mon': 1, 'Tue': 2, 'Wed': 3, 'Thu': 4,
-        'Fri': 5, 'Sat': 6, 'Sun': 0
-      };
-      return dayMap[day];
-    });
+    console.log(`🔔 Scheduling habit reminder: ${habitName} at ${time}, days:`, days);
+    console.log(`   Hour: ${hour}, Minute: ${minute}`);
+    
+    const dayNumbers = [...new Set(days?.map(getHabitWeekday).filter(day => day >= 0))];
+    if (days?.length && dayNumbers.length === 0) return false;
 
-    return await this.scheduleNotification({
+    const result = await this.scheduleNotification({
       id: `habit_${habitId}_${time}`,
-      title: '⏰ Habit Reminder',
-      body: `Time to complete: ${habitName}`,
+      title: '⏰ Rappel d\'habitude',
+      body: habitName,
       hour,
       minute,
       days: dayNumbers,
       data: { type: 'habit', habitId },
     });
+    
+    console.log(`  Result: ${result ? '✅ SUCCESS' : '❌ FAILED'}`);
+    
+    return result;
   }
 
   async scheduleTaskReminder(taskId: string, taskTitle: string, date: Date) {
-    return await this.scheduleNotification({
-      id: `task_${taskId}`,
-      title: '📋 Task Reminder',
-      body: taskTitle,
-      hour: date.getHours(),
-      minute: date.getMinutes(),
-      data: { type: 'task', taskId },
-    });
+    try {
+      // Annuler l'ancienne notification si elle existe
+      await this.cancelNotification(`task_${taskId}`);
+      if (!(await this.requestPermissions())) return false;
+
+      // Calculer les secondes jusqu'à la date cible
+      const now = new Date();
+      const secondsUntilReminder = Math.floor((date.getTime() - now.getTime()) / 1000);
+      
+      console.log(`📋 Scheduling task reminder: ${taskTitle}`);
+      console.log(`   Target date: ${date.toLocaleString()}`);
+      console.log(`   Seconds until reminder: ${secondsUntilReminder}`);
+      
+      if (secondsUntilReminder <= 0) {
+        console.log('   ⚠️ Task reminder is in the past, skipping');
+        return false;
+      }
+
+      // Planifier une notification unique
+      const notificationId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: '📋 Rappel de tâche',
+          body: taskTitle,
+          data: { type: 'task', taskId },
+          sound: true,
+        },
+        trigger: {
+          type: SchedulableTriggerInputTypes.DATE,
+          date,
+        },
+      });
+
+      // Sauvegarder l'ID
+      this.notificationIds.set(`task_${taskId}`, [notificationId]);
+      await this.saveNotificationIds();
+
+      console.log(`✅ Scheduled task reminder for ${taskId} at ${date.toLocaleString()}`);
+      console.log(`   Notification ID: ${notificationId}`);
+      return true;
+    } catch (error) {
+      console.error('Error scheduling task reminder:', error);
+      return false;
+    }
   }
 
   async scheduleFocusReminder(time: string) {

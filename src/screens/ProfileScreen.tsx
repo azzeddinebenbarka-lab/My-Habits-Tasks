@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import {
   View,
   Text,
@@ -17,14 +17,15 @@ import { useTranslation } from '../i18n';
 import { typography } from '../theme/typography';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { focusTimerService } from '../services/focusTimerService';
+import { calculateCurrentStreak } from '../utils';
 import { authService } from '../services/authService';
-import { getUserProfile, getAllTasks, getAllHabits, getHabitLogs, updateUserProfile } from '../database/queries';
+import { getUserProfile, getAllTasks, getAllHabits, updateUserProfile } from '../database/queries';
 
 interface Stats {
   tasksCompleted: number;
   currentStreak: number;
   totalXP: number;
-  focusTime: number;
 }
 
 export default function ProfileScreen() {
@@ -44,8 +45,9 @@ export default function ProfileScreen() {
     tasksCompleted: 0,
     currentStreak: 0,
     totalXP: 0,
-    focusTime: 0,
   });
+
+  const focusSeconds = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot).focusedSeconds;
 
   useEffect(() => {
     loadUserProfile();
@@ -86,55 +88,23 @@ export default function ProfileScreen() {
       // Série actuelle (plus longue série parmi toutes les habitudes)
       let maxStreak = 0;
       habits.forEach(habit => {
-        const logs = getHabitLogs(habit.id);
-        const streak = calculateStreak(logs);
+        const streak = calculateCurrentStreak(habit.id);
         if (streak > maxStreak) maxStreak = streak;
       });
 
       // Total XP
       const totalXP = dbProfile?.xp || 0;
 
-      // Temps de focus (à implémenter plus tard)
-      const focusTime = 0;
-
       setStats({
         tasksCompleted: completedTasks,
         currentStreak: maxStreak,
         totalXP: totalXP,
-        focusTime: focusTime,
       });
     } catch (error) {
       console.error('Error loading stats:', error);
     }
   };
 
-  const calculateStreak = (logs: any[]): number => {
-    if (logs.length === 0) return 0;
-
-    const sortedLogs = [...logs].sort((a, b) => 
-      new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-
-    let streak = 0;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    for (let i = 0; i < sortedLogs.length; i++) {
-      const logDate = new Date(sortedLogs[i].date);
-      logDate.setHours(0, 0, 0, 0);
-      
-      const expectedDate = new Date(today);
-      expectedDate.setDate(expectedDate.getDate() - i);
-      
-      if (logDate.getTime() === expectedDate.getTime() && sortedLogs[i].status === 'done') {
-        streak++;
-      } else {
-        break;
-      }
-    }
-
-    return streak;
-  };
   const pickImage = async () => {
     try {
       // Demander la permission
@@ -173,6 +143,7 @@ export default function ProfileScreen() {
 
   const saveProfile = async () => {
     try {
+      await authService.updateCurrentProfile(userName, email);
       // Mettre à jour le nom et le niveau dans la base de données
       updateUserProfile({
         name: userName,
@@ -377,7 +348,7 @@ export default function ProfileScreen() {
             </View>
             <View style={dynamicStyles.statCard}>
               <Ionicons name="time" size={32} color={theme.info} />
-              <Text style={dynamicStyles.statValue}>{stats.focusTime}h</Text>
+              <Text style={dynamicStyles.statValue}>{(focusSeconds / 3600).toFixed(1)} h</Text>
               <Text style={dynamicStyles.statLabel}>
                 {t('profile.focusTime')}
               </Text>

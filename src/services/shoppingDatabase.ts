@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import type { ShoppingList as LegacyList, ShoppingItem as LegacyItem } from './shoppingListStorage';
 
 const DATABASE_NAME = 'shopping.db';
 
@@ -70,6 +71,126 @@ export interface ItemSuggestion {
 }
 
 let db: SQLite.SQLiteDatabase | null = null;
+
+export interface ShoppingBackup {
+  shoppingLists: ShoppingList[];
+  shoppingItems: ShoppingItem[];
+  shoppingCategories: ShoppingCategory[];
+  shoppingTemplates: ShoppingTemplate[];
+  shoppingTemplateItems: TemplateItem[];
+  restoreTemplates: boolean;
+}
+
+export const restoreShoppingBackup = async (
+  backup: ShoppingBackup,
+  token: string,
+  restoreCore?: () => void
+): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+
+  await db.withExclusiveTransactionAsync(async transaction => {
+    await transaction.execAsync(`
+      CREATE TABLE IF NOT EXISTS completed_backup_restore (
+        slot INTEGER PRIMARY KEY CHECK (slot = 1),
+        token TEXT NOT NULL
+      );
+    `);
+    const completed = await transaction.getFirstAsync('SELECT token FROM completed_backup_restore WHERE slot = 1 AND token = ?', [token]);
+    if (completed) return;
+
+    await transaction.execAsync('DELETE FROM shopping_items; DELETE FROM shopping_lists;');
+    if (backup.restoreTemplates) {
+      await transaction.execAsync('DELETE FROM template_items; DELETE FROM shopping_templates;');
+    }
+    const categoryIds = new Map<string, string>();
+    for (const category of backup.shoppingCategories) {
+      const existing = await transaction.getFirstAsync<{ id: string }>('SELECT id FROM shopping_categories WHERE name = ?', [category.name]);
+      if (existing) {
+        categoryIds.set(category.id, existing.id);
+        continue;
+      }
+      const id = `backup_${category.id}`;
+      await transaction.runAsync(
+        'INSERT INTO shopping_categories (id, name, icon, color, `order`) VALUES (?, ?, ?, ?, ?)',
+        [id, category.name, category.icon, category.color, category.order ?? 0]
+      );
+      categoryIds.set(category.id, id);
+    }
+
+    const now = new Date().toISOString();
+    for (const list of backup.shoppingLists) {
+      await transaction.runAsync(
+        'INSERT INTO shopping_lists (id, name, color, budget, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+        [list.id, list.name, list.color, list.budget ?? null, list.createdAt ?? now, list.updatedAt ?? now]
+      );
+    }
+    for (const item of backup.shoppingItems) {
+      await transaction.runAsync(
+        'INSERT INTO shopping_items (id, listId, text, checked, categoryId, price, quantity, `order`, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [item.id, item.listId, item.text, Number(item.checked), categoryIds.get(item.categoryId ?? '') ?? null,
+          item.price ?? null, item.quantity ?? 1, item.order ?? 0, item.createdAt ?? now]
+      );
+    }
+    for (const template of backup.restoreTemplates ? backup.shoppingTemplates : []) {
+      await transaction.runAsync(
+        'INSERT INTO shopping_templates (id, name, icon, color, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)',
+        [template.id, template.name, template.icon, template.color, template.createdAt ?? now, template.updatedAt ?? now]
+      );
+    }
+    for (const item of backup.restoreTemplates ? backup.shoppingTemplateItems : []) {
+      await transaction.runAsync(
+        'INSERT INTO template_items (id, templateId, text, categoryId, `order`) VALUES (?, ?, ?, ?, ?)',
+        [item.id, item.templateId, item.text, categoryIds.get(item.categoryId ?? '') ?? null, item.order ?? 0]
+      );
+    }
+    await transaction.execAsync(`
+      UPDATE shopping_lists SET
+        itemsCount = (SELECT COUNT(*) FROM shopping_items WHERE listId = shopping_lists.id),
+        completedCount = (SELECT COUNT(*) FROM shopping_items WHERE listId = shopping_lists.id AND checked = 1),
+        totalPrice = (SELECT COALESCE(SUM(price * quantity), 0) FROM shopping_items WHERE listId = shopping_lists.id);
+      UPDATE shopping_templates SET itemsCount = (SELECT COUNT(*) FROM template_items WHERE templateId = shopping_templates.id);
+    `);
+    await transaction.runAsync('INSERT OR REPLACE INTO completed_backup_restore (slot, token) VALUES (1, ?)', [token]);
+    // The core commits a recovery record before this transaction commits.
+    restoreCore?.();
+  });
+};
+
+export const migrateLegacyShoppingData = async (lists: LegacyList[], items: LegacyItem[]): Promise<void> => {
+  if (!db) throw new Error('Database not initialized');
+
+  await db.withExclusiveTransactionAsync(async (transaction) => {
+    await transaction.execAsync('CREATE TABLE IF NOT EXISTS shopping_migrations (name TEXT PRIMARY KEY)');
+    const migration = 'async-storage-shopping';
+    const completed = await transaction.getFirstAsync('SELECT name FROM shopping_migrations WHERE name = ?', [migration]);
+    if (completed) return;
+
+    const itemsByList = new Map(lists.map(list => [list.id, [] as LegacyItem[]]));
+    for (const item of items) {
+      const listItems = itemsByList.get(item.listId);
+      if (!listItems) throw new Error('Legacy shopping item references an unknown list');
+      listItems.push(item);
+    }
+
+    for (const list of lists) {
+      const id = `legacy_${list.id}`;
+      const listItems = itemsByList.get(list.id) ?? [];
+      const completedCount = listItems.filter(item => item.checked).length;
+      await transaction.runAsync(
+        'INSERT INTO shopping_lists (id, name, itemsCount, completedCount, color, totalPrice, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
+        [id, list.name, listItems.length, completedCount, list.color, list.createdAt, list.updatedAt]
+      );
+      for (const item of listItems) {
+        await transaction.runAsync(
+          'INSERT INTO shopping_items (id, listId, text, checked, quantity, `order`, createdAt) VALUES (?, ?, ?, ?, 1, ?, ?)',
+          [`legacy_${item.id}`, id, item.text, Number(item.checked), item.order, item.createdAt]
+        );
+      }
+    }
+
+    await transaction.runAsync('INSERT INTO shopping_migrations (name) VALUES (?)', [migration]);
+  });
+};
 
 // Default categories (using fixed names instead of translations during init)
 const getDefaultCategories = (): Omit<ShoppingCategory, 'id'>[] => [

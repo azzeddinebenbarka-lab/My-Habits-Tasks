@@ -12,6 +12,7 @@ import {
   ShoppingListScreen,
   FocusScreen,
   MealPlanScreen,
+  MonthlyCalendarScreen,
 } from '../screens';
 
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -92,6 +93,14 @@ export default function TabNavigator() {
         options={{
           tabBarLabel: 'Repas',
           tabBarIcon: ({ color, size }) => <Ionicons name="restaurant" size={size} color={color} />,
+        }}
+      />
+      <Tab.Screen
+        name="Calendar"
+        component={MonthlyCalendarScreen}
+        options={{
+          tabBarLabel: t('tabs.calendar'),
+          tabBarIcon: ({ color, size }) => <Ionicons name="calendar" size={size} color={color} />,
         }}
       />
     </Tab.Navigator>

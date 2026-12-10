@@ -18,6 +18,7 @@ import { Habit, HabitLog } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
+import { notificationService } from '../services/notificationService';
 
 type RouteProps = RouteProp<RootStackParamList, 'HabitDetails'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'HabitDetails'>;
@@ -69,9 +70,16 @@ export default function HabitDetailsScreen() {
         {
           text: t('common.delete'),
           style: 'destructive',
-          onPress: () => {
-            deleteHabit(habitId);
-            navigation.goBack();
+          onPress: async () => {
+            try {
+              for (const time of getHabitById(habitId)?.reminders ?? []) {
+                await notificationService.cancelNotification(`habit_${habitId}_${time}`);
+              }
+              deleteHabit(habitId);
+              navigation.goBack();
+            } catch (error) {
+              Alert.alert(t('common.error'), String(error));
+            }
           },
         },
       ]

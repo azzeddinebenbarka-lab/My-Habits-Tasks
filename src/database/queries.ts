@@ -1,5 +1,6 @@
 import { getDb } from './database';
-import { Category, Task, Habit, HabitLog, UserProfile } from '../types';
+import { habitOccursOn } from '../utils/habitSchedule';
+import { Category, Task, Habit, HabitLog, Meal, UserProfile } from '../types';
 import { generateId } from '../utils';
 
 // ============ CATEGORIES ============
@@ -70,7 +71,7 @@ export const deleteCategory = (id: string): void => {
 };
 
 // ============ TASKS ============
-export const getAllTasks = (): Task[] => {
+export const getAllTasks = ({ throwOnError = false } = {}): Task[] => {
   try {
     const db = getDb();
     const tasks = db.getAllSync('SELECT * FROM tasks ORDER BY due_date, due_time') as any[];
@@ -79,15 +80,18 @@ export const getAllTasks = (): Task[] => {
       repeat_days: task.repeat_days ? JSON.parse(task.repeat_days) : undefined,
     } as Task));
   } catch (error) {
+    if (throwOnError) throw error;
     console.error('Error getting tasks:', error);
     return [];
   }
 };
 
-export const getTasksByDate = (date: string): Task[] => {
+export const getTasksInDateRange = (start: string, end: string): Task[] => {
   try {
     const db = getDb();
-    const tasks = db.getAllSync('SELECT * FROM tasks WHERE due_date = ? ORDER BY due_time', [date]) as any[];
+    const tasks = db.getAllSync(
+      'SELECT * FROM tasks WHERE due_date BETWEEN ? AND ? ORDER BY due_date, due_time', [start, end]
+    ) as any[];
     return tasks.map(task => ({
       ...task,
       repeat_days: task.repeat_days ? JSON.parse(task.repeat_days) : undefined,
@@ -97,6 +101,8 @@ export const getTasksByDate = (date: string): Task[] => {
     return [];
   }
 };
+
+export const getTasksByDate = (date: string): Task[] => getTasksInDateRange(date, date);
 
 export const getTaskById = (id: string): Task | null => {
   try {
@@ -113,12 +119,12 @@ export const getTaskById = (id: string): Task | null => {
   }
 };
 
-export const createTask = (task: Omit<Task, 'created_at' | 'updated_at'>): void => {
+export const createTask = (task: Omit<Task, 'created_at' | 'updated_at' | 'category_id'> & { category_id?: string }): void => {
   const db = getDb();
   const now = new Date().toISOString();
   db.runSync(
-    `INSERT INTO tasks (id, title, description, due_date, due_time, duration, priority, status, category_id, repeat, repeat_days, reminder_enabled, reminder_time, created_at, updated_at) 
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO tasks (id, title, description, due_date, due_time, duration, priority, status, category_id, repeat, repeat_days, reminder_enabled, reminder_time, reminder_day_offset, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       task.id,
       task.title,
@@ -128,11 +134,12 @@ export const createTask = (task: Omit<Task, 'created_at' | 'updated_at'>): void 
       task.duration || null,
       task.priority,
       task.status,
-      task.category_id,
+      task.category_id ?? null,
       task.repeat || 'none',
       task.repeat_days ? JSON.stringify(task.repeat_days) : null,
-      (task as any).reminder_enabled || 0,
-      (task as any).reminder_time || null,
+      task.reminder_enabled ? 1 : 0,
+      task.reminder_time ?? null,
+      task.reminder_day_offset ?? 0,
       now,
       now,
     ]
@@ -145,8 +152,14 @@ export const updateTask = (id: string, updates: Partial<Task>): void => {
 
   const db = getDb();
   const updatedTask = { ...task, ...updates, updated_at: new Date().toISOString() };
+  
+  // Détecter changement de statut pour XP
+  const wasCompleted = task.status === 'completed';
+  const isNowCompleted = updatedTask.status === 'completed';
+  
   db.runSync(
-    `UPDATE tasks SET title = ?, description = ?, due_date = ?, due_time = ?, duration = ?, priority = ?, status = ?, category_id = ?, repeat = ?, repeat_days = ?, updated_at = ?
+    `UPDATE tasks SET title = ?, description = ?, due_date = ?, due_time = ?, duration = ?, priority = ?, status = ?, category_id = ?, repeat = ?, repeat_days = ?,
+      reminder_enabled = ?, reminder_time = ?, reminder_day_offset = ?, updated_at = ?
      WHERE id = ?`,
     [
       updatedTask.title,
@@ -159,10 +172,20 @@ export const updateTask = (id: string, updates: Partial<Task>): void => {
       updatedTask.category_id,
       updatedTask.repeat || 'none',
       updatedTask.repeat_days ? JSON.stringify(updatedTask.repeat_days) : null,
+      updatedTask.reminder_enabled ? 1 : 0,
+      updatedTask.reminder_time ?? null,
+      updatedTask.reminder_day_offset ?? 0,
       updatedTask.updated_at,
       id,
     ]
   );
+  
+  // Ajouter/retirer XP selon le changement de statut
+  if (!wasCompleted && isNowCompleted) {
+    addXP(10); // +10 XP pour compléter une tâche
+  } else if (wasCompleted && !isNowCompleted) {
+    addXP(-10); // Retirer XP si on annule
+  }
 };
 
 export const deleteTask = (id: string): void => {
@@ -180,6 +203,13 @@ export const toggleTaskStatus = (id: string): void => {
     new Date().toISOString(),
     id,
   ]);
+  
+  // Ajouter/retirer XP selon le nouveau statut
+  if (newStatus === 'completed') {
+    addXP(10); // +10 XP pour compléter une tâche
+  } else {
+    addXP(-10); // Retirer XP si on annule
+  }
 };
 
 // ============ HABITS ============
@@ -263,8 +293,10 @@ export const updateHabit = (id: string, updates: Partial<Habit>): void => {
 
 export const deleteHabit = (id: string): void => {
   const db = getDb();
-  db.runSync('DELETE FROM habits WHERE id = ?', [id]);
-  db.runSync('DELETE FROM habit_logs WHERE habit_id = ?', [id]);
+  db.withTransactionSync(() => {
+    db.runSync('DELETE FROM habit_logs WHERE habit_id = ?', [id]);
+    db.runSync('DELETE FROM habits WHERE id = ?', [id]);
+  });
 };
 
 export const updateHabitsOrder = (habits: { id: string; sort_order: number }[]): void => {
@@ -300,19 +332,51 @@ export const getHabitLogByDate = (habitId: string, date: string): HabitLog | nul
   }
 };
 
+// Nouvelle fonction pour récupérer tous les logs d'une date
+export const getHabitLogsInDateRange = (start: string, end: string): HabitLog[] => {
+  try {
+    const db = getDb();
+    return db.getAllSync<HabitLog>('SELECT * FROM habit_logs WHERE date BETWEEN ? AND ?', [start, end]);
+  } catch (error) {
+    console.error('Error getting habit logs by date:', error);
+    return [];
+  }
+};
+
+export const getAllHabitLogsByDate = (date: string): HabitLog[] => getHabitLogsInDateRange(date, date);
+
+// Nouvelle fonction pour récupérer les habitudes actives à une date
+export const getHabitsByDateActive = (date: string): Habit[] => {
+  return getAllHabits().filter(habit => habitOccursOn(habit, date));
+};
+
 export const createHabitLog = (log: Omit<HabitLog, 'created_at'>): void => {
   const db = getDb();
   // Vérifier si un log existe déjà pour ce jour
   const existing = getHabitLogByDate(log.habit_id, log.date);
   if (existing) {
     // Mettre à jour
+    const wasCompleted = existing.status === 'done';
+    const isNowCompleted = log.status === 'done';
     db.runSync('UPDATE habit_logs SET status = ? WHERE id = ?', [log.status, existing.id]);
+    
+    // Ajouter/retirer XP selon le changement
+    if (!wasCompleted && isNowCompleted) {
+      addXP(15); // +15 XP pour compléter une habitude
+    } else if (wasCompleted && !isNowCompleted) {
+      addXP(-15); // Retirer XP si on annule
+    }
   } else {
     // Créer
     db.runSync(
       'INSERT INTO habit_logs (id, habit_id, date, status, created_at) VALUES (?, ?, ?, ?, ?)',
       [log.id, log.habit_id, log.date, log.status, new Date().toISOString()]
     );
+    
+    // Ajouter XP si complété
+    if (log.status === 'done') {
+      addXP(15); // +15 XP pour compléter une habitude
+    }
   }
 };
 
@@ -322,6 +386,13 @@ export const toggleHabitLog = (habitId: string, date: string): void => {
   if (existing) {
     const newStatus = existing.status === 'done' ? 'skipped' : 'done';
     db.runSync('UPDATE habit_logs SET status = ? WHERE id = ?', [newStatus, existing.id]);
+    
+    // Ajouter/retirer XP selon le nouveau statut
+    if (newStatus === 'done') {
+      addXP(15); // +15 XP pour compléter une habitude
+    } else {
+      addXP(-15); // Retirer XP si on passe à skipped
+    }
   } else {
     createHabitLog({
       id: `log_${Date.now()}_${habitId}`,
@@ -329,6 +400,7 @@ export const toggleHabitLog = (habitId: string, date: string): void => {
       date,
       status: 'done',
     });
+    // XP ajouté dans createHabitLog
   }
 };
 
@@ -372,6 +444,18 @@ export const addXP = (amount: number): void => {
 };
 
 // ============ MEALS ============
+export const getMealsInWeekRange = (start: string, end: string): Meal[] => {
+  try {
+    return getDb().getAllSync<Meal>(
+      'SELECT * FROM meals WHERE week_start_date BETWEEN ? AND ? ORDER BY week_start_date, day_of_week, meal_type',
+      [start, end]
+    );
+  } catch (error) {
+    console.error('Error getting meals by week range:', error);
+    return [];
+  }
+};
+
 export const getMealsByWeek = (weekStartDate: string) => {
   try {
     const db = getDb();

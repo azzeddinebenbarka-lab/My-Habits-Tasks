@@ -155,12 +155,17 @@ export default function NewHabitScreen() {
       return;
     }
 
+    if (!allDays && selectedDays.length === 0) {
+      Alert.alert(t('common.error'), t('habits.selectDays'));
+      return;
+    }
+
     const habitId = generateId('habit_');
     const habit = {
       id: habitId,
       title: title.trim(),
       emoji,
-      frequency_type: 'daily' as const,
+      frequency_type: allDays ? 'daily' as const : 'weekly' as const,
       repeat_days: allDays ? undefined : selectedDays,
       reminders: reminders.length > 0 ? reminders : undefined,
       color: selectedColor,
@@ -169,16 +174,8 @@ export default function NewHabitScreen() {
 
     createHabit(habit);
 
-    // Schedule notifications for reminders
-    if (reminders.length > 0) {
-      for (const time of reminders) {
-        await notificationService.scheduleHabitReminder(
-          habitId,
-          habit.title,
-          time,
-          habit.repeat_days
-        );
-      }
+    for (const time of reminders) {
+      await notificationService.scheduleHabitReminder(habitId, habit.title, time, habit.repeat_days);
     }
 
     navigation.goBack();

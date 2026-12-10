@@ -12,54 +12,34 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography } from '../theme';
+import { typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { authService } from '../services/authService';
 
-interface Props {
-  onSuccess: () => void;
-}
-
-export default function LoginScreen({ onSuccess }: Props) {
+export default function LoginScreen() {
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const [isLogin, setIsLogin] = useState(true);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const profiles = authService.getProfiles();
 
-  const handleSubmit = async () => {
-    if (!email.trim() || !password.trim()) {
+  const handleOpenProfile = async (id?: string) => {
+    if (busy) return;
+    if (!id && !name.trim()) {
       Alert.alert(t('common.error'), t('auth.fillAllFields'));
       return;
     }
 
-    if (!isLogin) {
-      if (!name.trim()) {
-        Alert.alert(t('common.error'), t('auth.fillAllFields'));
-        return;
-      }
-      if (password !== confirmPassword) {
-        Alert.alert(t('common.error'), t('auth.passwordMismatch'));
-        return;
-      }
-      if (password.length < 6) {
-        Alert.alert(t('common.error'), t('auth.passwordTooShort'));
-        return;
-      }
-    }
-
-    const result = isLogin
-      ? await authService.login(email, password)
-      : await authService.register(email, password, name);
-
-    if (result.success) {
-      onSuccess();
-    } else {
-      Alert.alert(t('common.error'), t(result.error || 'auth.unknownError'));
+    setBusy(true);
+    try {
+      if (id) await authService.openProfile(id);
+      else await authService.createProfile(name);
+    } catch (error) {
+      console.error('Error opening local profile:', error);
+      Alert.alert(t('common.error'), t('auth.openProfileError'));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -78,94 +58,54 @@ export default function LoginScreen({ onSuccess }: Props) {
             </View>
             <Text style={dynamicStyles.title}>{t('auth.appTitle')}</Text>
             <Text style={dynamicStyles.subtitle}>
-              {isLogin ? t('auth.welcomeBack') : t('auth.createAccount')}
+              {t('auth.localProfileDescription')}
             </Text>
           </View>
 
           <View style={dynamicStyles.form}>
-            {!isLogin && (
-              <View style={dynamicStyles.inputContainer}>
-                <Ionicons name="person-outline" size={20} color={theme.textSecondary} />
-                <TextInput
-                  style={dynamicStyles.input}
-                  placeholder={t('auth.name')}
-                  placeholderTextColor={theme.textSecondary}
-                  value={name}
-                  onChangeText={setName}
-                  autoCapitalize="words"
-                />
-              </View>
-            )}
-
-            <View style={dynamicStyles.inputContainer}>
-              <Ionicons name="mail-outline" size={20} color={theme.textSecondary} />
-              <TextInput
-                style={dynamicStyles.input}
-                placeholder={t('auth.email')}
-                placeholderTextColor={theme.textSecondary}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
-
-            <View style={dynamicStyles.inputContainer}>
-              <Ionicons name="lock-closed-outline" size={20} color={theme.textSecondary} />
-              <TextInput
-                style={dynamicStyles.input}
-                placeholder={t('auth.password')}
-                placeholderTextColor={theme.textSecondary}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-              />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-                <Ionicons
-                  name={showPassword ? 'eye-outline' : 'eye-off-outline'}
-                  size={20}
-                  color={theme.textSecondary}
-                />
+            {profiles.length > 0 ? profiles.map(profile => (
+              <TouchableOpacity
+                key={profile.id}
+                accessibilityRole="button"
+                accessibilityLabel={profile.email ? `${profile.name}, ${profile.email}` : profile.name}
+                style={dynamicStyles.profileButton}
+                disabled={busy}
+                onPress={() => void handleOpenProfile(profile.id)}
+              >
+                <Ionicons name="person-circle-outline" size={24} color={theme.primary} />
+                <View style={dynamicStyles.profileText}>
+                  <Text style={dynamicStyles.profileName}>{profile.name}</Text>
+                  {profile.email ? <Text style={dynamicStyles.subtitle}>{profile.email}</Text> : null}
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
               </TouchableOpacity>
-            </View>
-
-            {!isLogin && (
-              <View style={dynamicStyles.inputContainer}>
-                <Ionicons name="lock-closed-outline" size={20} color={theme.textSecondary} />
-                <TextInput
-                  style={dynamicStyles.input}
-                  placeholder={t('auth.confirmPassword')}
-                  placeholderTextColor={theme.textSecondary}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                />
-              </View>
+            )) : (
+              <>
+                <View style={dynamicStyles.inputContainer}>
+                  <Ionicons name="person-outline" size={20} color={theme.textSecondary} />
+                  <TextInput
+                    style={dynamicStyles.input}
+                    accessibilityLabel={t('auth.name')}
+                    placeholder={t('auth.name')}
+                    placeholderTextColor={theme.textSecondary}
+                    value={name}
+                    onChangeText={setName}
+                    autoCapitalize="words"
+                    editable={!busy}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void handleOpenProfile()}
+                  />
+                </View>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={dynamicStyles.submitButton}
+                  disabled={busy}
+                  onPress={() => void handleOpenProfile()}
+                >
+                  <Text style={dynamicStyles.submitButtonText}>{t('auth.createLocalProfile')}</Text>
+                </TouchableOpacity>
+              </>
             )}
-
-            <TouchableOpacity style={dynamicStyles.submitButton} onPress={handleSubmit}>
-              <Text style={dynamicStyles.submitButtonText}>
-                {isLogin ? t('auth.login') : t('auth.register')}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={dynamicStyles.switchButton}
-              onPress={() => {
-                setIsLogin(!isLogin);
-                setEmail('');
-                setPassword('');
-                setName('');
-                setConfirmPassword('');
-              }}
-            >
-              <Text style={dynamicStyles.switchButtonText}>
-                {isLogin ? t('auth.noAccount') : t('auth.haveAccount')}
-              </Text>
-            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -236,12 +176,23 @@ const styles = (theme: any) => StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
   },
-  switchButton: {
-    marginTop: 16,
+  profileButton: {
+    flexDirection: 'row',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: theme.border,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+    backgroundColor: theme.cardBackground,
   },
-  switchButtonText: {
-    ...typography.body,
-    color: theme.primary,
+  profileText: {
+    flex: 1,
+    marginHorizontal: 12,
+    alignItems: 'flex-start',
+  },
+  profileName: {
+    ...typography.bodyBold,
+    color: theme.text,
   },
 });

@@ -2,48 +2,159 @@ import { Paths, File, Directory } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ShoppingDB from './shoppingDatabase';
+import {
+  getAllTasks,
+  getAllHabits,
+  getAllCategories as getTaskCategories,
+  getHabitLogs,
+  createTask,
+  createHabit,
+  createCategory as createTaskCategory,
+} from '../database/queries';
+import { getAllNotes, createNote, createMeal, getDb } from '../database';
+import { generateId } from '../utils/helpers';
 
-interface ExportData {
+interface CompleteExportData {
   version: string;
   exportDate: string;
-  lists: ShoppingDB.ShoppingList[];
-  items: ShoppingDB.ShoppingItem[];
-  categories: ShoppingDB.ShoppingCategory[];
-  templates: ShoppingDB.ShoppingTemplate[];
-  templateItems: any[];
-  history?: any[];
+  // Shopping data
+  shoppingLists: ShoppingDB.ShoppingList[];
+  shoppingItems: ShoppingDB.ShoppingItem[];
+  shoppingCategories: ShoppingDB.ShoppingCategory[];
+  shoppingTemplates: ShoppingDB.ShoppingTemplate[];
+  shoppingTemplateItems: ShoppingDB.TemplateItem[];
+  // App data
+  tasks?: any[];
+  habits?: any[];
+  habitLogs?: any[];
+  categories?: any[];
+  notes?: any[];
+  meals?: any[];
+  goals?: any[];
 }
 
-// Export all data to a JSON file
+const parseBackup = (fileContent: string): CompleteExportData => {
+  const data = JSON.parse(fileContent);
+  if (!['1.0', '2.0', '3.0'].includes(data?.version)
+    || typeof data.exportDate !== 'string' || !Number.isFinite(Date.parse(data.exportDate))) {
+    throw new Error('Unsupported full backup version');
+  }
+
+  if (data.version === '1.0') {
+    data.shoppingLists = data.lists;
+    data.shoppingItems = data.items;
+    data.shoppingCategories = data.categories;
+    data.shoppingTemplates = data.templates;
+    data.shoppingTemplateItems = data.templateItems;
+    Object.assign(data, { tasks: [], habits: [], habitLogs: [], categories: [], notes: [], meals: [], goals: [] });
+  }
+
+  const requiredFields = {
+    shoppingLists: ['id', 'name', 'color'],
+    shoppingItems: ['id', 'listId', 'text'],
+    shoppingCategories: ['id', 'name', 'color', 'icon'],
+    shoppingTemplates: ['id', 'name', 'color', 'icon'],
+    shoppingTemplateItems: ['id', 'templateId', 'text'],
+    tasks: ['id', 'title'],
+    habits: ['id', 'title'],
+    habitLogs: ['date'],
+    categories: ['id', 'name', 'color'],
+    notes: ['title'],
+    meals: [],
+    goals: ['title'],
+  };
+
+  for (const [collection, fields] of Object.entries(requiredFields)) {
+    const rows = data[collection];
+    if (!Array.isArray(rows) || rows.some(row =>
+      !row || typeof row !== 'object' || Array.isArray(row)
+      || fields.some(field => typeof row[field] !== 'string' || row[field].trim() === '')
+    )) {
+      throw new Error(`Invalid backup collection: ${collection}`);
+    }
+  }
+
+  const listIds = new Set(data.shoppingLists.map((list: ShoppingDB.ShoppingList) => list.id));
+  if (data.shoppingItems.some((item: ShoppingDB.ShoppingItem) => !listIds.has(item.listId))) {
+    throw new Error('A backup shopping item references an unknown list');
+  }
+
+  const templateIds = new Set(data.shoppingTemplates.map((template: ShoppingDB.ShoppingTemplate) => template.id));
+  if (data.shoppingTemplateItems.some((item: ShoppingDB.TemplateItem) => !templateIds.has(item.templateId))) {
+    throw new Error('A backup template item references an unknown template');
+  }
+
+  const habitIds = new Set(data.habits.map((habit: { id: string }) => habit.id));
+  if (data.habitLogs.some((log: { habit_id?: string; habitId?: string }) => !habitIds.has(log.habit_id ?? log.habitId))) {
+    throw new Error('A backup log references an unknown habit');
+  }
+
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/;
+  if (data.tasks.some((task: { due_date?: string; dueDate?: string }) => !dateKey.test(task.due_date ?? task.dueDate ?? ''))
+    || data.meals.some((meal: { week_start_date?: string; weekStart?: string }) => !dateKey.test(meal.week_start_date ?? meal.weekStart ?? ''))
+    || data.habitLogs.some((log: { date: string; status?: string }) => !dateKey.test(log.date)
+      || (log.status != null && log.status !== 'done' && log.status !== 'skipped'))) {
+    throw new Error('Invalid backup date or habit status');
+  }
+
+  return data;
+};
+
+const gatherBackupData = async (): Promise<CompleteExportData> => {
+  // Get shopping data
+  const lists = await ShoppingDB.getAllLists();
+  const items: ShoppingDB.ShoppingItem[] = [];
+  for (const list of lists) {
+    const listItems = await ShoppingDB.getItemsByListId(list.id);
+    items.push(...listItems);
+  }
+  
+  const shoppingCategories = await ShoppingDB.getAllCategories();
+  const templates = await ShoppingDB.getAllTemplates();
+  const templateItems: ShoppingDB.TemplateItem[] = [];
+  for (const template of templates) {
+    const tempItems = await ShoppingDB.getTemplateItems(template.id);
+    templateItems.push(...tempItems);
+  }
+  
+  // Get app data
+  const tasks = getAllTasks();
+  const habits = getAllHabits();
+  const categories = getTaskCategories();
+  const notes = getAllNotes();
+  const goals = getDb().getAllSync('SELECT * FROM yearly_goals');
+  const meals = getDb().getAllSync('SELECT * FROM meals');
+
+  // Get habit logs for all habits
+  const habitLogs: any[] = [];
+  for (const habit of habits) {
+    const logs = getHabitLogs(habit.id);
+    habitLogs.push(...logs);
+  }
+  
+  return {
+    version: '3.0',
+    exportDate: new Date().toISOString(),
+    shoppingLists: lists,
+    shoppingItems: items,
+    shoppingCategories,
+    shoppingTemplates: templates,
+    shoppingTemplateItems: templateItems,
+    tasks,
+    habits,
+    habitLogs,
+    categories,
+    notes,
+    meals,
+    goals,
+  };
+};
+
 export const exportAllData = async (): Promise<boolean> => {
   try {
-    const lists = await ShoppingDB.getAllLists();
-    const items: ShoppingDB.ShoppingItem[] = [];
-    for (const list of lists) {
-      const listItems = await ShoppingDB.getItemsByListId(list.id);
-      items.push(...listItems);
-    }
-    
-    const categories = await ShoppingDB.getAllCategories();
-    const templates = await ShoppingDB.getAllTemplates();
-    const templateItems: any[] = [];
-    for (const template of templates) {
-      const tempItems = await ShoppingDB.getTemplateItems(template.id);
-      templateItems.push(...tempItems);
-    }
-    
-    const exportData: ExportData = {
-      version: '1.0',
-      exportDate: new Date().toISOString(),
-      lists,
-      items,
-      categories,
-      templates,
-      templateItems,
-    };
-    
+    const exportData = await gatherBackupData();
     const jsonString = JSON.stringify(exportData, null, 2);
-    const fileName = `shopping_backup_${new Date().toISOString().split('T')[0]}.json`;
+    const fileName = `my_habits_tasks_backup_${new Date().toISOString().split('T')[0]}.json`;
     const file = new File(Paths.cache, fileName);
     
     await file.create();
@@ -53,18 +164,37 @@ export const exportAllData = async (): Promise<boolean> => {
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(file.uri, {
         mimeType: 'application/json',
-        dialogTitle: 'Exporter les données',
+        dialogTitle: 'Exporter toutes les données',
       });
     }
     
     return true;
   } catch (error) {
-    console.error('Error exporting data:', error);
+    console.error('Error exporting all data:', error);
     return false;
   }
 };
 
-// Export single list
+const clearCoreData = (data: CompleteExportData): void => {
+  const db = getDb();
+  db.execSync('DELETE FROM habit_logs; DELETE FROM tasks; DELETE FROM habits; DELETE FROM categories; DELETE FROM notes;');
+
+  if (data.version === '3.0') {
+    db.execSync('DELETE FROM meals; DELETE FROM yearly_goals;');
+    return;
+  }
+
+  const mealWeeks = new Set<string>(data.meals?.map(meal => meal.week_start_date ?? meal.weekStart));
+  for (const week of mealWeeks) {
+    db.runSync('DELETE FROM meals WHERE week_start_date = ?', [week]);
+  }
+
+  const goalYears = new Set<number>(data.goals?.map(goal => goal.year ?? new Date(data.exportDate).getFullYear()));
+  for (const year of goalYears) {
+    db.runSync('DELETE FROM yearly_goals WHERE year = ?', [year]);
+  }
+};
+
 export const exportList = async (listId: string): Promise<boolean> => {
   try {
     const list = await ShoppingDB.getListById(listId);
@@ -100,7 +230,161 @@ export const exportList = async (listId: string): Promise<boolean> => {
   }
 };
 
-// Import data from JSON file
+const restoreCoreData = (data: CompleteExportData): void => {
+  const db = getDb();
+  clearCoreData(data);
+  for (const category of data.categories ?? []) {
+    createTaskCategory({
+      id: category.id,
+      name: category.name,
+      color: category.color,
+      icon: category.icon || '\u{1F4C1}',
+    });
+  }
+
+  for (const task of data.tasks ?? []) {
+    createTask({
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      due_date: task.due_date ?? task.dueDate,
+      due_time: task.due_time ?? task.dueTime,
+      duration: task.duration,
+      repeat: task.repeat,
+      repeat_days: task.repeat_days ?? task.repeatDays,
+      reminder_enabled: Boolean(task.reminder_enabled ?? task.reminderEnabled),
+      reminder_time: task.reminder_time ?? task.reminderTime,
+      reminder_day_offset: task.reminder_day_offset === -1 ? -1 : 0,
+      priority: task.priority ?? 0,
+      status: task.status ?? (task.completed ? 'completed' : 'pending'),
+      category_id: task.category_id ?? task.categoryId,
+    });
+    db.runSync('UPDATE tasks SET created_at = ?, updated_at = ? WHERE id = ?',
+      [task.created_at ?? data.exportDate, task.updated_at ?? data.exportDate, task.id]);
+  }
+
+  for (const habit of data.habits ?? []) {
+    createHabit({
+      id: habit.id,
+      title: habit.title,
+      description: habit.description,
+      emoji: habit.emoji ?? habit.icon ?? '\u2705',
+      frequency_type: habit.frequency_type ?? habit.frequency ?? 'daily',
+      frequency_value: habit.frequency_value,
+      repeat_days: habit.repeat_days ?? habit.repeatDays,
+      reminders: habit.reminders,
+      color: habit.color ?? '#3b82f6',
+      start_date: habit.start_date ?? data.exportDate.slice(0, 10),
+      category_id: habit.category_id ?? habit.categoryId,
+    });
+    db.runSync('UPDATE habits SET duration = ?, sort_order = ?, created_at = ? WHERE id = ?',
+      [habit.duration ?? null, habit.sort_order ?? 0, habit.created_at ?? data.exportDate, habit.id]);
+  }
+
+  for (const log of data.habitLogs ?? []) {
+    const habitId = log.habit_id ?? log.habitId;
+    db.runSync(
+      'INSERT INTO habit_logs (id, habit_id, date, status, created_at) VALUES (?, ?, ?, ?, ?)',
+      [log.id ?? `log_${habitId}_${log.date}`, habitId, log.date,
+        log.status ?? (log.completed ? 'done' : 'skipped'), log.created_at ?? data.exportDate]
+    );
+  }
+
+  // 9. Import Notes
+  if (data.notes) {
+    for (const note of data.notes) {
+      createNote({
+        id: note.id ?? `note_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        title: note.title,
+        content: note.content,
+        color: note.color || '#fef3c7',
+        tag: note.tag ?? note.tags ?? 'general',
+        created_at: note.created_at ?? note.createdAt ?? data.exportDate,
+        updated_at: note.updated_at ?? note.updatedAt ?? data.exportDate,
+      });
+    }
+  }
+
+  // 10. Import Meals
+  if (data.meals) {
+    console.log('🍽️ Importing', data.meals.length, 'meals...');
+    let successCount = 0;
+    for (const meal of data.meals) {
+      createMeal({
+        id: meal.id ?? `meal_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+        week_start_date: meal.week_start_date ?? meal.weekStart,
+        day_of_week: meal.day_of_week ?? meal.dayOfWeek ?? 1,
+        meal_type: meal.mealType || meal.meal_type || 'lunch',
+        title: meal.title || meal.name || 'Repas',
+        description: meal.description || '',
+        is_recurring: meal.is_recurring || meal.isRecurring || 0,
+      });
+      successCount++;
+    }
+    console.log('✅ Meals imported:', successCount, '/', data.meals.length);
+  }
+
+  // 11. Import Goals
+  if (data.goals) {
+    for (const goal of data.goals) {
+      db.runSync(`INSERT INTO yearly_goals (
+        category, title, description, target_value, current_value, unit, icon, color, year,
+        is_completed, progress, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+        goal.category ?? 'General', goal.title, goal.description ?? null,
+        goal.target_value ?? null, goal.current_value ?? '0', goal.unit ?? null,
+        goal.icon ?? null, goal.color ?? null, goal.year ?? new Date(data.exportDate).getFullYear(),
+        Number(goal.is_completed ?? 0), goal.progress ?? 0,
+        goal.created_at ?? data.exportDate, goal.updated_at ?? data.exportDate,
+      ]);
+    }
+  }
+};
+
+export const resumePendingBackupRestore = async (): Promise<void> => {
+  const db = getDb();
+  const pending = db.getFirstSync<{ token: string; shopping_payload: string }>(
+    'SELECT token, shopping_payload FROM pending_backup_restore WHERE slot = 1'
+  );
+  if (!pending) return;
+
+  const shopping: ShoppingDB.ShoppingBackup = JSON.parse(pending.shopping_payload);
+  await ShoppingDB.restoreShoppingBackup(shopping, pending.token);
+  db.runSync('DELETE FROM pending_backup_restore WHERE slot = 1 AND token = ?', [pending.token]);
+};
+
+let restoreInProgress = false;
+
+const restoreData = async (data: CompleteExportData): Promise<boolean> => {
+  if (restoreInProgress) throw new Error('A backup restore is already in progress');
+  restoreInProgress = true;
+  try {
+    await resumePendingBackupRestore();
+    const shopping: ShoppingDB.ShoppingBackup = {
+      shoppingLists: data.shoppingLists,
+      shoppingItems: data.shoppingItems,
+      shoppingCategories: data.shoppingCategories,
+      shoppingTemplates: data.shoppingTemplates,
+      shoppingTemplateItems: data.shoppingTemplateItems,
+      restoreTemplates: data.version !== '1.0' || data.shoppingTemplateItems.length > 0,
+    };
+    const db = getDb();
+    const token = generateId('restore_');
+    await ShoppingDB.restoreShoppingBackup(shopping, token, () => {
+      db.withTransactionSync(() => {
+        if (data.version !== '1.0') restoreCoreData(data);
+        db.runSync('INSERT INTO pending_backup_restore (slot, token, shopping_payload) VALUES (1, ?, ?)',
+          [token, JSON.stringify(shopping)]);
+      });
+    });
+    db.runSync('DELETE FROM pending_backup_restore WHERE slot = 1 AND token = ?', [token]);
+    return true;
+  } finally {
+    restoreInProgress = false;
+  }
+};
+
+// Import ALL data from JSON file (shopping + tasks + habits + notes + meals + goals)
 export const importData = async (): Promise<boolean> => {
   try {
     // Pick a file
@@ -116,89 +400,11 @@ export const importData = async (): Promise<boolean> => {
     // Read the file
     const file = new File(result.assets[0].uri);
     const fileContent = await file.text();
-    const importData: ExportData = JSON.parse(fileContent);
-    
-    // Validate data structure
-    if (!importData.version || !importData.lists) {
-      throw new Error('Invalid backup file');
-    }
-    
-    // Import categories first (as they are referenced by items)
-    if (importData.categories) {
-      for (const category of importData.categories) {
-        try {
-          await ShoppingDB.insertCategory(category);
-        } catch (error) {
-          console.warn('Category already exists:', category.id);
-        }
-      }
-    }
-    
-    // Import lists
-    const listIdMap = new Map<string, string>();
-    for (const list of importData.lists) {
-      const oldId = list.id;
-      const newList = await ShoppingDB.insertList({
-        name: list.name,
-        itemsCount: 0,
-        completedCount: 0,
-        color: list.color,
-        budget: list.budget || 0,
-        totalPrice: 0,
-      });
-      listIdMap.set(oldId, newList.id);
-    }
-    
-    // Import items with new list IDs
-    if (importData.items) {
-      for (const item of importData.items) {
-        const newListId = listIdMap.get(item.listId);
-        if (newListId) {
-          await ShoppingDB.insertItem({
-            listId: newListId,
-            text: item.text,
-            checked: item.checked,
-            categoryId: item.categoryId,
-            price: item.price || 0,
-            quantity: item.quantity || 1,
-          });
-        }
-      }
-    }
-    
-    // Import templates
-    if (importData.templates) {
-      const templateIdMap = new Map<string, string>();
-      for (const template of importData.templates) {
-        const oldId = template.id;
-        const newTemplate = await ShoppingDB.insertTemplate(
-          {
-            name: template.name,
-            icon: template.icon,
-            color: template.color,
-            itemsCount: 0,
-          },
-          []
-        );
-        templateIdMap.set(oldId, newTemplate.id);
-      }
-      
-      // Import template items
-      if (importData.templateItems) {
-        for (const item of importData.templateItems) {
-          const newTemplateId = templateIdMap.get(item.templateId);
-          if (newTemplateId) {
-            // Template items will be added when creating list from template
-            // For now, skip importing template items as they're not critical
-          }
-        }
-      }
-    }
-    
-    return true;
+    return await restoreData(parseBackup(fileContent));
   } catch (error) {
-    console.error('Error importing data:', error);
-    return false;
+    console.error('Error importing all data:', error);
+    // Re-throw l'erreur pour que le code appelant puisse la gérer
+    throw error;
   }
 };
 
@@ -211,18 +417,35 @@ export const importList = async (): Promise<boolean> => {
       copyToCacheDirectory: true,
     });
 
+    console.log('📄 DocumentPicker result:', JSON.stringify(result));
+
     if (result.canceled) {
+      console.log('❌ User cancelled import');
       return false;
     }
 
+    if (!result.assets || result.assets.length === 0) {
+      console.error('❌ No assets in result');
+      throw new Error('No file selected');
+    }
+
+    const fileUri = result.assets[0].uri;
+    console.log('📁 File URI:', fileUri);
+
     // Read the file
-    const file = new File(result.assets[0].uri);
+    const file = new File(fileUri);
     const fileContent = await file.text();
+    console.log('📝 File content length:', fileContent.length);
+    
     const importData = JSON.parse(fileContent);
+    console.log('📊 Import data structure:', Object.keys(importData));
     
     if (!importData.list || !importData.items) {
-      throw new Error('Invalid list file');
+      console.error('❌ Invalid list file structure');
+      throw new Error('Invalid list file - missing list or items');
     }
+    
+    console.log('✅ Creating new list:', importData.list.name);
     
     // Create new list
     const newList = await ShoppingDB.insertList({
@@ -233,6 +456,8 @@ export const importList = async (): Promise<boolean> => {
       budget: importData.list.budget || 0,
       totalPrice: 0,
     });
+    
+    console.log('✅ List created with ID:', newList.id);
     
     // Import items
     for (const item of importData.items) {
@@ -246,36 +471,18 @@ export const importList = async (): Promise<boolean> => {
       });
     }
     
+    console.log('✅ Import successful - imported', importData.items.length, 'items');
     return true;
   } catch (error) {
-    console.error('Error importing list:', error);
-    return false;
+    console.error('❌ Error importing list:', error);
+    throw error; // Re-throw pour que l'appelant puisse différencier l'erreur de l'annulation
   }
 };
 
-// Create automatic backup
+// Create automatic backup (includes ALL app data)
 export const createAutoBackup = async (): Promise<boolean> => {
   try {
-    const lists = await ShoppingDB.getAllLists();
-    const items: ShoppingDB.ShoppingItem[] = [];
-    for (const list of lists) {
-      const listItems = await ShoppingDB.getItemsByListId(list.id);
-      items.push(...listItems);
-    }
-    
-    const categories = await ShoppingDB.getAllCategories();
-    const templates = await ShoppingDB.getAllTemplates();
-    
-    const exportData: ExportData = {
-      version: '1.0',
-      exportDate: new Date().toISOString(),
-      lists,
-      items,
-      categories,
-      templates,
-      templateItems: [],
-    };
-    
+    const exportData = await gatherBackupData();
     const jsonData = JSON.stringify(exportData, null, 2);
     const timestamp = new Date().getTime();
     const fileName = `auto_backup_${timestamp}.json`;
@@ -289,7 +496,7 @@ export const createAutoBackup = async (): Promise<boolean> => {
     
     return true;
   } catch (error) {
-    console.error('Error creating backup:', error);
+    console.error('Error creating auto backup:', error);
     return false;
   }
 };
@@ -345,94 +552,15 @@ export const getBackupFiles = async (): Promise<string[]> => {
   }
 };
 
-// Import from specific backup file
+// Import from specific backup file (supports both old and new format)
 export const importFromBackup = async (fileName: string): Promise<boolean> => {
   try {
     const file = new File(Paths.cache, fileName);
     const fileContent = await file.text();
-    const importData: ExportData = JSON.parse(fileContent);
-    
-    if (!importData.lists || !importData.items) {
-      throw new Error('Invalid backup file');
-    }
-    
-    // Clear existing data
-    const existingLists = await ShoppingDB.getAllLists();
-    for (const list of existingLists) {
-      await ShoppingDB.deleteList(list.id);
-    }
-    
-    // Import lists
-    const listIdMap = new Map<string, string>();
-    for (const list of importData.lists) {
-      const newList = await ShoppingDB.insertList({
-        name: list.name,
-        itemsCount: 0,
-        completedCount: 0,
-        color: list.color,
-        budget: list.budget,
-        totalPrice: list.totalPrice || 0,
-      });
-      listIdMap.set(list.id, newList.id);
-    }
-    
-    // Import items with new list IDs
-    for (const item of importData.items) {
-      const newListId = listIdMap.get(item.listId);
-      if (newListId) {
-        await ShoppingDB.insertItem({
-          listId: newListId,
-          text: item.text,
-          checked: item.checked,
-          categoryId: item.categoryId,
-          price: item.price,
-          quantity: item.quantity,
-        });
-      }
-    }
-    
-    // Import categories (skip duplicates)
-    if (importData.categories) {
-      const existingCategories = await ShoppingDB.getAllCategories();
-      const existingCategoryNames = new Set(existingCategories.map(c => c.name));
-      
-      for (const category of importData.categories) {
-        if (!existingCategoryNames.has(category.name)) {
-          await ShoppingDB.insertCategory({
-            name: category.name,
-            icon: category.icon,
-            color: category.color,
-            order: category.order,
-          });
-        }
-      }
-    }
-    
-    // Import templates
-    if (importData.templates && importData.templateItems) {
-      const templateIdMap = new Map<string, string>();
-      for (const template of importData.templates) {
-        // Get items for this template
-        const templateItems = importData.templateItems
-          .filter(item => item.templateId === template.id)
-          .map(item => ({
-            text: item.text,
-            categoryId: item.categoryId,
-          }));
-        
-        const newTemplate = await ShoppingDB.insertTemplate({
-          name: template.name,
-          icon: template.icon,
-          color: template.color,
-          itemsCount: templateItems.length,
-        }, templateItems);
-        templateIdMap.set(template.id, newTemplate.id);
-      }
-    }
-    
-    return true;
+    return await restoreData(parseBackup(fileContent));
   } catch (error) {
     console.error('Error importing from backup:', error);
     return false;
   }
 };
+

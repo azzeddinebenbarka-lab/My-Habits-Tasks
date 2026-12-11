@@ -130,13 +130,6 @@ class FocusTimerService {
       : timer
   ));
 
-  adjustDuration = (unit: FocusTimeUnit, steps: number): Promise<void> => this.update(timer => {
-    if (timer.endsAt !== null || !Number.isSafeInteger(steps) || steps === 0) return timer;
-    const { seconds, count } = focusTimeUnits[unit];
-    const current = Math.floor(timer.remaining / seconds) % count;
-    const next = wrapFocusValue(current + steps, count);
-    return setMode(timer, timer.mode, timer.remaining + (next - current) * seconds);
-  });
 }
 
 export const focusTimerService = new FocusTimerService();

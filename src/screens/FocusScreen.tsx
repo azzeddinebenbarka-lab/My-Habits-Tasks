@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, AppState, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -25,11 +25,12 @@ const stepsForDrag = (dy: number) => Math.sign(-dy) * Math.floor((Math.abs(dy) +
 const ringRadius = 109;
 const circumference = 2 * Math.PI * ringRadius;
 
-function SessionDial({ remaining, duration, theme, label }: {
+function SessionDial({ remaining, duration, theme, label, onEdit }: {
   remaining: number;
   duration: number;
   theme: Theme;
   label: string;
+  onEdit?: () => void;
 }) {
   const hours = Math.floor(remaining / 3600);
   const minutes = Math.floor(remaining / 60) % 60;
@@ -37,17 +38,19 @@ function SessionDial({ remaining, duration, theme, label }: {
   const time = (hours ? [hours, minutes, seconds] : [minutes, seconds]).map(formatPart).join(':');
   const progress = duration > 0 ? Math.min(1, Math.max(0, remaining / duration)) : 0;
 
+  const Dial = onEdit ? TouchableOpacity : View;
   return (
-    <View style={styles.dial} accessible accessibilityRole="timer" accessibilityLabel={label} accessibilityValue={{ text: time }}>
+    <Dial style={styles.dial} accessible accessibilityRole={onEdit ? 'button' : 'timer'}
+      accessibilityLabel={label} accessibilityValue={{ text: time }} onPress={onEdit}>
       <View style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants">
         <Svg width="100%" height="100%" viewBox="0 0 248 248">
           <Defs>
             <LinearGradient id="focusRing" x1="10%" y1="0%" x2="95%" y2="90%">
-              <Stop offset="0" stopColor={theme.purple} />
-              <Stop offset="1" stopColor="#6322CC" />
+              <Stop offset="0" stopColor="#59B7FF" />
+              <Stop offset="1" stopColor="#1757D2" />
             </LinearGradient>
           </Defs>
-          <Circle cx={124} cy={124} r={ringRadius} stroke={theme.purple} strokeOpacity={0.17} strokeWidth={11} fill="none" />
+          <Circle cx={124} cy={124} r={ringRadius} stroke={theme.primary} strokeOpacity={0.17} strokeWidth={11} fill="none" />
           {progress > 0 && (
             <Circle cx={124} cy={124} r={ringRadius} stroke="url(#focusRing)" strokeWidth={11}
               strokeLinecap="round" fill="none" rotation={-90} origin="124, 124"
@@ -56,7 +59,8 @@ function SessionDial({ remaining, duration, theme, label }: {
         </Svg>
       </View>
       <Text style={[styles.dialTime, { color: theme.text }]} adjustsFontSizeToFit numberOfLines={1}>{time}</Text>
-    </View>
+      {onEdit && <Ionicons name="pencil-outline" size={17} color={theme.primary} />}
+    </Dial>
   );
 }
 
@@ -117,6 +121,7 @@ export default function FocusScreen() {
   const timer = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot);
   const isRunning = timer.endsAt !== null;
   const [now, setNow] = useState(Date.now);
+  const [draftDuration, setDraftDuration] = useState<number | null>(null);
   const timeLeft = focusSecondsRemaining(timer, now);
 
   useEffect(() => {
@@ -154,72 +159,83 @@ export default function FocusScreen() {
         </TouchableOpacity>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('focus.title')}</Text>
       </View>
-      {sessionOpen ? (
-        <ScrollView contentContainerStyle={styles.sessionContent} showsVerticalScrollIndicator={false}>
-          <View style={styles.phase}>
-            <View style={[styles.phaseDot, { backgroundColor: theme.purple }]} />
-            <Text style={[styles.mode, { color: theme.textSecondary }]}>{phase}</Text>
-          </View>
-          <SessionDial remaining={timeLeft} duration={timer.duration} theme={theme} label={t('focus.timeRemaining')} />
-          <View style={styles.sessionActions}>
-            {([
-              [isRunning ? 'pause' : 'play', isRunning ? 'focus.pauseTimer' : 'focus.resumeTimer',
-                isRunning ? focusTimerService.pause : focusTimerService.start],
-              ['stop', 'focus.stopTimer', focusTimerService.reset],
-            ] as const).map(([icon, label, action]) => (
-              <TouchableOpacity key={label} accessibilityRole="button" accessibilityLabel={t(label)}
-                style={styles.sessionAction} onPress={() => update(action())}>
-                <View style={[styles.roundAction, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
-                  <Ionicons name={icon} color={theme.text} size={23} />
-                </View>
-                <Text style={[styles.sessionLabel, { color: theme.textSecondary }]}>{t(label)}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </ScrollView>
-      ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <View style={styles.timer}>
-            {timer.mode !== 'focus' && (
-              <Text style={[styles.mode, { color: theme.textSecondary }]}>{t(`focus.${timer.mode}`)}</Text>
-            )}
-            <View style={styles.wheels}>
-              <View pointerEvents="none" style={[styles.selectionBand, {
-                backgroundColor: theme.cardBackground,
-                borderColor: theme.border,
-              }]} />
-              {units.map((unit, index) => {
-                const { count, seconds } = focusTimeUnits[unit];
-                return (
-                  <React.Fragment key={unit}>
-                    {index > 0 && <Text accessible={false} importantForAccessibility="no"
-                      style={[styles.separator, { color: theme.text }]}>:</Text>}
-                    <TimeWheel label={t(`focus.timerUnits.${unit}`)} value={Math.floor(timeLeft / seconds) % count}
-                      count={count} theme={theme}
-                      onAdjust={steps => update(focusTimerService.adjustDuration(unit, steps))} />
-                  </React.Fragment>
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={styles.presetArea}>
-            <TouchableOpacity accessibilityRole="button"
-              accessibilityLabel={t('focus.tenMinutePreset')}
-              style={[styles.preset, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}
-              onPress={() => update(focusTimerService.changeDuration(600))}>
-              <Text style={[styles.presetText, { color: theme.text }]}>00:10:00</Text>
+      <ScrollView contentContainerStyle={styles.sessionContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.phase}>
+          <View style={[styles.phaseDot, { backgroundColor: theme.primary }]} />
+          <Text style={[styles.mode, { color: theme.textSecondary }]}>{phase}</Text>
+        </View>
+        <SessionDial remaining={timeLeft} duration={timer.duration} theme={theme}
+          label={t(isRunning ? 'focus.timeRemaining' : 'focus.editDuration')}
+          onEdit={isRunning ? undefined : () => setDraftDuration(timer.duration)} />
+        <View style={styles.sessionActions}>
+          {([
+            {
+              icon: isRunning ? 'pause' : 'play',
+              label: isRunning ? 'focus.pauseTimer' : paused ? 'focus.resumeTimer' : 'focus.startTimer',
+              action: isRunning ? focusTimerService.pause : focusTimerService.start,
+              disabled: !isRunning && timeLeft === 0,
+            },
+            { icon: 'stop', label: 'focus.stopTimer', action: focusTimerService.reset, disabled: !sessionOpen },
+          ] as const).map(({ icon, label, action, disabled }) => (
+            <TouchableOpacity key={label} accessibilityRole="button" accessibilityLabel={t(label)}
+              accessibilityState={{ disabled }} disabled={disabled}
+              style={[styles.sessionAction, disabled && { opacity: 0.4 }]} onPress={() => update(action())}>
+              <View style={[styles.roundAction, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
+                <Ionicons name={icon} color={theme.text} size={23} />
+              </View>
+              <Text style={[styles.sessionLabel, { color: theme.textSecondary }]}>{t(label)}</Text>
             </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: timeLeft === 0 }} disabled={timeLeft === 0}
-            onPress={() => update(focusTimerService.start())}
-            style={[styles.action, { backgroundColor: '#6322CC', opacity: timeLeft > 0 ? 1 : 0.5 }]}>
-            <Ionicons name="play" color="#FFF" size={20} />
-            <Text style={styles.actionText}>{t('focus.startTimer')}</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      )}
+          ))}
+        </View>
+      </ScrollView>
+      <Modal visible={draftDuration !== null} transparent animationType="fade" onRequestClose={() => setDraftDuration(null)}>
+        <View style={styles.overlay}>
+          <ScrollView contentContainerStyle={styles.editorContent} bounces={false}>
+            <View accessibilityViewIsModal style={[styles.editor, { backgroundColor: theme.background }]}>
+              <Text accessibilityRole="header" style={[styles.editorTitle, { color: theme.text }]}>{t('focus.editDuration')}</Text>
+              <View style={styles.wheels}>
+                <View pointerEvents="none" style={[styles.selectionBand, {
+                  backgroundColor: theme.cardBackground,
+                  borderColor: theme.border,
+                }]} />
+                {units.map(unit => {
+                  const { count, seconds } = focusTimeUnits[unit];
+                  const value = Math.floor((draftDuration ?? 0) / seconds) % count;
+                  return (
+                    <TimeWheel key={unit} label={t(`focus.timerUnits.${unit}`)} value={value} count={count} theme={theme}
+                      onAdjust={steps => setDraftDuration(current => {
+                        if (current === null) return null;
+                        const part = Math.floor(current / seconds) % count;
+                        return current + (wrapFocusValue(part + steps, count) - part) * seconds;
+                      })} />
+                  );
+                })}
+              </View>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('focus.tenMinutePreset')}
+                style={[styles.quickPreset, { backgroundColor: theme.cardBackground }]} onPress={() => setDraftDuration(600)}>
+                <Text style={[styles.sessionLabel, { color: theme.primary }]}>00:10:00</Text>
+              </TouchableOpacity>
+              <View style={styles.editorActions}>
+                <TouchableOpacity accessibilityRole="button" style={styles.editorButton} onPress={() => setDraftDuration(null)}>
+                  <Text style={[styles.sessionLabel, { color: theme.textSecondary }]}>{t('common.cancel')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" style={[styles.editorButton, { backgroundColor: '#1757D2' }]}
+                  onPress={async () => {
+                    if (draftDuration === null) return;
+                    try {
+                      await focusTimerService.changeDuration(draftDuration);
+                      setDraftDuration(null);
+                    } catch {
+                      Alert.alert(t('common.error'), t('forms.saveFailed'));
+                    }
+                  }}>
+                  <Text style={[styles.sessionLabel, { color: '#FFF', fontWeight: '700' }]}>{t('common.save')}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -229,7 +245,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 19, fontWeight: '700', flex: 1 },
-  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 28, alignItems: 'center', justifyContent: 'space-between', gap: 28 },
   sessionContent: { flexGrow: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 30 },
   phase: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   phaseDot: { width: 8, height: 8, borderRadius: 4 },
@@ -239,9 +254,15 @@ const styles = StyleSheet.create({
   sessionAction: { flex: 1, alignItems: 'center', gap: 8 },
   roundAction: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   sessionLabel: { fontSize: 14, textAlign: 'center' },
-  timer: { width: '100%', maxWidth: 420 },
   mode: { textAlign: 'center', marginBottom: 12, fontSize: 15 },
   wheels: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  overlay: { flex: 1, backgroundColor: '#0008' },
+  editorContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 16 },
+  editor: { width: '100%', maxWidth: 410, borderRadius: 24, padding: 16, gap: 14 },
+  editorTitle: { fontSize: 19, fontWeight: '700', textAlign: 'center' },
+  quickPreset: { alignSelf: 'center', minHeight: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center' },
+  editorActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  editorButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12 },
   selectionBand: {
     position: 'absolute',
     top: unitHeight + rowHeight,
@@ -256,10 +277,4 @@ const styles = StyleSheet.create({
   wheelRow: { height: rowHeight, alignItems: 'center', justifyContent: 'center' },
   digit: { fontSize: 50, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center', width: '100%' },
   neighbor: { fontWeight: '400' },
-  separator: { fontSize: 38, fontWeight: '700', marginTop: unitHeight, paddingHorizontal: 2 },
-  presetArea: { alignItems: 'center', minHeight: 104, justifyContent: 'center' },
-  preset: { width: 96, height: 96, borderRadius: 48, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
-  presetText: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  action: { flexDirection: 'row', gap: 9, minHeight: 54, minWidth: 160, paddingVertical: 14, paddingHorizontal: 26, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
-  actionText: { color: '#FFF', fontSize: 19, fontWeight: '700', textAlign: 'center' },
 });

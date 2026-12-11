@@ -88,6 +88,14 @@ export interface Note {
   updated_at: string;
 }
 
+export interface GoalMilestone {
+  id: number;
+  goal_id: number;
+  title: string;
+  created_at: string;
+  completed_at: string | null;
+}
+
 export interface GoalProgressEntry {
   id: number;
   goal_id: number;

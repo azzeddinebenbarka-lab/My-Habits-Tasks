@@ -160,6 +160,16 @@ export const translations = {
       reset: 'Réinitialiser',
       dataReset: 'Données de profil réinitialisées',
     },
+    milestones: {
+      title: 'Jalons',
+      empty: 'Aucun jalon pour le moment.',
+      name: 'Nom du jalon',
+      add: 'Ajouter',
+      edit: 'Modifier le jalon',
+      delete: 'Supprimer le jalon',
+      saveError: 'Impossible d’enregistrer le jalon.',
+    },
+
     goalHistory: {
       title: 'Historique de progression',
       empty: 'Aucune progression enregistrée depuis cette mise à jour.',
@@ -721,6 +731,16 @@ export const translations = {
       days: 'days',
       enterName: 'Please enter a habit name',
     },
+    milestones: {
+      title: 'Milestones',
+      empty: 'No milestones yet.',
+      name: 'Milestone name',
+      add: 'Add',
+      edit: 'Edit milestone',
+      delete: 'Delete milestone',
+      saveError: 'Could not save the milestone.',
+    },
+
     goalHistory: {
       title: 'Progress history',
       empty: 'No progress recorded since this update.',

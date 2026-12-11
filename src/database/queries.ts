@@ -1,6 +1,6 @@
 import { getDb } from './database';
 import { habitOccursOn } from '../utils/habitSchedule';
-import { Category, Task, Habit, HabitLog, Meal, UserProfile, GoalProgressEntry, YearlyGoal } from '../types';
+import { Category, Task, Habit, HabitLog, Meal, UserProfile, GoalMilestone, GoalProgressEntry, YearlyGoal } from '../types';
 import { generateId } from '../utils';
 
 // ============ CATEGORIES ============
@@ -914,9 +914,9 @@ export const createYearlyGoal = (goal: {
   icon?: string;
   color?: string;
   year: number;
-}): void => {
+}): number => {
   const db = getDb();
-  db.runSync(
+  return db.runSync(
     `INSERT INTO yearly_goals (category, title, description, target_value, current_value, unit, icon, color, year, created_at, updated_at) 
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
@@ -932,7 +932,7 @@ export const createYearlyGoal = (goal: {
       new Date().toISOString(),
       new Date().toISOString(),
     ]
-  );
+  ).lastInsertRowId;
 };
 
 export const getYearlyGoals = (year: number): any[] => {
@@ -1038,6 +1038,46 @@ export const getGoalProgressHistory = (id: number): GoalProgressEntry[] =>
   getDb().getAllSync<GoalProgressEntry>(
     'SELECT * FROM goal_progress_history WHERE goal_id = ? ORDER BY recorded_at DESC, id DESC', [id]
   );
+
+export const getGoalMilestones = (goalId: number): GoalMilestone[] =>
+  getDb().getAllSync<GoalMilestone>('SELECT * FROM goal_milestones WHERE goal_id = ? ORDER BY id', [goalId]);
+
+export const getGoalMilestoneCounts = (year: number) =>
+  getDb().getAllSync<{ goal_id: number; total: number; completed: number }>(
+    `SELECT m.goal_id, COUNT(*) AS total, COUNT(m.completed_at) AS completed
+     FROM goal_milestones m JOIN yearly_goals g ON g.id = m.goal_id
+     WHERE g.year = ? GROUP BY m.goal_id`, [year]
+  );
+
+export const addGoalMilestone = (goalId: number, title: string): void => {
+  const result = getDb().runSync(
+    'INSERT INTO goal_milestones (goal_id, title, created_at) SELECT id, ?, ? FROM yearly_goals WHERE id = ?',
+    [title.trim(), new Date().toISOString(), goalId]
+  );
+  if (!result.changes) throw new Error('Goal not found');
+};
+
+export const renameGoalMilestone = (goalId: number, id: number, title: string): void => {
+  getDb().runSync('UPDATE goal_milestones SET title = ? WHERE goal_id = ? AND id = ?', [title.trim(), goalId, id]);
+};
+
+export const toggleGoalMilestone = (goalId: number, id: number): void => {
+  getDb().runSync(
+    'UPDATE goal_milestones SET completed_at = CASE WHEN completed_at IS NULL THEN ? ELSE NULL END WHERE goal_id = ? AND id = ?',
+    [new Date().toISOString(), goalId, id]
+  );
+};
+
+export const deleteGoalMilestone = (goalId: number, id: number): void => {
+  getDb().runSync('DELETE FROM goal_milestones WHERE goal_id = ? AND id = ?', [goalId, id]);
+};
+
+export const copyYearlyGoal = (goal: YearlyGoal, year: number): void => {
+  getDb().withTransactionSync(() => {
+    const id = createYearlyGoal({ ...goal, year, current_value: '0' });
+    for (const milestone of getGoalMilestones(goal.id)) addGoalMilestone(id, milestone.title);
+  });
+};
 
 const parseGoalValue = (value: string) => {
   const plain = value.trim().replace(/\s/g, '').replace(',', '.');

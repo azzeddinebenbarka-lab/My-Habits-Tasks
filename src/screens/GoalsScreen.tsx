@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
-import { YearlyGoal, GoalCategory, GoalProgressEntry } from '../types';
+import { YearlyGoal, GoalCategory, GoalMilestone, GoalProgressEntry } from '../types';
 import { useTranslation } from '../i18n';
 import {
   createYearlyGoal,
@@ -22,6 +22,13 @@ import {
   calculateGoalProgress,
   getGoalProgressHistory,
   toggleGoalCompletion,
+  getGoalMilestones,
+  getGoalMilestoneCounts,
+  addGoalMilestone,
+  renameGoalMilestone,
+  toggleGoalMilestone,
+  deleteGoalMilestone,
+  copyYearlyGoal,
 } from '../database/queries';
 
 const GOAL_CATEGORIES = [
@@ -55,6 +62,11 @@ export default function GoalsScreen() {
   const [showProgressModal, setShowProgressModal] = useState(false);
   const [selectedGoalForProgress, setSelectedGoalForProgress] = useState<YearlyGoal | null>(null);
   const [history, setHistory] = useState<{ title: string; entries: GoalProgressEntry[] } | null>(null);
+  const [milestoneGoal, setMilestoneGoal] = useState<YearlyGoal | null>(null);
+  const [milestones, setMilestones] = useState<GoalMilestone[]>([]);
+  const [milestoneCounts, setMilestoneCounts] = useState<Record<number, { total: number; completed: number }>>({});
+  const [milestoneTitle, setMilestoneTitle] = useState('');
+  const [editingMilestone, setEditingMilestone] = useState<number | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [goalToCopy, setGoalToCopy] = useState<YearlyGoal | null>(null);
   const [copyToYear, setCopyToYear] = useState(new Date().getFullYear() + 1);
@@ -79,6 +91,7 @@ export default function GoalsScreen() {
   const loadGoals = () => {
     const allGoals = getYearlyGoals(selectedYear);
     setGoals(allGoals);
+    setMilestoneCounts(Object.fromEntries(getGoalMilestoneCounts(selectedYear).map(count => [count.goal_id, count])));
   };
 
   const filteredGoals = selectedCategory === 'Tous' 
@@ -268,17 +281,7 @@ export default function GoalsScreen() {
   const handleCopyGoal = () => {
     if (!goalToCopy) return;
 
-    createYearlyGoal({
-      category: goalToCopy.category,
-      title: goalToCopy.title,
-      description: goalToCopy.description,
-      target_value: goalToCopy.target_value,
-      current_value: '0', // Reset progress for new year
-      unit: goalToCopy.unit,
-      icon: goalToCopy.icon,
-      color: goalToCopy.color,
-      year: copyToYear,
-    });
+    copyYearlyGoal(goalToCopy, copyToYear);
 
     Alert.alert(
       'Succès',
@@ -317,6 +320,50 @@ export default function GoalsScreen() {
   const totalGoals = goals.length;
   const completedGoals = goals.filter(g => g.is_completed === 1).length;
   const overallProgress = totalGoals > 0 ? Math.round((completedGoals / totalGoals) * 100) : 0;
+
+  const openMilestones = (goal: YearlyGoal) => {
+    setMilestones(getGoalMilestones(goal.id));
+    setMilestoneTitle('');
+    setEditingMilestone(null);
+    setMilestoneGoal(goal);
+  };
+
+  const changeMilestones = (change: (goalId: number) => void): boolean => {
+    if (!milestoneGoal) return false;
+    try {
+      change(milestoneGoal.id);
+      setMilestones(getGoalMilestones(milestoneGoal.id));
+      loadGoals();
+      return true;
+    } catch (error) {
+      console.error('Error updating goal milestones:', error);
+      Alert.alert(t('common.error'), t('milestones.saveError'));
+      return false;
+    }
+  };
+
+  const saveMilestone = () => {
+    if (!milestoneTitle.trim()) return;
+    if (changeMilestones(goalId => {
+      if (editingMilestone === null) addGoalMilestone(goalId, milestoneTitle);
+      else renameGoalMilestone(goalId, editingMilestone, milestoneTitle);
+    })) {
+      setMilestoneTitle('');
+      setEditingMilestone(null);
+    }
+  };
+
+  const confirmDeleteMilestone = (entry: GoalMilestone) => {
+    Alert.alert(t('milestones.delete'), entry.title, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: () => {
+        if (changeMilestones(goalId => deleteGoalMilestone(goalId, entry.id)) && editingMilestone === entry.id) {
+          setEditingMilestone(null);
+          setMilestoneTitle('');
+        }
+      } },
+    ]);
+  };
 
   const dynamicStyles = StyleSheet.create({
     container: {
@@ -947,6 +994,18 @@ export default function GoalsScreen() {
                   <Text style={[dynamicStyles.targetText, { marginLeft: 8 }]}>{t('goalHistory.title')}</Text>
                 </TouchableOpacity>
 
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={dynamicStyles.targetInfo}
+                  onPress={() => openMilestones(goal)}
+                >
+                  <Ionicons name="flag-outline" size={17} color={theme.primary} />
+                  <Text style={[dynamicStyles.targetText, { marginLeft: 8 }]}>
+                    {t('milestones.title')}
+                    {milestoneCounts[goal.id] ? ` · ${milestoneCounts[goal.id].completed}/${milestoneCounts[goal.id].total}` : ''}
+                  </Text>
+                </TouchableOpacity>
+
                 {goal.target_value && (
                   <>
                     <View style={dynamicStyles.progressContainer}>
@@ -1180,6 +1239,75 @@ export default function GoalsScreen() {
                 <Text style={dynamicStyles.buttonText}>
                   {editingGoal ? 'Modifier' : 'Créer'}
                 </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={milestoneGoal !== null} transparent animationType="fade" onRequestClose={() => setMilestoneGoal(null)}>
+        <View style={dynamicStyles.modalOverlay}>
+          <View style={[dynamicStyles.modalContainer, { padding: 24 }]}>
+            <Text style={dynamicStyles.modalTitle}>{t('milestones.title')}</Text>
+            <Text style={dynamicStyles.goalTitle}>{milestoneGoal?.title}</Text>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 260, marginTop: 12 }}>
+              {milestones.length === 0 && <Text style={dynamicStyles.progressText}>{t('milestones.empty')}</Text>}
+              {milestones.map(entry => (
+                <View key={entry.id} style={[dynamicStyles.targetInfo, { paddingVertical: 8 }]}>
+                  <TouchableOpacity
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={entry.title}
+                    accessibilityState={{ checked: entry.completed_at !== null }}
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+                    onPress={() => changeMilestones(goalId => toggleGoalMilestone(goalId, entry.id))}
+                  >
+                    <Ionicons name={entry.completed_at ? 'checkbox' : 'square-outline'} color={theme.primary} size={22} />
+                    <Text style={[dynamicStyles.targetText, { flex: 1, textDecorationLine: entry.completed_at ? 'line-through' : 'none' }]}>
+                      {entry.title}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={t('milestones.edit')}
+                    style={dynamicStyles.actionButton}
+                    onPress={() => { setEditingMilestone(entry.id); setMilestoneTitle(entry.title); }}
+                  >
+                    <Ionicons name="create-outline" size={20} color={theme.primary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={t('milestones.delete')}
+                    style={dynamicStyles.actionButton}
+                    onPress={() => confirmDeleteMilestone(entry)}
+                  >
+                    <Ionicons name="trash-outline" size={20} color={theme.error} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+            <View style={[dynamicStyles.inputContainer, { marginTop: 16 }]}>
+              <TextInput
+                style={dynamicStyles.inputField}
+                value={milestoneTitle}
+                onChangeText={setMilestoneTitle}
+                onSubmitEditing={saveMilestone}
+                accessibilityLabel={t('milestones.name')}
+                placeholder={t('milestones.name')}
+                placeholderTextColor={theme.textSecondary}
+                maxLength={160}
+                returnKeyType="done"
+              />
+            </View>
+            <View style={dynamicStyles.modalButtons}>
+              <TouchableOpacity style={[dynamicStyles.modalButton, dynamicStyles.cancelButton]} onPress={() => setMilestoneGoal(null)}>
+                <Text style={dynamicStyles.buttonText}>{t('goalHistory.close')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[dynamicStyles.modalButton, dynamicStyles.saveButton, !milestoneTitle.trim() && { opacity: 0.5 }]}
+                onPress={saveMilestone}
+                disabled={!milestoneTitle.trim()}
+              >
+                <Text style={dynamicStyles.buttonText}>{t(editingMilestone === null ? 'milestones.add' : 'common.save')}</Text>
               </TouchableOpacity>
             </View>
           </View>

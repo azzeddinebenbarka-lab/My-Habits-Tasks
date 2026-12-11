@@ -323,6 +323,15 @@ export const getHabitLogs = (habitId: string): HabitLog[] => {
   }
 };
 
+export const getAllHabitLogs = (): HabitLog[] => {
+  try {
+    return getDb().getAllSync<HabitLog>('SELECT * FROM habit_logs');
+  } catch (error) {
+    console.error('Error getting all habit logs:', error);
+    return [];
+  }
+};
+
 export const getHabitLogByDate = (habitId: string, date: string): HabitLog | null => {
   try {
     const db = getDb();

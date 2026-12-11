@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { Alert, AppState, View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -8,8 +8,8 @@ import Svg, { Circle } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { colors, typography } from '../theme';
-import { getUserProfile, getAllHabits, getAllTasks, getHabitLogs, getAllNotes, getTaskById, toggleTaskStatus, toggleHabitLog } from '../database';
-import { calculateCurrentStreak, formatDate } from '../utils';
+import { getUserProfile, getAllHabits, getAllTasks, getAllHabitLogs, getAllNotes, getTaskById, toggleTaskStatus, toggleHabitLog } from '../database';
+import { calculateStreakFromDates, formatDate } from '../utils';
 import { habitOccursOn } from '../utils/habitSchedule';
 import { UserProfile, Stats } from '../types';
 import { RootStackParamList } from '../navigation';
@@ -41,11 +41,10 @@ export default function HomeScreen() {
   const [notificationCount, setNotificationCount] = useState(0);
   const [nextReminder, setNextReminder] = useState<Awaited<ReturnType<typeof getNextAgendaReminder>>>(null);
   const reminderLoad = useRef(0);
-  const [stats, setStats] = useState<Omit<Stats, 'focus_sessions'>>({
-    tasks_done: 0,
-    habits_done: 0,
-    top_streak: 0,
-    weekly_tasks: [0, 0, 0, 0, 0, 0, 0],
+  const [activity, setActivity] = useState({
+    habits: [] as ReturnType<typeof getAllHabits>,
+    tasks: [] as ReturnType<typeof getAllTasks>,
+    logs: [] as ReturnType<typeof getAllHabitLogs>,
   });
 
   const focusSessions = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot).sessions;
@@ -79,6 +78,7 @@ export default function HomeScreen() {
     // Charger les données de base immédiatement
     const profile = getUserProfile();
     setUser(profile);
+    setActivity({ habits: getAllHabits(), tasks: getAllTasks(), logs: getAllHabitLogs() });
 
     // Charger l'avatar depuis AsyncStorage
     try {
@@ -90,44 +90,6 @@ export default function HomeScreen() {
     } catch (error) {
       console.error('Error loading avatar:', error);
     }
-
-    // Charger les stats de manière asynchrone pour ne pas bloquer
-    setTimeout(() => {
-      const tasks = getAllTasks();
-      const habits = getAllHabits();
-
-      const tasksDone = tasks.filter(t => t.status === 'completed').length;
-      const habitsDone = habits.reduce((acc, habit) => {
-        const logs = getHabitLogs(habit.id);
-        return acc + logs.filter(l => l.status === 'done').length;
-      }, 0);
-
-      let topStreak = 0;
-      habits.forEach(habit => {
-        const streak = calculateCurrentStreak(habit.id);
-        if (streak > topStreak) topStreak = streak;
-      });
-
-      // Calculate weekly tasks (last 7 days)
-      const weeklyTasks: number[] = [];
-      const today = new Date();
-      for (let i = 6; i >= 0; i--) {
-        const date = new Date(today);
-        date.setDate(date.getDate() - i);
-        const dateStr = formatDate(date);
-        const completedOnDay = tasks.filter(t => 
-          t.status === 'completed' && t.due_date.startsWith(dateStr)
-        ).length;
-        weeklyTasks.push(completedOnDay);
-      }
-
-      setStats({
-        tasks_done: tasksDone,
-        habits_done: habitsDone,
-        top_streak: topStreak,
-        weekly_tasks: weeklyTasks,
-      });
-    }, 0);
 
     // Charger le nombre de notifications
     loadNotificationCount();
@@ -156,16 +118,49 @@ export default function HomeScreen() {
   const { week: currentWeek } = getChallengeWeek(now);
   const currentChallenge = resolveChallenge(currentWeek, language, customChallenges);
   const today = formatDate(now);
-  const habits = getAllHabits();
-  const habitLogs = new Map(habits.map(habit => [habit.id, getHabitLogs(habit.id)]));
-  const completedDates = new Map(habits.map(habit => [
-    habit.id,
-    new Set(habitLogs.get(habit.id)?.filter(log => log.status === 'done').map(log => log.date)),
-  ]));
+  const { habits, tasks: allTasks, logs } = activity;
+  const { completedDates, stats } = useMemo(() => {
+    const completedDates = new Map(habits.map(habit => [habit.id, new Set<string>()]));
+    let habitsDone = 0;
+    for (const log of logs) {
+      const dates = completedDates.get(log.habit_id);
+      if (!dates || log.status !== 'done') continue;
+      dates.add(log.date);
+      habitsDone++;
+    }
+
+    let topStreak = 0;
+    for (const habit of habits) {
+      const dates = completedDates.get(habit.id);
+      if (dates?.size) topStreak = Math.max(topStreak, calculateStreakFromDates(habit, dates, today));
+    }
+
+    const taskCounts = new Map<string, number>();
+    let tasksDone = 0;
+    for (const task of allTasks) {
+      if (task.status !== 'completed') continue;
+      const date = task.due_date.slice(0, 10);
+      taskCounts.set(date, (taskCounts.get(date) ?? 0) + 1);
+      tasksDone++;
+    }
+
+    const weeklyTasks = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today + 'T12:00:00');
+      date.setDate(date.getDate() - 6 + index);
+      return taskCounts.get(formatDate(date)) ?? 0;
+    });
+
+    const stats: Omit<Stats, 'focus_sessions'> = {
+      tasks_done: tasksDone,
+      habits_done: habitsDone,
+      top_streak: topStreak,
+      weekly_tasks: weeklyTasks,
+    };
+    return { completedDates, stats };
+  }, [habits, allTasks, logs, today]);
   const habitsToday = habits.filter(habit => habitOccursOn(habit, today));
   const completedHabitIds = new Set(habitsToday.filter(habit => completedDates.get(habit.id)?.has(today)).map(habit => habit.id));
   const completedToday = completedHabitIds.size;
-  const allTasks = getAllTasks();
   const tasksToday = allTasks.filter(task => task.due_date.startsWith(today));
   const agendaTasks = getAgendaTasks(allTasks, today);
 
@@ -222,12 +217,8 @@ export default function HomeScreen() {
       }
     }
   } else if (progressView === 'overall') {
-    expected = 0;
-    completed = 0;
-    for (const logs of habitLogs.values()) {
-      expected += logs.length;
-      completed += logs.filter(log => log.status === 'done').length;
-    }
+    expected = logs.filter(log => completedDates.has(log.habit_id)).length;
+    completed = stats.habits_done;
   }
 
   const progress = expected ? completed / expected : 0;

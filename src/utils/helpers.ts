@@ -1,12 +1,16 @@
 import { getHabitById, getHabitLogs } from '../database';
 import { habitOccursOn, previousHabitOccurrence } from './habitSchedule';
+import type { Habit } from '../types';
 
 export const calculateCurrentStreak = (habitId: string): number => {
   const habit = getHabitById(habitId);
   if (!habit) return 0;
 
   const completed = new Set(getHabitLogs(habitId).filter(log => log.status === 'done').map(log => log.date));
-  const today = formatDate(new Date());
+  return calculateStreakFromDates(habit, completed, formatDate(new Date()));
+};
+
+export const calculateStreakFromDates = (habit: Habit, completed: ReadonlySet<string>, today: string): number => {
   let date = habitOccursOn(habit, today) && completed.has(today)
     ? today
     : previousHabitOccurrence(habit, today);

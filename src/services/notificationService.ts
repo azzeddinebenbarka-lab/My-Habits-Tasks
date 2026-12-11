@@ -29,7 +29,9 @@ export interface NotificationConfig {
 }
 
 const HABIT_SOUND = 'no_problem_notification_sound.mp3';
-const customHabitSound = Updates.runtimeVersion === '1.2.1';
+const [major, minor, patch] = (Updates.runtimeVersion ?? '').split('.').map(Number);
+const customHabitSound = Platform.OS === 'android'
+  && (major > 1 || (major === 1 && (minor > 2 || (minor === 2 && patch >= 1))));
 const HABIT_CHANNEL = customHabitSound ? 'habit_reminders_sound_v1' : 'habit_reminders_v1';
 
 export const getHabitReminderPlan = (time: string, days?: string[]) => {

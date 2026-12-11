@@ -3,7 +3,7 @@
     "name": "My Habits & Tasks",
     "slug": "my-habits-tasks",
     "owner": "azzeddine2025",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -52,7 +52,7 @@
         {
           "icon": "./assets/notification-icon.png",
           "color": "#3b82f6",
-          "sounds": [],
+          "sounds": ["./assets/no_problem_notification_sound.mp3"],
           "mode": "production"
         }
       ]

@@ -12,9 +12,11 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { SimpleCalendar } from '../components/SimpleCalendar';
 import { typography } from '../theme';
-import { getAllHabits, getHabitLogs } from '../database';
-import { calculateCurrentStreak, formatDate } from '../utils';
+import { getAllHabits, getAllHabitLogs } from '../database';
+import { calculateStreakFromDates, formatDate } from '../utils';
 import { Habit } from '../types';
+import { habitOccursOn } from '../utils/habitSchedule';
+import { getHabitReminderPlan } from '../services/notificationService';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
@@ -22,18 +24,23 @@ import { useTheme } from '../contexts/ThemeContext';
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 const earliestReminder = (habit: Habit): string | undefined =>
-  habit.reminders?.reduce<string | undefined>(
-    (earliest, time) => earliest === undefined || time < earliest ? time : earliest,
-    undefined,
-  );
+  habit.reminders?.reduce<string | undefined>((earliest, rawTime) => {
+    const time = getHabitReminderPlan(rawTime)?.time;
+    return time && (!earliest || time < earliest) ? time : earliest;
+  }, undefined);
 
 export default function HabitsScreen() {
-  console.log('🎯 HabitsScreen: Component rendering');
   const navigation = useNavigation<NavigationProp>();
   const { t } = useTranslation();
   const { theme } = useTheme();
   const [habits, setHabits] = useState<Habit[]>([]);
-  const [selectedDate, setSelectedDate] = useState(formatDate(new Date()));
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [completedDates, setCompletedDates] = useState(new Map<string, Set<string>>());
+  const today = formatDate(new Date());
+  const displayedDate = selectedDate ?? today;
+  const visibleHabits = selectedDate
+    ? habits.filter(habit => habitOccursOn(habit, selectedDate) || completedDates.get(habit.id)?.has(selectedDate))
+    : habits;
 
   useFocusEffect(useCallback(() => {
     const sortedHabits = getAllHabits()
@@ -41,52 +48,15 @@ export default function HabitsScreen() {
       .sort((a, b) => (a.reminder ?? '24:00').localeCompare(b.reminder ?? '24:00'))
       .map(({ habit }) => habit);
     setHabits(sortedHabits);
-  }, []));
-
-  const getHabitStreak = (habitId: string): number => {
-    return calculateCurrentStreak(habitId);
-  };
-
-  const isHabitActiveToday = (habitId: string): boolean => {
-    const logs = getHabitLogs(habitId);
-    const today = formatDate(new Date());
-    const todayLog = logs.find(log => log.date === today);
-    return todayLog?.status === 'done';
-  };
-
-  const markedDates = React.useMemo(() => {
-    const marked: any = {};
-    habits.forEach(habit => {
-      const logs = getHabitLogs(habit.id);
-      logs.forEach(log => {
-        if (log.status === 'done') {
-          if (!marked[log.date]) {
-            marked[log.date] = { dots: [] };
-          }
-          marked[log.date].dots.push({
-            key: habit.id,
-            color: habit.color,
-          });
-        }
-      });
-    });
-
-    // Ajouter le jour sélectionné
-    if (marked[selectedDate]) {
-      marked[selectedDate] = {
-        ...marked[selectedDate],
-        selected: Boolean(true),
-        selectedcolor: theme.primary,
-      };
-    } else {
-      marked[selectedDate] = {
-        selected: Boolean(true),
-        selectedcolor: theme.primary,
-      };
+    const dates = new Map<string, Set<string>>();
+    for (const log of getAllHabitLogs()) {
+      if (log.status !== 'done') continue;
+      const habitDates = dates.get(log.habit_id) ?? new Set<string>();
+      habitDates.add(log.date);
+      dates.set(log.habit_id, habitDates);
     }
-
-    return marked;
-  }, [habits, selectedDate]);
+    setCompletedDates(dates);
+  }, []));
 
   const dynamicStyles = styles(theme);
 
@@ -112,26 +82,32 @@ export default function HabitsScreen() {
         {/* Calendar */}
         <SimpleCalendar
           onDayPress={(day) => setSelectedDate(day.dateString)}
-          selectedDate={selectedDate}
+          selectedDate={displayedDate}
         />
 
         {/* Habits List */}
         <View style={dynamicStyles.habitsList}>
-          {habits.length === 0 ? (
+          {selectedDate && (
+            <TouchableOpacity accessibilityRole="button" onPress={() => setSelectedDate(null)} style={dynamicStyles.clearDay}>
+              <Ionicons name="close-circle-outline" size={18} color={theme.primary} />
+              <Text style={{ color: theme.primary }}>{t('habits.allHabits')}</Text>
+            </TouchableOpacity>
+          )}
+          {visibleHabits.length === 0 ? (
             <View style={dynamicStyles.emptyState}>
               <Ionicons name="infinite" size={60} color={theme.textSecondary} />
-              <Text style={dynamicStyles.emptyText}>{t('habits.noHabits')}</Text>
-              <Text style={dynamicStyles.emptySubtext}>{t('habits.addHabitPrompt')}</Text>
+              <Text style={dynamicStyles.emptyText}>{t(habits.length && selectedDate ? 'habits.noHabitsForDay' : 'habits.noHabits')}</Text>
+              {habits.length === 0 && <Text style={dynamicStyles.emptySubtext}>{t('habits.addHabitPrompt')}</Text>}
             </View>
           ) : (
-            habits.map((habit) => (
+            visibleHabits.map((habit) => (
               <HabitCard
                 key={habit.id}
                 habit={habit}
                 theme={theme}
                 onPress={() => navigation.navigate('HabitDetails', { habitId: habit.id })}
-                streak={getHabitStreak(habit.id)}
-                isActive={isHabitActiveToday(habit.id)}
+                streak={calculateStreakFromDates(habit, completedDates.get(habit.id) ?? new Set(), today)}
+                isActive={completedDates.get(habit.id)?.has(displayedDate) ?? false}
                 t={t}
               />
             ))
@@ -247,6 +223,7 @@ const styles = (theme: any) => StyleSheet.create({
   calendar: {
     borderRadius: 16,
   },
+  clearDay: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   habitsList: {
     paddingHorizontal: 20,
     paddingTop: 20,

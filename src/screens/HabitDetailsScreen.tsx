@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -8,23 +8,24 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography } from '../theme';
 import { getHabitById, getHabitLogs, toggleHabitLog, deleteHabit } from '../database';
-import { calculateCurrentStreak, calculateTotalCompletions, formatDate, getWeekDays, getDayName, getMonthName } from '../utils';
+import { calculateStreakFromDates, formatDate, getWeekDays } from '../utils';
 import { Habit, HabitLog } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
-import { notificationService } from '../services/notificationService';
+import { getHabitReminderPlan, notificationService } from '../services/notificationService';
+import { habitOccursOn } from '../utils/habitSchedule';
 
 type RouteProps = RouteProp<RootStackParamList, 'HabitDetails'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'HabitDetails'>;
 
 export default function HabitDetailsScreen() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { theme } = useTheme();
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavigationProp>();
@@ -35,23 +36,28 @@ export default function HabitDetailsScreen() {
   const [currentStreak, setCurrentStreak] = useState(0);
   const [totalCompletions, setTotalCompletions] = useState(0);
 
-  useEffect(() => {
-    loadHabitData();
-  }, [habitId]);
-
-  const loadHabitData = () => {
+  const loadHabitData = useCallback(() => {
     const habitData = getHabitById(habitId);
     const habitLogs = getHabitLogs(habitId);
 
     setHabit(habitData);
     setLogs(habitLogs);
-    setCurrentStreak(calculateCurrentStreak(habitId));
-    setTotalCompletions(calculateTotalCompletions(habitId));
-  };
+    const done = habitLogs.filter(log => log.status === 'done');
+    setCurrentStreak(habitData
+      ? calculateStreakFromDates(habitData, new Set(done.map(log => log.date)), formatDate(new Date()))
+      : 0);
+    setTotalCompletions(done.length);
+  }, [habitId]);
+
+  useFocusEffect(loadHabitData);
 
   const handleToggleDay = (date: string) => {
-    toggleHabitLog(habitId, date);
-    loadHabitData();
+    try {
+      toggleHabitLog(habitId, date);
+      loadHabitData();
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+    }
   };
 
   const handleEdit = () => {
@@ -61,7 +67,7 @@ export default function HabitDetailsScreen() {
   const handleDelete = () => {
     Alert.alert(
       t('common.delete'),
-      'Êtes-vous sûr de vouloir supprimer cette habitude ?',
+      t('habits.confirmDelete'),
       [
         {
           text: t('common.cancel'),
@@ -72,10 +78,15 @@ export default function HabitDetailsScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              for (const time of getHabitById(habitId)?.reminders ?? []) {
-                await notificationService.cancelNotification(`habit_${habitId}_${time}`);
-              }
+              const times = getHabitById(habitId)?.reminders ?? [];
               deleteHabit(habitId);
+              const ids = new Set(times.flatMap(time => [time, getHabitReminderPlan(time)?.time ?? time]));
+              const results = await Promise.allSettled(
+                [...ids].map(time => notificationService.cancelNotification(`habit_${habitId}_${time}`)),
+              );
+              if (results.some(result => result.status === 'rejected')) {
+                Alert.alert(t('common.error'), t('habits.deleteReminderWarning'));
+              }
               navigation.goBack();
             } catch (error) {
               Alert.alert(t('common.error'), String(error));
@@ -95,7 +106,6 @@ export default function HabitDetailsScreen() {
   // Générer les données pour le heatmap annuel
   const generateYearHeatmap = () => {
     const today = new Date();
-    const startDate = new Date(today.getFullYear(), 0, 1); // 1er janvier
     const months = [];
 
     // Créer un objet pour accès rapide aux logs
@@ -109,7 +119,7 @@ export default function HabitDetailsScreen() {
     // Générer les mois avec les jours
     for (let month = 0; month < 12; month++) {
       const monthData = {
-        name: getMonthName(new Date(today.getFullYear(), month, 1)).substring(0, 3),
+        name: new Date(today.getFullYear(), month, 1).toLocaleDateString(language, { month: 'short' }),
         weeks: [] as boolean[][],
       };
 
@@ -219,14 +229,16 @@ export default function HabitDetailsScreen() {
             {weekDays.map((date, index) => {
               const dateStr = formatDate(date);
               const isCompleted = isDayCompleted(dateStr);
-              const dayName = getDayName(date);
-
-              const dynamicStyles = styles(theme);
-
-  return (
+              const dayName = date.toLocaleDateString(language, { weekday: 'short' });
+              const enabled = dateStr <= formatDate(new Date()) && (isCompleted || habitOccursOn(habit, dateStr));
+              return (
                 <TouchableOpacity
                   key={index}
-                  style={dynamicStyles.weekDay}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={date.toLocaleDateString(language, { weekday: 'long', day: 'numeric', month: 'long' })}
+                  accessibilityState={{ checked: isCompleted, disabled: !enabled }}
+                  disabled={!enabled}
+                  style={[dynamicStyles.weekDay, !enabled && { opacity: 0.45 }]}
                   onPress={() => handleToggleDay(dateStr)}
                 >
                   <View

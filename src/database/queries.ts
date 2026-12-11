@@ -1,7 +1,7 @@
 import { getDb } from './database';
 import { habitOccursOn } from '../utils/habitSchedule';
 import { Category, Task, Habit, HabitLog, Meal, UserProfile, GoalMilestone, GoalProgressEntry, YearlyGoal } from '../types';
-import { generateId } from '../utils';
+import { formatDate, generateId } from '../utils';
 
 // ============ CATEGORIES ============
 export const getAllCategories = (): Category[] => {
@@ -392,7 +392,11 @@ export const createHabitLog = (log: Omit<HabitLog, 'created_at'>): void => {
 };
 
 export const toggleHabitLog = (habitId: string, date: string): void => {
+  if (date > formatDate(new Date())) return;
+  const habit = getHabitById(habitId);
+  if (!habit) return;
   const existing = getHabitLogByDate(habitId, date);
+  if (!habitOccursOn(habit, date) && existing?.status !== 'done') return;
   createHabitLog({
     id: existing?.id ?? generateId('log_'),
     habit_id: habitId,

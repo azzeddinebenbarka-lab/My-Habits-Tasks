@@ -18,6 +18,7 @@ import {
 
 const units = ['hours', 'minutes', 'seconds'] as const;
 const rowHeight = 66;
+const unitHeight = 38;
 const formatPart = (value: number) => String(value).padStart(2, '0');
 const stepsForDrag = (dy: number) => Math.sign(-dy) * Math.floor((Math.abs(dy) + rowHeight / 2) / rowHeight);
 
@@ -123,6 +124,10 @@ export default function FocusScreen() {
             <Text style={[styles.mode, { color: theme.textSecondary }]}>{t(`focus.${timer.mode}`)}</Text>
           )}
           <View style={styles.wheels}>
+            <View pointerEvents="none" style={[styles.selectionBand, {
+              backgroundColor: theme.cardBackground,
+              borderColor: theme.border,
+            }]} />
             {units.map((unit, index) => {
               const { count, seconds } = focusTimeUnits[unit];
               return (
@@ -158,6 +163,7 @@ export default function FocusScreen() {
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !canStart }} disabled={!canStart}
           onPress={() => update(focusTimerService.toggle())}
           style={[styles.action, { backgroundColor: theme.primary, opacity: canStart ? 1 : 0.5 }]}>
+          <Ionicons name={isRunning ? 'pause' : 'play'} color="#FFF" size={20} />
           <Text style={styles.actionText}>{actionLabel}</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -171,18 +177,27 @@ const styles = StyleSheet.create({
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 19, fontWeight: '700', flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 28, alignItems: 'center', justifyContent: 'space-between', gap: 28 },
-  timer: { width: '100%', maxWidth: 500 },
+  timer: { width: '100%', maxWidth: 420 },
   mode: { textAlign: 'center', marginBottom: 12, fontSize: 15 },
   wheels: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  selectionBand: {
+    position: 'absolute',
+    top: unitHeight + rowHeight,
+    left: 0,
+    right: 0,
+    height: rowHeight,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   wheel: { flex: 1, minWidth: 0, alignItems: 'stretch' },
-  unit: { minHeight: 38, textAlign: 'center', fontSize: 14, fontWeight: '500' },
+  unit: { height: unitHeight, textAlign: 'center', fontSize: 14, fontWeight: '500' },
   wheelRow: { height: rowHeight, alignItems: 'center', justifyContent: 'center' },
   digit: { fontSize: 50, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center', width: '100%' },
   neighbor: { fontWeight: '400' },
-  separator: { fontSize: 38, fontWeight: '700', marginTop: 38, paddingHorizontal: 2 },
+  separator: { fontSize: 38, fontWeight: '700', marginTop: unitHeight, paddingHorizontal: 2 },
   presetArea: { alignItems: 'center', minHeight: 104, justifyContent: 'center' },
   preset: { width: 96, height: 96, borderRadius: 48, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   presetText: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  action: { minHeight: 54, minWidth: 150, paddingVertical: 14, paddingHorizontal: 26, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  action: { flexDirection: 'row', gap: 9, minHeight: 54, minWidth: 160, paddingVertical: 14, paddingHorizontal: 26, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   actionText: { color: '#FFF', fontSize: 19, fontWeight: '700', textAlign: 'center' },
 });

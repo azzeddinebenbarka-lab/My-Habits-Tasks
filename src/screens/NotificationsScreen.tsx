@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { typography } from '../theme';
+import type { Theme } from '../theme/themes';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
@@ -24,9 +24,10 @@ export default function NotificationsScreen() {
   const { t, language } = useTranslation();
   const { theme } = useTheme();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [showScheduled, setShowScheduled] = useState(false);
+  const [activeTab, setActiveTab] = useState<'received' | 'scheduled'>('received');
   const requestId = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     loadNotifications();
@@ -67,6 +68,8 @@ export default function NotificationsScreen() {
       setNotifications([...received, ...upcoming]);
     } catch (error) {
       console.error('Error loading notifications:', error);
+    } finally {
+      if (request === requestId.current) setLoading(false);
     }
   };
 
@@ -110,22 +113,7 @@ export default function NotificationsScreen() {
   };
 
   const formatDate = (date: Date) => {
-    const now = new Date();
-    const diff = date.getTime() - now.getTime();
-    const diffPast = now.getTime() - date.getTime();
-    
-    // Future dates (upcoming notifications)
-    if (diff > 0) {
-      const minutes = Math.floor(diff / 60000);
-      const hours = Math.floor(minutes / 60);
-      const days = Math.floor(hours / 24);
-      
-      if (minutes < 60) return t('notifications.inMinutes', { count: minutes });
-      if (hours < 24) return t('notifications.inHours', { count: hours });
-      if (days < 7) return t('notifications.inDays', { count: days });
-      return date.toLocaleDateString();
-    }
-    
+    const diffPast = Math.max(0, Date.now() - date.getTime());
     // Past dates
     const minutes = Math.floor(diffPast / 60000);
     const hours = Math.floor(minutes / 60);
@@ -136,7 +124,7 @@ export default function NotificationsScreen() {
     if (hours < 24) return t('notifications.hoursAgo', { count: hours });
     if (days < 7) return t('notifications.daysAgo', { count: days });
     
-    return date.toLocaleDateString();
+    return date.toLocaleDateString(language);
   };
 
   const getIcon = (type: string) => {
@@ -155,11 +143,12 @@ export default function NotificationsScreen() {
   const dynamicStyles = styles(theme);
   const received = notifications.filter(item => item.type !== 'upcoming');
   const upcoming = notifications.filter(item => item.type === 'upcoming');
+  const scheduledTab = activeTab === 'scheduled';
 
   const renderNotification = (notification: NotificationItem) => {
     const scheduled = notification.type === 'upcoming';
     return (
-      <View key={notification.id} style={[dynamicStyles.notificationCard, scheduled && dynamicStyles.unreadCard]}>
+      <View key={notification.id} style={[dynamicStyles.notificationCard, scheduled && dynamicStyles.scheduledCard]}>
         <View style={dynamicStyles.iconContainer}>
           <Ionicons name={getIcon(notification.type)} size={24} color={scheduled ? theme.primary : theme.textSecondary} />
         </View>
@@ -185,206 +174,100 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')}
+          style={dynamicStyles.iconButton} onPress={() => navigation.goBack()}>
+          <Ionicons name="arrow-back" size={23} color={theme.text} />
         </TouchableOpacity>
-        <View>
-          <Text style={dynamicStyles.title}>{t('notifications.title')}</Text>
-          {upcoming.length > 0 && (
-            <Text style={dynamicStyles.subtitle}>
-              {t('notifications.upcomingCount', { count: upcoming.length })}
-            </Text>
-          )}
-        </View>
-        {received.length > 0 && (
-          <TouchableOpacity accessibilityRole="button" onPress={() => void dismissReceived()}>
-            <Text style={dynamicStyles.clearButton}>{t('notifications.clearReceived')}</Text>
-          </TouchableOpacity>
-        )}
-        {received.length === 0 && <View style={{ width: 60 }} />}
+        <Text accessibilityRole="header" style={dynamicStyles.title}>{t('notifications.title')}</Text>
       </View>
 
-      <ScrollView 
-        style={dynamicStyles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={theme.primary}
-            colors={[theme.primary]}
-          />
-        }
-      >
-        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20, marginVertical: 12 }}>
-          <TouchableOpacity accessibilityRole="button" onPress={handleSync} disabled={refreshing}>
-            <Text style={{ color: theme.primary }}>{t('notifications.repairReminders')}</Text>
+      <View accessibilityRole="tablist" style={dynamicStyles.tabs}>
+        {([
+          ['received', 'notifications.receivedTab', received.length],
+          ['scheduled', 'notifications.scheduledTab', upcoming.length],
+        ] as const).map(([tab, label, count]) => {
+          const selected = activeTab === tab;
+          return (
+            <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityState={{ selected }}
+              style={[dynamicStyles.tab, selected && dynamicStyles.selectedTab]} onPress={() => setActiveTab(tab)}>
+              <Text style={[dynamicStyles.tabLabel, selected && dynamicStyles.selectedTabLabel]}>
+                {t(label)}
+              </Text>
+              <Text style={[dynamicStyles.count, selected && dynamicStyles.selectedCount]}>{count}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {scheduledTab ? (
+        <View style={dynamicStyles.toolbar}>
+          <TouchableOpacity accessibilityRole="button" style={dynamicStyles.toolButton} onPress={handleSync} disabled={refreshing}>
+            <Ionicons name="sync-outline" size={18} color={theme.primary} />
+            <Text style={dynamicStyles.toolLabel}>{t('notifications.repairReminders')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" onPress={handleTestSound}>
-            <Text style={{ color: theme.primary }}>{t('notifications.testSound')}</Text>
+          <TouchableOpacity accessibilityRole="button" style={dynamicStyles.toolButton} onPress={handleTestSound}>
+            <Ionicons name="volume-medium-outline" size={18} color={theme.primary} />
+            <Text style={dynamicStyles.toolLabel}>{t('notifications.testSound')}</Text>
           </TouchableOpacity>
         </View>
-        {notifications.length === 0 ? (
+      ) : received.length > 0 && (
+        <View style={[dynamicStyles.toolbar, dynamicStyles.receivedToolbar]}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('notifications.clearReceived')}
+            style={dynamicStyles.toolButton} onPress={() => void dismissReceived()}>
+            <Ionicons name="trash-outline" size={18} color={theme.primary} />
+            <Text style={dynamicStyles.toolLabel}>{t('notifications.clearAll')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <FlatList
+        key={activeTab}
+        data={scheduledTab ? upcoming : received}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => renderNotification(item)}
+        refreshing={refreshing || loading}
+        onRefresh={onRefresh}
+        contentContainerStyle={dynamicStyles.list}
+        ListEmptyComponent={loading ? null : (
           <View style={dynamicStyles.emptyState}>
-            <Ionicons name="notifications-off-outline" size={64} color={theme.textSecondary} />
-            <Text style={dynamicStyles.emptyTitle}>{t('notifications.noNotifications')}</Text>
-            <Text style={dynamicStyles.emptySubtitle}>
-              {t('notifications.noNotificationsDesc')}
+            <Ionicons name={scheduledTab ? 'time-outline' : 'notifications-off-outline'} size={34} color={theme.textSecondary} />
+            <Text style={dynamicStyles.emptyTitle}>
+              {t(scheduledTab ? 'notifications.noScheduled' : 'notifications.noReceived')}
             </Text>
-            <Text style={dynamicStyles.emptyHint}>
-              {t('notifications.createRemindersHint')}
-            </Text>
-            
+            {scheduledTab && <Text style={dynamicStyles.emptyHint}>{t('notifications.createRemindersHint')}</Text>}
           </View>
-        ) : (
-          <>
-            <Text accessibilityRole="header" style={dynamicStyles.groupTitle}>{t('notifications.received')}</Text>
-            {received.length ? received.map(renderNotification) : (
-              <Text style={dynamicStyles.emptyHint}>{t('notifications.noReceived')}</Text>
-            )}
-            {upcoming.length > 0 && (
-              <>
-                <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showScheduled }}
-                  style={dynamicStyles.scheduleHeading} onPress={() => setShowScheduled(value => !value)}>
-                  <Text style={dynamicStyles.groupTitle}>{t('notifications.upcomingCount', { count: upcoming.length })}</Text>
-                  <Ionicons name={showScheduled ? 'chevron-up' : 'chevron-down'} size={20} color={theme.primary} />
-                </TouchableOpacity>
-                {showScheduled && upcoming.map(renderNotification)}
-              </>
-            )}
-          </>
         )}
-      </ScrollView>
+      />
     </SafeAreaView>
   );
 }
 
-const styles = (theme: any) => StyleSheet.create({
-  groupTitle: { color: theme.text, fontSize: 16, fontWeight: '700', paddingVertical: 8 },
-  scheduleHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
-  container: {
-    flex: 1,
-    backgroundColor: theme.background,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
-  },
-  title: {
-    fontSize: typography.h2.fontSize,
-    lineHeight: typography.h2.lineHeight,
-    fontWeight: '700' as const,
-    color: theme.text,
-  },
-  subtitle: {
-    fontSize: typography.caption.fontSize,
-    lineHeight: typography.caption.lineHeight,
-    color: theme.textSecondary,
-    marginTop: 4,
-  },
-  clearButton: {
-    fontSize: typography.body.fontSize,
-    lineHeight: typography.body.lineHeight,
-    color: theme.primary,
-    fontWeight: '600',
-  },
-  content: {
-    flex: 1,
-  },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 40,
-  },
-  emptyTitle: {
-    fontSize: typography.h3.fontSize,
-    lineHeight: typography.h3.lineHeight,
-    fontWeight: '600' as const,
-    color: theme.text,
-    marginTop: 16,
-    textAlign: 'center' as const,
-  },
-  emptySubtitle: {
-    fontSize: typography.body.fontSize,
-    lineHeight: typography.body.lineHeight,
-    color: theme.textSecondary,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  emptyHint: {
-    fontSize: typography.caption.fontSize,
-    lineHeight: typography.caption.lineHeight,
-    color: theme.textSecondary,
-    marginTop: 16,
-    textAlign: 'center' as const,
-    fontStyle: 'italic',
-  },
-  syncButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: theme.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  notificationCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: theme.cardBackground,
-    marginHorizontal: 20,
-    marginTop: 12,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  unreadCard: {
-    borderColor: theme.primary,
-    backgroundColor: `${theme.primary}10`,
-  },
-  iconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  notificationContent: {
-    flex: 1,
-  },
-  notificationTitle: {
-    fontSize: typography.body.fontSize,
-    lineHeight: typography.body.lineHeight,
-    color: theme.text,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  notificationBody: {
-    fontSize: typography.body.fontSize,
-    lineHeight: typography.body.lineHeight,
-    color: theme.textSecondary,
-    marginBottom: 8,
-  },
-  notificationDate: {
-    fontSize: typography.caption.fontSize,
-    lineHeight: typography.caption.lineHeight,
-    color: theme.textSecondary,
-  },
-  deleteButton: {
-    padding: 4,
-    marginLeft: 8,
-  },
+const styles = (theme: Theme) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 14 },
+  iconButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontSize: 26, fontWeight: '700', color: theme.text },
+  tabs: { flexDirection: 'row', padding: 4, marginHorizontal: 16, borderRadius: 16, backgroundColor: theme.cardBackground, borderWidth: 1, borderColor: theme.border, gap: 4 },
+  tab: { flex: 1, minHeight: 48, paddingHorizontal: 8, paddingVertical: 7, borderRadius: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  selectedTab: { backgroundColor: theme.background },
+  tabLabel: { flexShrink: 1, color: theme.textSecondary, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  selectedTabLabel: { color: theme.primary, fontWeight: '700' },
+  count: { color: theme.textSecondary, backgroundColor: theme.background, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 2, fontVariant: ['tabular-nums'], fontSize: 12 },
+  selectedCount: { color: theme.primary, backgroundColor: theme.cardBackground },
+  toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 10 },
+  receivedToolbar: { justifyContent: 'flex-end' },
+  toolButton: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 8, gap: 5 },
+  toolLabel: { flexShrink: 1, color: theme.primary, fontSize: 13, fontWeight: '600' },
+  list: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
+  emptyTitle: { color: theme.text, fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  emptyHint: { color: theme.textSecondary, textAlign: 'center', lineHeight: 20 },
+  notificationCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: theme.cardBackground, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: 12, marginBottom: 10 },
+  scheduledCard: { borderColor: theme.primary + '65' },
+  iconContainer: { width: 38, height: 38, borderRadius: 19, backgroundColor: theme.background, alignItems: 'center', justifyContent: 'center' },
+  notificationContent: { flex: 1, gap: 4 },
+  notificationTitle: { color: theme.text, fontSize: 16, fontWeight: '700' },
+  notificationBody: { color: theme.textSecondary, fontSize: 14 },
+  notificationDate: { color: theme.textSecondary, fontSize: 13 },
+  deleteButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

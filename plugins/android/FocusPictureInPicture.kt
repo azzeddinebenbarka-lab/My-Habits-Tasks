@@ -107,12 +107,12 @@ internal class FocusPictureInPicture(private val activity: Activity) {
   }
 }
 
-internal class FocusPipModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+internal class FocusPipModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   override fun getName(): String = "FocusPip"
 
   @ReactMethod
   fun syncDeadline(deadline: Double) {
-    val activity = currentActivity as? MainActivity ?: return
+    val activity = context.currentActivity as? MainActivity ?: return
     activity.runOnUiThread { activity.focusPip.setDeadline(deadline.toLong()) }
   }
 }

@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 
 const DB_NAME = 'habits_tasks.db';
+const BASE_SCHEMA_VERSION = 1;
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 
@@ -11,8 +12,14 @@ export const openDatabase = () => {
   return dbInstance;
 };
 
-export const initDatabase = async () => {
-  const db = openDatabase();
+const migrateBaseSchema = (db: SQLite.SQLiteDatabase) => {
+  const addMissingColumns = (table: 'habits' | 'meals' | 'meal_templates', definitions: Record<string, string>) => {
+    const columns = db.getAllSync<{ name: string }>(`PRAGMA table_info(${table})`);
+    const existing = new Set(columns.map(column => column.name.toLowerCase()));
+    for (const [name, definition] of Object.entries(definitions)) {
+      if (!existing.has(name.toLowerCase())) db.execSync(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+    }
+  };
 
   db.execSync(`
     CREATE TABLE IF NOT EXISTS pending_backup_restore (
@@ -55,19 +62,17 @@ export const initDatabase = async () => {
   db.execSync(`CREATE TABLE IF NOT EXISTS tasks (${taskSchema});`);
 
   const taskColumns = db.getAllSync<{ name: string; notnull: number }>('PRAGMA table_info(tasks)');
-  db.withTransactionSync(() => {
-    if (!taskColumns.some(column => column.name === 'reminder_enabled')) {
-      db.execSync('ALTER TABLE tasks ADD COLUMN reminder_enabled INTEGER DEFAULT 0');
-    }
-    if (!taskColumns.some(column => column.name === 'reminder_time')) {
-      db.execSync('ALTER TABLE tasks ADD COLUMN reminder_time TEXT');
-    }
-    if (!taskColumns.some(column => column.name === 'reminder_day_offset')) {
-      db.execSync('ALTER TABLE tasks ADD COLUMN reminder_day_offset INTEGER NOT NULL DEFAULT 0');
-    }
+  if (!taskColumns.some(column => column.name === 'reminder_enabled')) {
+    db.execSync('ALTER TABLE tasks ADD COLUMN reminder_enabled INTEGER DEFAULT 0');
+  }
+  if (!taskColumns.some(column => column.name === 'reminder_time')) {
+    db.execSync('ALTER TABLE tasks ADD COLUMN reminder_time TEXT');
+  }
+  if (!taskColumns.some(column => column.name === 'reminder_day_offset')) {
+    db.execSync('ALTER TABLE tasks ADD COLUMN reminder_day_offset INTEGER NOT NULL DEFAULT 0');
+  }
 
-    if (taskColumns.find(column => column.name === 'category_id')?.notnull !== 1) return;
-
+  if (taskColumns.find(column => column.name === 'category_id')?.notnull === 1) {
     db.execSync(`CREATE TABLE tasks_new (${taskSchema});`);
     const columns = `id, title, description, due_date, due_time, duration, priority, status,
       category_id, repeat, repeat_days, reminder_enabled, reminder_time, reminder_day_offset, created_at, updated_at`;
@@ -76,7 +81,7 @@ export const initDatabase = async () => {
       DROP TABLE tasks;
       ALTER TABLE tasks_new RENAME TO tasks;
     `);
-  });
+  }
 
   // Table Habits
   db.execSync(`
@@ -98,19 +103,7 @@ export const initDatabase = async () => {
     );
   `);
 
-  // Ajouter la colonne sort_order si elle n'existe pas
-  try {
-    db.execSync('ALTER TABLE habits ADD COLUMN sort_order INTEGER DEFAULT 0');
-  } catch (e) {
-    // Column already exists
-  }
-
-  // Ajouter la colonne duration si elle n'existe pas
-  try {
-    db.execSync('ALTER TABLE habits ADD COLUMN duration INTEGER');
-  } catch (e) {
-    // Column already exists
-  }
+  addMissingColumns('habits', { sort_order: 'INTEGER DEFAULT 0', duration: 'INTEGER' });
 
   // Table Habit Logs
   db.execSync(`
@@ -150,12 +143,7 @@ export const initDatabase = async () => {
     );
   `);
 
-  // Ajouter la colonne is_recurring si elle n'existe pas
-  try {
-    db.execSync('ALTER TABLE meals ADD COLUMN is_recurring INTEGER DEFAULT 0');
-  } catch (e) {
-    // Column already exists
-  }
+  addMissingColumns('meals', { is_recurring: 'INTEGER DEFAULT 0' });
 
   // Table Meal Templates (repas pré-enregistrés)
   db.execSync(`
@@ -172,9 +160,8 @@ export const initDatabase = async () => {
     );
   `);
 
-  db.withTransactionSync(() => {
-    const columns = db.getAllSync<{ name: string }>('PRAGMA table_info(meals)');
-    if (columns.some(column => column.name === 'meal_template_id')) return;
+  const mealColumns = db.getAllSync<{ name: string }>('PRAGMA table_info(meals)');
+  if (!mealColumns.some(column => column.name === 'meal_template_id')) {
     db.execSync(`
       ALTER TABLE meals ADD COLUMN meal_template_id TEXT REFERENCES meal_templates(id) ON DELETE SET NULL;
       UPDATE meals SET meal_template_id = (
@@ -183,36 +170,15 @@ export const initDatabase = async () => {
         WHERE name = meals.title AND meal_type = meals.meal_type
       );
     `);
+  }
+
+  addMissingColumns('meal_templates', {
+    image: 'TEXT',
+    calories: 'INTEGER',
+    prepTime: 'INTEGER',
+    isFavorite: 'INTEGER DEFAULT 0',
+    steps: 'TEXT',
   });
-
-  // Ajouter les nouvelles colonnes si elles n'existent pas (migration Phase 2)
-  try {
-    db.execSync('ALTER TABLE meal_templates ADD COLUMN image TEXT');
-  } catch (e) {
-    // Column already exists
-  }
-  try {
-    db.execSync('ALTER TABLE meal_templates ADD COLUMN calories INTEGER');
-  } catch (e) {
-    // Column already exists
-  }
-  try {
-    db.execSync('ALTER TABLE meal_templates ADD COLUMN prepTime INTEGER');
-  } catch (e) {
-    // Column already exists
-  }
-  try {
-    db.execSync('ALTER TABLE meal_templates ADD COLUMN isFavorite INTEGER DEFAULT 0');
-  } catch (e) {
-    // Column already exists
-  }
-
-  // Migration Phase 3 - Ajouter colonne steps (instructions de recette)
-  try {
-    db.execSync('ALTER TABLE meal_templates ADD COLUMN steps TEXT');
-  } catch (e) {
-    // Column already exists
-  }
 
   // Table Ingredients (Phase 3)
   db.execSync(`
@@ -382,6 +348,18 @@ export const initDatabase = async () => {
     CREATE INDEX IF NOT EXISTS habit_logs_date ON habit_logs (date);
     CREATE INDEX IF NOT EXISTS meals_week_day ON meals (week_start_date, day_of_week);
   `);
+};
+
+export const initDatabase = async () => {
+  const db = openDatabase();
+  const version = db.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+  if (version < BASE_SCHEMA_VERSION) {
+    db.withTransactionSync(() => {
+      migrateBaseSchema(db);
+      db.execSync(`PRAGMA user_version = ${BASE_SCHEMA_VERSION}`);
+    });
+  }
+
   await seedDefaultCategories(db);
   await seedDefaultUser(db);
 

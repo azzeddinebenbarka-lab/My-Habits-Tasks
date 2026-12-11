@@ -181,7 +181,7 @@ export default function GoalsScreen() {
 
   const handleSaveGoal = () => {
     if (!formTitle.trim()) {
-      Alert.alert('Erreur', 'Le titre est obligatoire');
+      Alert.alert(t('common.error'), t('forms.goalTitleRequired'));
       return;
     }
 
@@ -199,33 +199,38 @@ export default function GoalsScreen() {
       return;
     }
 
-    if (editingGoal) {
-      updateYearlyGoal(editingGoal.id, {
-        category: formCategory,
-        title: formTitle,
-        description: descriptionData,
-        target_value: target,
-        current_value: formCurrentValue,
-        unit: formUnit,
-        icon: formIcon,
-        color: categoryData?.color,
-        ...(shouldRecalculate && {
-          progress: target ? progress ?? 0 : editingGoal.is_completed ? 100 : 0,
-          is_completed: target ? Number(progress === 100) : editingGoal.is_completed,
-        }),
-      });
-    } else {
-      createYearlyGoal({
-        category: formCategory,
-        title: formTitle,
-        description: descriptionData,
-        target_value: target,
-        current_value: formCurrentValue,
-        unit: formUnit,
-        icon: formIcon,
-        color: categoryData?.color,
-        year: selectedYear,
-      });
+    try {
+      if (editingGoal) {
+        updateYearlyGoal(editingGoal.id, {
+          category: formCategory,
+          title: formTitle.trim(),
+          description: descriptionData,
+          target_value: target,
+          current_value: formCurrentValue,
+          unit: formUnit.trim(),
+          icon: formIcon,
+          color: categoryData?.color,
+          ...(shouldRecalculate && {
+            progress: target ? progress ?? 0 : editingGoal.is_completed ? 100 : 0,
+            is_completed: target ? Number(progress === 100) : editingGoal.is_completed,
+          }),
+        });
+      } else {
+        createYearlyGoal({
+          category: formCategory,
+          title: formTitle.trim(),
+          description: descriptionData,
+          target_value: target,
+          current_value: formCurrentValue,
+          unit: formUnit.trim(),
+          icon: formIcon,
+          color: categoryData?.color,
+          year: selectedYear,
+        });
+      }
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
     }
 
     loadGoals();

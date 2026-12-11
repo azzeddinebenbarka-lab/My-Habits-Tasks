@@ -126,12 +126,17 @@ export default function NewTaskScreen() {
     }
 
     const categoryId = generateId('cat_');
-    createCategory({
-      id: categoryId,
-      name: newCategoryName.trim(),
-      icon: newCategoryIcon,
-      color: newCategoryColor,
-    });
+    try {
+      createCategory({
+        id: categoryId,
+        name: newCategoryName.trim(),
+        icon: newCategoryIcon,
+        color: newCategoryColor,
+      });
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
 
     setCategories(getAllCategories());
     setSelectedCategory(categoryId);
@@ -156,11 +161,16 @@ export default function NewTaskScreen() {
       return;
     }
 
-    updateCategory(editingCategory.id, {
-      name: newCategoryName.trim(),
-      icon: newCategoryIcon,
-      color: newCategoryColor,
-    });
+    try {
+      updateCategory(editingCategory.id, {
+        name: newCategoryName.trim(),
+        icon: newCategoryIcon,
+        color: newCategoryColor,
+      });
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
 
     setCategories(getAllCategories());
     setShowCategoryModal(false);

@@ -35,15 +35,6 @@ export default function EditTaskScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { t } = useTranslation();
   const { theme } = useTheme();
-  const WEEK_DAYS = [
-    t('weekDaysShort.mon'),
-    t('weekDaysShort.tue'),
-    t('weekDaysShort.wed'),
-    t('weekDaysShort.thu'),
-    t('weekDaysShort.fri'),
-    t('weekDaysShort.sat'),
-    t('weekDaysShort.sun')
-  ];
 
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(new Date());
@@ -51,8 +42,6 @@ export default function EditTaskScreen() {
   const [duration, setDuration] = useState(30);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedDays, setSelectedDays] = useState<string[]>([]);
-  const [allDays, setAllDays] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [reminderEnabled, setReminderEnabled] = useState(false);
@@ -82,7 +71,7 @@ export default function EditTaskScreen() {
     const task = getTaskById(route.params.taskId);
     if (task) {
       setTitle(task.title);
-      setDate(new Date(`${task.due_date}T00:00:00`));
+      setDate(new Date(`${task.due_date.slice(0, 10)}T12:00:00`));
       if (task.due_time) {
         const [hours, minutes] = task.due_time.split(':');
         const timeDate = new Date();
@@ -91,8 +80,6 @@ export default function EditTaskScreen() {
       }
       setDuration(task.duration || 30);
       setSelectedCategory(task.category_id);
-      setSelectedDays(task.repeat_days || []);
-      setAllDays(!task.repeat_days || task.repeat_days.length === 0);
       const savedReminder = task.reminder_time ?? task.due_time;
       if (savedReminder) {
         const [hours, minutes] = savedReminder.split(':').map(Number);
@@ -112,17 +99,22 @@ export default function EditTaskScreen() {
 
   const handleCreateCategory = () => {
     if (!newCategoryName.trim()) {
-      Alert.alert(t('common.error'), 'Veuillez entrer un nom de catégorie');
+      Alert.alert(t('common.error'), t('newTask.categoryNameRequired'));
       return;
     }
 
     const categoryId = generateId('cat_');
-    createCategory({
-      id: categoryId,
-      name: newCategoryName.trim(),
-      icon: newCategoryIcon,
-      color: newCategoryColor,
-    });
+    try {
+      createCategory({
+        id: categoryId,
+        name: newCategoryName.trim(),
+        icon: newCategoryIcon,
+        color: newCategoryColor,
+      });
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
 
     loadCategories();
     setSelectedCategory(categoryId);
@@ -130,14 +122,6 @@ export default function EditTaskScreen() {
     setNewCategoryName('');
     setNewCategoryIcon('📁');
     setNewCategoryColor('#3B82F6');
-  };
-
-  const toggleDay = (day: string) => {
-    if (selectedDays.includes(day)) {
-      setSelectedDays(selectedDays.filter(d => d !== day));
-    } else {
-      setSelectedDays([...selectedDays, day]);
-    }
   };
 
   const handleSave = () => {
@@ -158,7 +142,6 @@ export default function EditTaskScreen() {
       due_time: formatTime(time),
       duration,
       category_id: selectedCategory,
-      repeat_days: allDays ? undefined : selectedDays,
       reminder_enabled: reminderEnabled,
       reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
       reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
@@ -176,7 +159,6 @@ export default function EditTaskScreen() {
           for (const occurrence of getTaskScope(task, wholeSeries)) {
             const changes = occurrence.id === task.id ? taskData : {
               ...taskData,
-              repeat_days: occurrence.repeat_days,
               due_date: shift === 0 ? occurrence.due_date :
                 new Date(dateKey(occurrence.due_date) + shift).toISOString().slice(0, 10),
             };
@@ -408,41 +390,6 @@ export default function EditTaskScreen() {
             </View>
           </View>
         </Modal>
-
-        {/* Repeat Days */}
-        <View style={dynamicStyles.section}>
-          <View style={dynamicStyles.sectionHeader}>
-            <Text style={dynamicStyles.sectionTitle}>{t('tasks.repeat')}</Text>
-            <TouchableOpacity onPress={() => setAllDays(!allDays)}>
-              <Text style={dynamicStyles.allDaysButton}>
-                {allDays ? 'Jours spécifiques' : t('tasks.allDays')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {!allDays && (
-            <View style={dynamicStyles.daysContainer}>
-              {WEEK_DAYS.map((day, index) => (
-                <TouchableOpacity
-                  key={day}
-                  style={[
-                    dynamicStyles.dayButton,
-                    selectedDays.includes(day) && dynamicStyles.dayButtonActive,
-                  ]}
-                  onPress={() => toggleDay(day)}
-                >
-                  <Text
-                    style={[
-                      dynamicStyles.dayText,
-                      selectedDays.includes(day) && dynamicStyles.dayTextActive,
-                    ]}
-                  >
-                    {day}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-        </View>
 
         {/* Reminder */}
         <View style={dynamicStyles.section}>
@@ -754,33 +701,6 @@ const styles = (theme: any) => StyleSheet.create({
   modalCreateText: {
     ...typography.bodyBold,
     color: '#FFFFFF',
-  },
-  daysContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  dayButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: theme.cardBackground,
-  },
-  dayButtonActive: {
-    backgroundColor: theme.primary,
-  },
-  dayText: {
-    ...typography.body,
-    color: theme.text,
-  },
-  dayTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  allDaysButton: {
-    ...typography.body,
-    color: theme.primary,
-    fontWeight: '600',
   },
   reminderRow: {
     flexDirection: 'row',

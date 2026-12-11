@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -50,7 +50,11 @@ export default function WeeklyChallengesScreen() {
     return () => { active = false; };
   }, [year]);
 
+  const savingChallenges = useRef(false);
+
   const persistCustomChallenges = async (challenges: CustomChallenge[]): Promise<boolean> => {
+    if (savingChallenges.current) return false;
+    savingChallenges.current = true;
     try {
       await saveCustomChallenges(challenges);
       setCustomChallenges(challenges);
@@ -59,6 +63,8 @@ export default function WeeklyChallengesScreen() {
       console.error('Error saving custom challenges:', error);
       Alert.alert(t('common.error'), t('weeklyChallenges.saveFailed'));
       return false;
+    } finally {
+      savingChallenges.current = false;
     }
   };
 
@@ -92,7 +98,7 @@ export default function WeeklyChallengesScreen() {
       return;
     }
     if (!formArabic.trim() || !formText.trim()) {
-      Alert.alert('Erreur', 'Veuillez remplir tous les champs');
+      Alert.alert(t('common.error'), t('forms.challengeTextRequired'));
       return;
     }
 
@@ -100,7 +106,7 @@ export default function WeeklyChallengesScreen() {
       weekNumber: weekNum,
       ar: formArabic.trim(),
       text: formText.trim(),
-      category: formCategory.trim() || 'Défi personnalisé',
+      category: formCategory.trim() || t('forms.customChallenge'),
     };
 
     const updated = editingChallenge

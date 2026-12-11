@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -54,12 +54,16 @@ export default function CategoriesScreen() {
     setShowAddModal(true);
   };
 
+  const savingCategory = useRef(false);
+
   const saveCategory = async () => {
+    if (savingCategory.current) return;
     if (!categoryName.trim()) {
       Alert.alert(t('common.error'), t('shopping.categoryNameRequired'));
       return;
     }
 
+    savingCategory.current = true;
     try {
       if (editingCategory) {
         await ShoppingDB.updateCategory(editingCategory.id, {
@@ -81,6 +85,8 @@ export default function CategoriesScreen() {
     } catch (error) {
       console.error('Error saving category:', error);
       Alert.alert(t('common.error'), t('shopping.categorySaveError'));
+    } finally {
+      savingCategory.current = false;
     }
   };
 

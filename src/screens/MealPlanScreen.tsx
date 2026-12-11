@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { typography } from '../theme';
-import { getMealsByWeek, createMeal, updateMeal, deleteMeal, copyRecurringMealsToWeek, copyWeekMeals, deleteMealsByDay, createMealTemplate, getMealTemplatesByType } from '../database';
+import { getDb, getMealsByWeek, createMeal, updateMeal, deleteMeal, copyRecurringMealsToWeek, copyWeekMeals, deleteMealsByDay, createMealTemplate, getMealTemplatesByType } from '../database';
 import { generateId, formatDate } from '../utils';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
@@ -82,42 +82,38 @@ export default function MealPlanScreen() {
   ];
 
   const handleAddMeal = () => {
-    if (!mealTitle.trim()) {
-      Alert.alert('Erreur', 'Veuillez entrer un titre');
+    const title = mealTitle.trim();
+    const description = mealDescription.trim();
+    if (!title) {
+      Alert.alert(t('common.error'), t('forms.mealNameRequired'));
       return;
     }
 
-    if (editingMeal) {
-      updateMeal(editingMeal.id, {
-        title: mealTitle,
-        description: mealDescription,
-        meal_type: selectedMealType,
-      });
-    } else {
-      // Créer le repas dans le planning
-      const title = mealTitle.trim();
-      const matching = getMealTemplatesByType(selectedMealType)
-        .filter(template => template.name.toLowerCase() === title.toLowerCase());
-      let templateId = matching.length === 1 ? matching[0].id : null;
-      if (!matching.length) {
-        templateId = generateId('meal_template_');
-        createMealTemplate({
-          id: templateId,
-          name: title,
-          meal_type: selectedMealType,
-          description: mealDescription.trim(),
+    const fields = { title, description, meal_type: selectedMealType, is_recurring: isRecurring ? 1 : 0 };
+    try {
+      if (editingMeal) {
+        updateMeal(editingMeal.id, fields);
+      } else {
+        getDb().withTransactionSync(() => {
+          const matching = getMealTemplatesByType(selectedMealType)
+            .filter(template => template.name.trim().toLowerCase() === title.toLowerCase());
+          let templateId = matching.length === 1 ? matching[0].id : null;
+          if (matching.length === 0) {
+            templateId = generateId('meal_template_');
+            createMealTemplate({ id: templateId, name: title, meal_type: selectedMealType, description });
+          }
+          createMeal({
+            ...fields,
+            id: generateId('meal_'),
+            day_of_week: selectedDay,
+            week_start_date: weekStartDate,
+            meal_template_id: templateId,
+          });
         });
       }
-      createMeal({
-        id: generateId('meal_'),
-        day_of_week: selectedDay,
-        meal_type: selectedMealType,
-        title,
-        description: mealDescription,
-        week_start_date: weekStartDate,
-        is_recurring: isRecurring ? 1 : 0,
-        meal_template_id: templateId,
-      });
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
     }
 
     loadMeals();
@@ -150,19 +146,6 @@ export default function MealPlanScreen() {
         break;
       }
     }
-    
-    // Créer un repas vide dans les templates
-    const emptyMealName = `Nouveau repas`;
-    createMealTemplate({
-      id: generateId('meal_template_'),
-      name: emptyMealName,
-      meal_type: selectedType,
-      description: 'Cliquez pour modifier',
-      calories: null,
-      prepTime: null,
-      image: null,
-      isFavorite: 0,
-    });
     
     // Ouvrir le modal de sélection avec le bon type
     setSelectedDayForMeal(dayIndex);

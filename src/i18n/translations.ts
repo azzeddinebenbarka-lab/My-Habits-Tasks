@@ -2,6 +2,19 @@ export type Language = 'fr' | 'en';
 
 export const translations = {
   fr: {
+    forms: {
+      saveFailed: 'Impossible d’enregistrer. Tes saisies sont conservées.',
+      habitReminderFailed: 'L’habitude est enregistrée. Certains rappels n’ont pas pu être mis à jour.',
+      habitUnavailable: 'Cette habitude est introuvable.',
+      mealNameRequired: 'Saisis le nom du repas.',
+      mealNumbersInvalid: 'Saisis un nombre entier positif ou nul pour les calories et la durée.',
+      itemNameRequired: 'Saisis le nom de l’article.',
+      goalTitleRequired: 'Saisis le titre de l’objectif.',
+      profileNameRequired: 'Saisis ton nom.',
+      profileLevelInvalid: 'Saisis un niveau entier supérieur ou égal à 1.',
+      challengeTextRequired: 'Saisis les deux textes du défi.',
+      customChallenge: 'Défi personnalisé',
+    },
     common: {
       cancel: 'Annuler',
       save: 'Enregistrer',
@@ -630,6 +643,19 @@ export const translations = {
     },
   },
   en: {
+    forms: {
+      saveFailed: 'Could not save. Your entries are still available.',
+      habitReminderFailed: 'The habit was saved. Some reminders could not be updated.',
+      habitUnavailable: 'This habit could not be found.',
+      mealNameRequired: 'Enter a meal name.',
+      mealNumbersInvalid: 'Enter a nonnegative whole number for calories and prep time.',
+      itemNameRequired: 'Enter an item name.',
+      goalTitleRequired: 'Enter a goal title.',
+      profileNameRequired: 'Enter your name.',
+      profileLevelInvalid: 'Enter a whole-number level of at least 1.',
+      challengeTextRequired: 'Enter both challenge texts.',
+      customChallenge: 'Custom challenge',
+    },
     common: {
       cancel: 'Cancel',
       save: 'Save',

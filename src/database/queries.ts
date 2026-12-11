@@ -520,6 +520,10 @@ export const updateMeal = (id: string, meal: Partial<any>) => {
     updates.push('meal_type = ?');
     values.push(meal.meal_type);
   }
+  if (meal.is_recurring !== undefined) {
+    updates.push('is_recurring = ?');
+    values.push(meal.is_recurring);
+  }
   
   if (updates.length > 0) {
     values.push(id);
@@ -941,9 +945,10 @@ export const createYearlyGoal = (goal: {
   year: number;
 }): number => {
   const db = getDb();
+  const progress = calculateGoalProgress(goal.current_value ?? '0', goal.target_value ?? '') ?? 0;
   return db.runSync(
-    `INSERT INTO yearly_goals (category, title, description, target_value, current_value, unit, icon, color, year, created_at, updated_at) 
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO yearly_goals (category, title, description, target_value, current_value, unit, icon, color, year, created_at, updated_at, progress, is_completed)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       goal.category,
       goal.title,
@@ -956,6 +961,8 @@ export const createYearlyGoal = (goal: {
       goal.year,
       new Date().toISOString(),
       new Date().toISOString(),
+      progress,
+      Number(progress === 100),
     ]
   ).lastInsertRowId;
 };

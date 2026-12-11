@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,13 +13,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { colors, typography, categoryColors } from '../theme';
 import { getHabitById, updateHabit } from '../database';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
-import { notificationService } from '../services/notificationService';
+import { getHabitWeekday } from '../utils/habitSchedule';
+import { getHabitReminderPlan, notificationService } from '../services/notificationService';
 
 type RouteProps = RouteProp<RootStackParamList, 'EditHabit'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'EditHabit'>;
@@ -56,6 +57,8 @@ export default function EditHabitScreen() {
     { value: 'sunday', label: t('weekDaysShort.sun') },
   ];
   const [title, setTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [emoji, setEmoji] = useState('📚');
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
   const [allDays, setAllDays] = useState(true);
@@ -75,11 +78,15 @@ export default function EditHabitScreen() {
       setTitle(habit.title);
       setEmoji(habit.emoji);
       setSelectedColor(habit.color);
-      setSelectedDays(habit.repeat_days || []);
+      const weekdays = new Set(habit.repeat_days?.map(getHabitWeekday));
+      setSelectedDays(DAYS.filter((_, index) => weekdays.has((index + 1) % 7)).map(day => day.value));
       setAllDays(!habit.repeat_days || habit.repeat_days.length === 0);
       // Charger les reminders
       if (habit.reminders && habit.reminders.length > 0) {
-        setReminders(habit.reminders);
+        setReminders([...new Set(habit.reminders.flatMap(time => {
+          const plan = getHabitReminderPlan(time);
+          return plan ? [plan.time] : [];
+        }))].sort());
       }
     }
   };
@@ -137,27 +144,25 @@ export default function EditHabitScreen() {
     setReminders(reminders.filter((_, i) => i !== index));
   };
 
-  const handleTimeChange = (event: any, selectedDate?: Date) => {
-    if (Platform.OS === 'android') {
+  const confirmReminderTime = (selectedDate: Date) => {
+    const hour = String(selectedDate.getHours()).padStart(2, '0');
+    const minute = String(selectedDate.getMinutes()).padStart(2, '0');
+    const newTime = `${hour}:${minute}`;
+    setReminders(current => {
+      const remaining = current.filter((_, index) => index !== editingReminderIndex);
+      return [...new Set([...remaining, newTime])].sort();
+    });
+    setShowTimePicker(false);
+    setEditingReminderIndex(null);
+  };
+
+  const handleTimeChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
+    if (Platform.OS === 'ios') {
+      if (selectedDate) setTempTime(selectedDate);
+    } else if (event.type === 'set' && selectedDate) {
+      confirmReminderTime(selectedDate);
+    } else {
       setShowTimePicker(false);
-    }
-
-    if (selectedDate) {
-      const hours = selectedDate.getHours().toString().padStart(2, '0');
-      const minutes = selectedDate.getMinutes().toString().padStart(2, '0');
-      const timeString = `${hours}:${minutes}`;
-
-      if (editingReminderIndex !== null) {
-        const newReminders = [...reminders];
-        newReminders[editingReminderIndex] = timeString;
-        setReminders(newReminders);
-      } else {
-        setReminders([...reminders, timeString]);
-      }
-
-      if (Platform.OS === 'ios') {
-        setShowTimePicker(false);
-      }
       setEditingReminderIndex(null);
     }
   };
@@ -168,6 +173,7 @@ export default function EditHabitScreen() {
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
     if (!title.trim()) {
       Alert.alert(t('common.error'), t('habits.enterName'));
       return;
@@ -180,6 +186,10 @@ export default function EditHabitScreen() {
 
     const habitId = route.params.habitId;
     const previous = getHabitById(habitId);
+    if (!previous) {
+      Alert.alert(t('common.error'), t('forms.habitUnavailable'));
+      return;
+    }
     const habitData = {
       title: title.trim(),
       emoji,
@@ -189,24 +199,35 @@ export default function EditHabitScreen() {
       reminders: reminders.length > 0 ? reminders : undefined,
     };
 
-    updateHabit(habitId, habitData);
-
-    for (const oldTime of previous?.reminders ?? []) {
-      await notificationService.cancelNotification(`habit_${habitId}_${oldTime}`);
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      updateHabit(habitId, habitData);
+    } catch {
+      savingRef.current = false;
+      setSaving(false);
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
     }
 
-    // Programmer les nouvelles notifications
-    if (reminders.length > 0) {
-      for (const time of reminders) {
-        await notificationService.scheduleHabitReminder(
-          route.params.habitId,
-          title.trim(),
-          time,
-          habitData.repeat_days
-        );
+    let reminderFailed = false;
+
+    for (const rawTime of previous.reminders ?? []) {
+      const time = getHabitReminderPlan(rawTime)?.time ?? rawTime;
+      if (reminders.includes(time)) continue;
+      try {
+        await notificationService.cancelNotification(`habit_${habitId}_${time}`);
+      } catch {
+        reminderFailed = true;
       }
     }
 
+    for (const time of reminders) {
+      const scheduled = await notificationService.scheduleHabitReminder(habitId, habitData.title, time, habitData.repeat_days)
+        .catch(() => false);
+      if (!scheduled) reminderFailed = true;
+    }
+    if (reminderFailed) Alert.alert(t('common.error'), t('forms.habitReminderFailed'));
     navigation.goBack();
   };
 
@@ -216,11 +237,12 @@ export default function EditHabitScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} disabled={saving}>
           <Text style={dynamicStyles.cancelButton}>{t('common.cancel')}</Text>
         </TouchableOpacity>
         <Text style={dynamicStyles.headerTitle}>Modifier l'habitude</Text>
-        <TouchableOpacity onPress={handleSave}>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ busy: saving, disabled: saving }}
+          onPress={handleSave} disabled={saving}>
           <Text style={dynamicStyles.addButton}>{t('common.save')}</Text>
         </TouchableOpacity>
       </View>
@@ -322,7 +344,7 @@ export default function EditHabitScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[dynamicStyles.timePickerButton, dynamicStyles.confirmButton]}
-                    onPress={() => handleTimeChange({}, tempTime)}
+                    onPress={() => confirmReminderTime(tempTime)}
                   >
                     <Text style={dynamicStyles.confirmButtonText}>{t('common.confirm')}</Text>
                   </TouchableOpacity>

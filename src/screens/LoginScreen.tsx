@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Image,
@@ -25,13 +25,16 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const profiles = authService.getProfiles();
 
+  const openingProfile = useRef(false);
+
   const handleOpenProfile = async (id?: string) => {
-    if (busy) return;
+    if (openingProfile.current) return;
     if (!id && !name.trim()) {
       Alert.alert(t('common.error'), t('auth.fillAllFields'));
       return;
     }
 
+    openingProfile.current = true;
     setBusy(true);
     try {
       if (id) await authService.openProfile(id);
@@ -40,6 +43,7 @@ export default function LoginScreen() {
       console.error('Error opening local profile:', error);
       Alert.alert(t('common.error'), t('auth.openProfileError'));
     } finally {
+      openingProfile.current = false;
       setBusy(false);
     }
   };

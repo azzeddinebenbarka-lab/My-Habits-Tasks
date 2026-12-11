@@ -127,7 +127,12 @@ export default function NotesScreen() {
       updated_at: new Date().toISOString(),
     };
     
-    createNote(note);
+    try {
+      createNote(note);
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
     loadNotes();
     setNewTitle('');
     setNewContent('');
@@ -153,6 +158,7 @@ export default function NotesScreen() {
   };
 
   const saveEdit = () => {
+    if (!editingId) return;
     if (!newTitle.trim() && !newContent.trim()) {
       Alert.alert(t('common.error'), t('notes.enterContent'));
       return;
@@ -168,7 +174,12 @@ export default function NotesScreen() {
       updated_at: new Date().toISOString(),
     };
 
-    updateNote(editingId!, updatedNote);
+    try {
+      updateNote(editingId, updatedNote);
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
     loadNotes();
     
     setEditingId(null);

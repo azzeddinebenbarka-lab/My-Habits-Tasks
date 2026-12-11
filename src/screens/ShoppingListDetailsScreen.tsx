@@ -288,10 +288,17 @@ export default function ShoppingListDetailsScreen() {
     }
   };
 
+  const savingShoppingForm = useRef(false);
+
   const addItem = async (text?: string) => {
-    const itemText = text || inputText;
-    if (!itemText.trim()) return;
-    
+    if (savingShoppingForm.current) return;
+    const itemText = (text ?? inputText).trim();
+    if (!itemText) {
+      Alert.alert(t('common.error'), t('forms.itemNameRequired'));
+      return;
+    }
+
+    savingShoppingForm.current = true;
     try {
       await ShoppingDB.insertItem({
         listId,
@@ -309,7 +316,9 @@ export default function ShoppingListDetailsScreen() {
       await loadData();
     } catch (error) {
       console.error('Error adding item:', error);
-      Alert.alert(t('common.error'), 'Failed to add item');
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+    } finally {
+      savingShoppingForm.current = false;
     }
   };
 
@@ -370,15 +379,23 @@ export default function ShoppingListDetailsScreen() {
   };
 
   const saveListName = async () => {
-    if (tempListName.trim()) {
-      try {
-        await ShoppingDB.updateList(listId, { name: tempListName.trim() });
-        setListName(tempListName.trim());
-      } catch (error) {
-        console.error('Error updating list name:', error);
-      }
+    if (savingShoppingForm.current) return;
+    const name = tempListName.trim();
+    if (!name) {
+      Alert.alert(t('common.error'), t('shopping.enterListName'));
+      return;
     }
-    setEditingName(false);
+
+    savingShoppingForm.current = true;
+    try {
+      await ShoppingDB.updateList(listId, { name });
+      setListName(name);
+      setEditingName(false);
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+    } finally {
+      savingShoppingForm.current = false;
+    }
   };
 
   const cancelEditingName = () => {
@@ -392,11 +409,13 @@ export default function ShoppingListDetailsScreen() {
   };
 
   const saveAsTemplate = async () => {
+    if (savingShoppingForm.current) return;
     if (!templateName.trim()) {
       Alert.alert(t('common.error'), t('shopping.templateNameRequired'));
       return;
     }
 
+    savingShoppingForm.current = true;
     try {
       await ShoppingDB.saveListAsTemplate(listId, templateName.trim(), templateIcon, templateColor);
       setShowSaveAsTemplateModal(false);
@@ -404,6 +423,8 @@ export default function ShoppingListDetailsScreen() {
     } catch (error) {
       console.error('Error saving template:', error);
       Alert.alert(t('common.error'), t('shopping.templateSaveError'));
+    } finally {
+      savingShoppingForm.current = false;
     }
   };
 
@@ -425,16 +446,24 @@ export default function ShoppingListDetailsScreen() {
   };
 
   const saveEditItem = async () => {
-    if (!editItemText.trim() || !editingItem) return;
-    
-    try {
-      await ShoppingDB.updateItem(editingItem.id, { text: editItemText.trim() });
-      await loadData();
-    } catch (error) {
-      console.error('Error updating item:', error);
+    if (!editingItem || savingShoppingForm.current) return;
+    const text = editItemText.trim();
+    if (!text) {
+      Alert.alert(t('common.error'), t('forms.itemNameRequired'));
+      return;
     }
-    setEditingItem(null);
-    setEditItemText('');
+
+    savingShoppingForm.current = true;
+    try {
+      await ShoppingDB.updateItem(editingItem.id, { text });
+      setEditingItem(null);
+      setEditItemText('');
+      await loadData();
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+    } finally {
+      savingShoppingForm.current = false;
+    }
   };
 
   const cancelEditItem = () => {

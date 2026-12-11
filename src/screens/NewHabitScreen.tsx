@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { colors, typography, categoryColors } from '../theme';
 import { createHabit } from '../database';
 import { generateId, formatDate } from '../utils';
@@ -54,6 +54,8 @@ export default function NewHabitScreen() {
     { value: 'sunday', label: t('weekDaysShort.sun') },
   ];
   const [title, setTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [emoji, setEmoji] = useState('📚');
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
   const [allDays, setAllDays] = useState(true);
@@ -116,31 +118,26 @@ export default function NewHabitScreen() {
     setReminders(reminders.filter((_, i) => i !== index));
   };
 
-  const handleTimeChange = (event: any, selectedDate?: Date) => {
-    if (Platform.OS === 'android') {
+  const confirmReminderTime = (selectedDate: Date) => {
+    const hour = String(selectedDate.getHours()).padStart(2, '0');
+    const minute = String(selectedDate.getMinutes()).padStart(2, '0');
+    const newTime = `${hour}:${minute}`;
+    setReminders(current => {
+      const remaining = current.filter((_, index) => index !== editingReminderIndex);
+      return [...new Set([...remaining, newTime])].sort();
+    });
+    setShowTimePicker(false);
+    setEditingReminderIndex(null);
+  };
+
+  const handleTimeChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
+    if (Platform.OS === 'ios') {
+      if (selectedDate) setTempTime(selectedDate);
+    } else if (event.type === 'set' && selectedDate) {
+      confirmReminderTime(selectedDate);
+    } else {
       setShowTimePicker(false);
-    }
-
-    if (selectedDate) {
-      const hours = selectedDate.getHours().toString().padStart(2, '0');
-      const minutes = selectedDate.getMinutes().toString().padStart(2, '0');
-      const timeString = `${hours}:${minutes}`;
-
-      if (editingReminderIndex !== null) {
-        // Modifier un rappel existant
-        const newReminders = [...reminders];
-        newReminders[editingReminderIndex] = timeString;
-        setReminders(newReminders);
-      } else {
-        // Ajouter un nouveau rappel
-        if (!reminders.includes(timeString)) {
-          setReminders([...reminders, timeString]);
-        }
-      }
-
-      if (Platform.OS === 'ios') {
-        setShowTimePicker(false);
-      }
+      setEditingReminderIndex(null);
     }
   };
 
@@ -150,6 +147,7 @@ export default function NewHabitScreen() {
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
     if (!title.trim()) {
       Alert.alert(t('common.error'), t('habits.enterName'));
       return;
@@ -172,12 +170,25 @@ export default function NewHabitScreen() {
       start_date: formatDate(new Date()),
     };
 
-    createHabit(habit);
-
-    for (const time of reminders) {
-      await notificationService.scheduleHabitReminder(habitId, habit.title, time, habit.repeat_days);
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      createHabit(habit);
+    } catch {
+      savingRef.current = false;
+      setSaving(false);
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
     }
 
+    let reminderFailed = false;
+
+    for (const time of reminders) {
+      const scheduled = await notificationService.scheduleHabitReminder(habitId, habit.title, time, habit.repeat_days)
+        .catch(() => false);
+      if (!scheduled) reminderFailed = true;
+    }
+    if (reminderFailed) Alert.alert(t('common.error'), t('forms.habitReminderFailed'));
     navigation.goBack();
   };
 
@@ -187,11 +198,12 @@ export default function NewHabitScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} disabled={saving}>
           <Text style={dynamicStyles.cancelButton}>{t('newHabit.cancel')}</Text>
         </TouchableOpacity>
         <Text style={dynamicStyles.headerTitle}>{t('newHabit.title')}</Text>
-        <TouchableOpacity onPress={handleSave}>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ busy: saving, disabled: saving }}
+          onPress={handleSave} disabled={saving}>
           <Text style={dynamicStyles.addButton}>{t('newHabit.add')}</Text>
         </TouchableOpacity>
       </View>
@@ -292,7 +304,7 @@ export default function NewHabitScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[dynamicStyles.timePickerButton, dynamicStyles.confirmButton]}
-                    onPress={() => handleTimeChange({}, tempTime)}
+                    onPress={() => confirmReminderTime(tempTime)}
                   >
                     <Text style={dynamicStyles.confirmButtonText}>{t('common.confirm')}</Text>
                   </TouchableOpacity>

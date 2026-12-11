@@ -116,7 +116,13 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
 
   const handleCreateNewMeal = () => {
     if (!newMealName.trim()) {
-      Alert.alert('Erreur', 'Veuillez entrer un nom de repas');
+      Alert.alert(t('common.error'), t('forms.mealNameRequired'));
+      return;
+    }
+    const calories = newMealCalories.trim();
+    const prepTime = newMealPrepTime.trim();
+    if ([calories, prepTime].some(value => value && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))))) {
+      Alert.alert(t('common.error'), t('forms.mealNumbersInvalid'));
       return;
     }
 
@@ -125,13 +131,18 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
       name: newMealName.trim(),
       meal_type: mealType,
       description: newMealDescription.trim(),
-      calories: newMealCalories ? parseInt(newMealCalories) : null,
-      prepTime: newMealPrepTime ? parseInt(newMealPrepTime) : null,
+      calories: calories ? Number(calories) : null,
+      prepTime: prepTime ? Number(prepTime) : null,
       image: newMealImage.trim() || null,
       isFavorite: 0,
     };
 
-    createMealTemplate(newMeal);
+    try {
+      createMealTemplate(newMeal);
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
     setNewMealName('');
     setNewMealDescription('');
     setNewMealCalories('');

@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../contexts/ThemeContext';
+import { useTranslation } from '../i18n';
 import { typography } from '../theme';
 import {
   getIngredientsByMealTemplate,
@@ -43,6 +44,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
   onUpdate,
 }) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'info' | 'ingredients' | 'steps' | 'photos' | 'tags'>('info');
   const [ingredients, setIngredients] = useState<any[]>([]);
   const [photos, setPhotos] = useState<any[]>([]);
@@ -59,6 +61,15 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
   // Step form
   const [newStep, setNewStep] = useState('');
   const [editingStepIndex, setEditingStepIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setNewIngredientName('');
+    setNewIngredientQuantity('');
+    setNewIngredientUnit('');
+    setShowIngredientForm(false);
+    setNewStep('');
+    setEditingStepIndex(null);
+  }, [visible, mealTemplate?.id]);
 
   useEffect(() => {
     if (visible && mealTemplate) {
@@ -108,7 +119,12 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
       unit: newIngredientUnit.trim(),
     };
 
-    createIngredient(ingredient);
+    try {
+      createIngredient(ingredient);
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
     setNewIngredientName('');
     setNewIngredientQuantity('');
     setNewIngredientUnit('');
@@ -144,8 +160,13 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
       ? steps.map((s, i) => i === editingStepIndex ? newStep.trim() : s)
       : [...steps, newStep.trim()];
 
+    try {
+      updateMealTemplate(mealTemplate.id, { steps: JSON.stringify(updatedSteps) });
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
+    }
     setSteps(updatedSteps);
-    updateMealTemplate(mealTemplate.id, { steps: JSON.stringify(updatedSteps) });
     setNewStep('');
     setEditingStepIndex(null);
     onUpdate?.();

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
   View,
   Text,
@@ -35,6 +35,7 @@ export default function ProfileScreen() {
   const dynamicStyles = styles(theme);
 
   const [userName, setUserName] = useState('');
+  const savingProfile = useRef(false);
   const [userLevel, setUserLevel] = useState('');
   const [email, setEmail] = useState('');
   const [bio, setBio] = useState('');
@@ -142,12 +143,25 @@ export default function ProfileScreen() {
   };
 
   const saveProfile = async () => {
+    if (savingProfile.current) return;
+    const name = userName.trim();
+    const level = Number(userLevel);
+    if (!name) {
+      Alert.alert(t('common.error'), t('forms.profileNameRequired'));
+      return;
+    }
+    if (!/^\d+$/.test(userLevel.trim()) || !Number.isSafeInteger(level) || level < 1) {
+      Alert.alert(t('common.error'), t('forms.profileLevelInvalid'));
+      return;
+    }
+
+    savingProfile.current = true;
     try {
-      await authService.updateCurrentProfile(userName, email);
+      await authService.updateCurrentProfile(name, email.trim());
       // Mettre à jour le nom et le niveau dans la base de données
       updateUserProfile({
-        name: userName,
-        level: parseInt(userLevel) || 1,
+        name,
+        level,
       });
 
       // Sauvegarder les préférences additionnelles
@@ -173,6 +187,8 @@ export default function ProfileScreen() {
         t('profile.error'),
         t('profile.saveError')
       );
+    } finally {
+      savingProfile.current = false;
     }
   };
 

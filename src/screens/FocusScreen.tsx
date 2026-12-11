@@ -57,7 +57,11 @@ export default function FocusScreen() {
   };
 
   const handleMinutesSubmit = () => {
-    const minutes = parseInt(editMinutes) || 1;
+    const minutes = Number(editMinutes);
+    if (!editMinutes || !Number.isSafeInteger(minutes) || minutes < 1) {
+      setIsEditing(false);
+      return;
+    }
     const clampedMinutes = Math.max(1, Math.min(minutes, 180)); // Entre 1 et 180 minutes
     updateTimer(focusTimerService.changeDuration(clampedMinutes * 60));
     setIsEditing(false);

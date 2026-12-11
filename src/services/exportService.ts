@@ -212,21 +212,16 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
 
 export const exportAllData = async (): Promise<boolean> => {
   try {
+    if (!(await Sharing.isAvailableAsync())) return false;
     const exportData = await gatherBackupData();
     const jsonString = JSON.stringify(exportData, null, 2);
-    const fileName = `my_habits_tasks_backup_${new Date().toISOString().split('T')[0]}.json`;
+    const fileName = `my_habits_tasks_backup_${generateId()}.json`;
     const file = new File(Paths.cache, fileName);
     
     await file.create();
     await file.write(jsonString);
     
-    // Share the file
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(file.uri, {
-        mimeType: 'application/json',
-        dialogTitle: 'Exporter toutes les données',
-      });
-    }
+    await Sharing.shareAsync(file.uri, { mimeType: 'application/json' });
     
     return true;
   } catch (error) {
@@ -237,7 +232,7 @@ export const exportAllData = async (): Promise<boolean> => {
 
 const clearCoreData = (data: CompleteExportData): void => {
   const db = getDb();
-  db.execSync('DELETE FROM habit_logs; DELETE FROM tasks; DELETE FROM habits; DELETE FROM categories; DELETE FROM notes;');
+  db.execSync('DELETE FROM habit_logs; DELETE FROM weekly_task_carryovers; DELETE FROM tasks; DELETE FROM habits; DELETE FROM categories; DELETE FROM notes;');
 
   if (data.version === '3.0') {
     db.execSync('DELETE FROM meals; DELETE FROM yearly_goals;');
@@ -441,7 +436,6 @@ const restoreCoreData = (data: CompleteExportData): void => {
     db.runSync('INSERT INTO weekly_goal_focus (week_start, goal_id) VALUES (?, ?)', [entry.week_start, goalId]);
   }
   if (data.weeklyCarryovers) {
-    db.runSync('DELETE FROM weekly_task_carryovers');
     for (const entry of data.weeklyCarryovers) {
       db.runSync(`INSERT INTO weekly_task_carryovers (week_start, task_id, title, original_date, next_date)
         VALUES (?, ?, ?, ?, ?)`, [entry.week_start, entry.task_id, entry.title, entry.original_date, entry.next_date]);
@@ -506,7 +500,9 @@ export const importData = async (): Promise<boolean> => {
     }
 
     // Read the file
-    const file = new File(result.assets[0].uri);
+    const asset = result.assets[0];
+    if (!asset) throw new Error('No backup file selected');
+    const file = new File(asset.uri);
     const fileContent = await file.text();
     return await restoreData(parseBackup(fileContent));
   } catch (error) {
@@ -587,88 +583,83 @@ export const importList = async (): Promise<boolean> => {
   }
 };
 
-// Create automatic backup (includes ALL app data)
-export const createAutoBackup = async (): Promise<boolean> => {
+const backupDirectory = () => new Directory(Paths.document, 'backups');
+const isBackupFileName = (name: string) => /^(?:auto_backup_\d+|shopping_backup_[\w.-]+)\.json$/.test(name);
+const backupTimestamp = (name: string) => Number(/^auto_backup_(\d+)\.json$/.exec(name)?.[1] ?? 0);
+let backupInProgress: Promise<boolean> | undefined;
+
+const saveLocalBackup = async (): Promise<boolean> => {
+  let pending: File | undefined;
   try {
-    const exportData = await gatherBackupData();
-    const jsonData = JSON.stringify(exportData, null, 2);
-    const timestamp = new Date().getTime();
-    const fileName = `auto_backup_${timestamp}.json`;
-    const file = new File(Paths.cache, fileName);
-    
-    await file.create();
-    await file.write(jsonData);
-    
-    // Keep only last 5 backups
+    const json = JSON.stringify(await gatherBackupData(), null, 2);
+    const directory = backupDirectory();
+    directory.create({ idempotent: true, intermediates: true });
+
+    let timestamp = Date.now();
+    let file = new File(directory, `auto_backup_${timestamp}.json`);
+    while (file.exists) {
+      file = new File(directory, `auto_backup_${++timestamp}.json`);
+    }
+    pending = new File(directory, `auto_backup_${timestamp}.partial`);
+    pending.create({ overwrite: true });
+    pending.write(json);
+    pending.move(file);
+    pending = undefined;
+
     await cleanOldBackups();
-    
     return true;
   } catch (error) {
-    console.error('Error creating auto backup:', error);
+    console.error('Error creating local backup:', error);
+    try {
+      if (pending?.exists) pending.delete();
+    } catch (cleanupError) {
+      console.error('Error removing incomplete backup:', cleanupError);
+    }
     return false;
   }
 };
 
-// Clean old backup files (keep only 5 most recent)
+export const createAutoBackup = (): Promise<boolean> => {
+  backupInProgress ??= saveLocalBackup().finally(() => { backupInProgress = undefined; });
+  return backupInProgress;
+};
+
 export const cleanOldBackups = async (): Promise<void> => {
   try {
-    const directory = new Directory(Paths.cache);
-    const files = directory.list();
-    
-    const backupFiles = files
-      .filter((f): f is File => f instanceof File && f.name.startsWith('auto_backup_'))
-      .sort((a, b) => {
-        const timeA = parseInt(a.name.replace('auto_backup_', '').replace('.json', ''));
-        const timeB = parseInt(b.name.replace('auto_backup_', '').replace('.json', ''));
-        return timeB - timeA;
-      });
-    
-    // Delete backups beyond the 5 most recent
-    for (let i = 5; i < backupFiles.length; i++) {
-      await backupFiles[i].delete();
-    }
+    const directory = backupDirectory();
+    if (!directory.exists) return;
+    const backups = directory.list()
+      .filter((entry): entry is File => entry instanceof File && backupTimestamp(entry.name) > 0)
+      .sort((a, b) => backupTimestamp(b.name) - backupTimestamp(a.name));
+    for (const backup of backups.slice(5)) backup.delete();
   } catch (error) {
     console.error('Error cleaning backups:', error);
   }
 };
 
-// Get list of backup files
 export const getBackupFiles = async (): Promise<string[]> => {
-  try {
-    const directory = new Directory(Paths.cache);
-    const files = directory.list();
-    
-    return files
-      .filter((f): f is File => 
-        f instanceof File && 
-        (f.name.startsWith('auto_backup_') || f.name.startsWith('shopping_backup_'))
-      )
-      .map(f => f.name)
-      .sort((a, b) => {
-        // Trier par date (plus récent en premier)
-        const getTime = (name: string) => {
-          if (name.startsWith('auto_backup_')) {
-            return parseInt(name.replace('auto_backup_', '').replace('.json', ''));
-          }
-          return 0;
-        };
-        return getTime(b) - getTime(a);
-      });
-  } catch (error) {
-    console.error('Error getting backups:', error);
-    return [];
+  const names = new Set<string>();
+  for (const directory of [backupDirectory(), new Directory(Paths.cache)]) {
+    try {
+      if (!directory.exists) continue;
+      for (const entry of directory.list()) {
+        if (entry instanceof File && isBackupFileName(entry.name)) names.add(entry.name);
+      }
+    } catch (error) {
+      console.error('Error listing backups:', error);
+    }
   }
+  return [...names].sort((a, b) => backupTimestamp(b) - backupTimestamp(a) || b.localeCompare(a));
 };
 
-// Import from specific backup file (supports both old and new format)
 export const importFromBackup = async (fileName: string): Promise<boolean> => {
   try {
-    const file = new File(Paths.cache, fileName);
-    const fileContent = await file.text();
-    return await restoreData(parseBackup(fileContent));
+    if (!isBackupFileName(fileName)) return false;
+    const stored = new File(backupDirectory(), fileName);
+    const file = stored.exists ? stored : new File(Paths.cache, fileName);
+    return await restoreData(parseBackup(await file.text()));
   } catch (error) {
     console.error('Error importing from backup:', error);
     return false;
   }
 };
-

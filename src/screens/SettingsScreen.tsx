@@ -129,9 +129,10 @@ export default function SettingsScreen() {
               setIsImporting(true);
               const success = await importData();
               if (success) {
+                const warning = await refreshRestoredReminders();
                 Alert.alert(
                   t('settings.importSuccess'),
-                  t('settings.importSuccessMsg') + '\n\n' + t('settings.appWillRestart'),
+                  [t('settings.importSuccessMsg'), warning, t('settings.appWillRestart')].filter(Boolean).join('\n\n'),
                   [
                     {
                       text: 'OK',
@@ -184,9 +185,10 @@ export default function SettingsScreen() {
               setIsImporting(true);
               const success = await importFromBackup(fileName);
               if (success) {
+                const warning = await refreshRestoredReminders();
                 Alert.alert(
                   t('settings.importSuccess'),
-                  t('settings.backupRestored')
+                  [t('settings.backupRestored'), warning].filter(Boolean).join('\n\n')
                 );
               } else {
                 Alert.alert(
@@ -207,6 +209,17 @@ export default function SettingsScreen() {
         },
       ]
     );
+  };
+
+  const refreshRestoredReminders = async (): Promise<string> => {
+    if (!notificationService.areRemindersEnabled()) return '';
+    try {
+      await syncAllNotifications();
+      return '';
+    } catch (error) {
+      console.error('Error refreshing restored reminders:', error);
+      return t('settings.restoreReminderWarning');
+    }
   };
 
   const handleCreateBackup = async () => {

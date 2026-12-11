@@ -264,32 +264,30 @@ const clearCoreData = (data: CompleteExportData): void => {
 
 export const exportList = async (listId: string): Promise<boolean> => {
   try {
+    if (!(await Sharing.isAvailableAsync())) return false;
     const list = await ShoppingDB.getListById(listId);
     if (!list) throw new Error('List not found');
     
     const items = await ShoppingDB.getItemsByListId(listId);
     
+    const categories = await ShoppingDB.getAllCategories();
+    const categoryIds = new Set(items.map(item => item.categoryId));
     const exportData = {
       version: '1.0',
       exportDate: new Date().toISOString(),
       list,
       items,
+      categories: categories.filter(category => categoryIds.has(category.id)),
     };
     
     const jsonString = JSON.stringify(exportData, null, 2);
-    const fileName = `${list.name.replace(/[^a-z0-9]/gi, '_')}_${new Date().toISOString().split('T')[0]}.json`;
+    const fileName = `${list.name.replace(/[^a-z0-9]/gi, '_').slice(0, 48)}_${generateId()}.json`;
     const file = new File(Paths.cache, fileName);
     
     await file.create();
     await file.write(jsonString);
     
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(file.uri, {
-        mimeType: 'application/json',
-        dialogTitle: 'Partager la liste',
-      });
-    }
-    
+    await Sharing.shareAsync(file.uri, { mimeType: 'application/json' });
     return true;
   } catch (error) {
     console.error('Error exporting list:', error);
@@ -528,75 +526,55 @@ export const importData = async (): Promise<boolean> => {
   }
 };
 
-// Import single list from JSON file
 export const importList = async (): Promise<boolean> => {
-  try {
-    // Pick a file
-    const result = await DocumentPicker.getDocumentAsync({
-      type: 'application/json',
-      copyToCacheDirectory: true,
-    });
+  const result = await DocumentPicker.getDocumentAsync({
+    type: 'application/json',
+    copyToCacheDirectory: true,
+  });
+  if (result.canceled) return false;
 
-    console.log('📄 DocumentPicker result:', JSON.stringify(result));
-
-    if (result.canceled) {
-      console.log('❌ User cancelled import');
-      return false;
-    }
-
-    if (!result.assets || result.assets.length === 0) {
-      console.error('❌ No assets in result');
-      throw new Error('No file selected');
-    }
-
-    const fileUri = result.assets[0].uri;
-    console.log('📁 File URI:', fileUri);
-
-    // Read the file
-    const file = new File(fileUri);
-    const fileContent = await file.text();
-    console.log('📝 File content length:', fileContent.length);
-    
-    const importData = JSON.parse(fileContent);
-    console.log('📊 Import data structure:', Object.keys(importData));
-    
-    if (!importData.list || !importData.items) {
-      console.error('❌ Invalid list file structure');
-      throw new Error('Invalid list file - missing list or items');
-    }
-    
-    console.log('✅ Creating new list:', importData.list.name);
-    
-    // Create new list
-    const newList = await ShoppingDB.insertList({
-      name: importData.list.name,
-      itemsCount: 0,
-      completedCount: 0,
-      color: importData.list.color || '#3B82F6',
-      budget: importData.list.budget || 0,
-      totalPrice: 0,
-    });
-    
-    console.log('✅ List created with ID:', newList.id);
-    
-    // Import items
-    for (const item of importData.items) {
-      await ShoppingDB.insertItem({
-        listId: newList.id,
-        text: item.text,
-        checked: 0,
-        categoryId: item.categoryId,
-        price: item.price || 0,
-        quantity: item.quantity || 1,
-      });
-    }
-    
-    console.log('✅ Import successful - imported', importData.items.length, 'items');
-    return true;
-  } catch (error) {
-    console.error('❌ Error importing list:', error);
-    throw error; // Re-throw pour que l'appelant puisse différencier l'erreur de l'annulation
+  const asset = result.assets[0];
+  if (!asset) throw new Error('No list file selected');
+  const data = JSON.parse(await new File(asset.uri).text());
+  if (!data?.list || typeof data.list.name !== 'string' || !data.list.name.trim() || !Array.isArray(data.items)) {
+    throw new Error('Invalid shopping list file');
   }
+
+  const localCategories = await ShoppingDB.getAllCategories();
+  const categoriesByName = new Map(localCategories.map(category => [category.name.trim().toLowerCase(), category.id]));
+  const importedNames = new Map<string, string>();
+  if (Array.isArray(data.categories)) {
+    for (const category of data.categories) {
+      if (typeof category?.id === 'string' && typeof category.name === 'string') {
+        importedNames.set(category.id, category.name.trim().toLowerCase());
+      }
+    }
+  }
+
+  const items = data.items.map((item: Partial<ShoppingDB.ShoppingItem>) => {
+    if (!item || typeof item.text !== 'string' || !item.text.trim()
+      || (item.price != null && (!Number.isFinite(item.price) || item.price < 0))
+      || (item.quantity != null && (!Number.isFinite(item.quantity) || item.quantity <= 0))) {
+      throw new Error('Invalid item in shopping list file');
+    }
+    const categoryName = item.categoryId ? importedNames.get(item.categoryId) : undefined;
+    return {
+      text: item.text.trim(),
+      checked: Number(item.checked) === 1 ? 1 : 0,
+      categoryId: categoryName ? categoriesByName.get(categoryName) : item.categoryId,
+      price: item.price ?? undefined,
+      quantity: item.quantity ?? 1,
+    };
+  });
+
+  const budget = data.list.budget;
+  if (budget != null && (!Number.isFinite(budget) || budget < 0)) throw new Error('Invalid shopping list budget');
+  await ShoppingDB.insertListWithItems({
+    name: data.list.name.trim(),
+    color: typeof data.list.color === 'string' && data.list.color.trim() ? data.list.color : '#3B82F6',
+    budget: budget ?? undefined,
+  }, items);
+  return true;
 };
 
 const backupDirectory = () => new Directory(Paths.document, 'backups');

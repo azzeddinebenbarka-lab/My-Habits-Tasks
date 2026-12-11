@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { generateId } from '../utils/helpers';
 import type { ShoppingList as LegacyList, ShoppingItem as LegacyItem } from './shoppingListStorage';
 
 const DATABASE_NAME = 'shopping.db';
@@ -570,7 +571,7 @@ export const insertList = async (list: Omit<ShoppingList, 'id' | 'createdAt' | '
   if (!db) throw new Error('Database not initialized');
   
   try {
-    const id = Date.now().toString();
+    const id = generateId('list_');
     const now = new Date().toISOString();
     
     await db.runAsync(
@@ -590,6 +591,45 @@ export const insertList = async (list: Omit<ShoppingList, 'id' | 'createdAt' | '
     console.error('Error inserting list:', error);
     throw error;
   }
+};
+
+type NewListItem = Pick<ShoppingItem, 'text' | 'checked' | 'categoryId' | 'price' | 'quantity'>;
+
+export const insertListWithItems = async (
+  list: Pick<ShoppingList, 'name' | 'color' | 'budget'>,
+  items: readonly NewListItem[],
+): Promise<ShoppingList> => {
+  if (!db) throw new Error('Database not initialized');
+  const now = new Date().toISOString();
+  const result: ShoppingList = {
+    ...list,
+    id: generateId('list_'),
+    itemsCount: items.length,
+    completedCount: items.filter(item => item.checked === 1).length,
+    totalPrice: items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await db.withExclusiveTransactionAsync(async transaction => {
+    await transaction.runAsync(
+      `INSERT INTO shopping_lists (id, name, color, budget, itemsCount, completedCount, totalPrice, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [result.id, result.name, result.color, result.budget ?? null, result.itemsCount, result.completedCount, result.totalPrice, now, now],
+    );
+    const categories = await transaction.getAllAsync<{ id: string }>('SELECT id FROM shopping_categories');
+    const validCategories = new Set(categories.map(category => category.id));
+    for (const [order, item] of items.entries()) {
+      await transaction.runAsync(
+        `INSERT INTO shopping_items (id, listId, text, checked, categoryId, price, quantity, \`order\`, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [generateId('item_'), result.id, item.text, item.checked,
+          item.categoryId && validCategories.has(item.categoryId) ? item.categoryId : null,
+          item.price ?? null, item.quantity, order, now],
+      );
+    }
+  });
+  return result;
 };
 
 export const updateList = async (id: string, updates: Partial<ShoppingList>): Promise<void> => {
@@ -672,7 +712,7 @@ export const insertItem = async (item: Omit<ShoppingItem, 'id' | 'createdAt' | '
   if (!db) throw new Error('Database not initialized');
   
   try {
-    const id = Date.now().toString();
+    const id = generateId('item_');
     const now = new Date().toISOString();
     
     // Get current max order
@@ -798,11 +838,11 @@ export const reorderItems = async (listId: string, itemIds: string[]): Promise<v
   if (!db) throw new Error('Database not initialized');
   
   try {
-    await db.withTransactionAsync(async () => {
+    await db.withExclusiveTransactionAsync(async transaction => {
       for (let i = 0; i < itemIds.length; i++) {
-        await db!.runAsync(
-          'UPDATE shopping_items SET `order` = ? WHERE id = ?',
-          [i, itemIds[i]]
+        await transaction.runAsync(
+          'UPDATE shopping_items SET `order` = ? WHERE id = ? AND listId = ?',
+          [i, itemIds[i], listId]
         );
       }
     });
@@ -1204,24 +1244,23 @@ export const insertTemplate = async (
   if (!db) throw new Error('Database not initialized');
   
   try {
-    const id = Date.now().toString();
+    const id = generateId('template_');
     const now = new Date().toISOString();
-    
-    await db.runAsync(
-      `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, template.name, template.icon, template.color, items.length, now, now]
-    );
-    
-    // Insert items
-    for (let i = 0; i < items.length; i++) {
-      await db.runAsync(
-        `INSERT INTO template_items (id, templateId, text, categoryId, \`order\`)
-         VALUES (?, ?, ?, ?, ?)`,
-        [(Date.now() + i).toString(), id, items[i].text, items[i].categoryId || null, i]
+
+    await db.withExclusiveTransactionAsync(async transaction => {
+      await transaction.runAsync(
+        `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [id, template.name, template.icon, template.color, items.length, now, now]
       );
-    }
-    
+      for (const [order, item] of items.entries()) {
+        await transaction.runAsync(
+          'INSERT INTO template_items (id, templateId, text, categoryId, `order`) VALUES (?, ?, ?, ?, ?)',
+          [generateId('template_item_'), id, item.text, item.categoryId ?? null, order]
+        );
+      }
+    });
+
     return {
       id,
       ...template,
@@ -1293,30 +1332,13 @@ export const createListFromTemplate = async (templateId: string): Promise<Shoppi
     const template = await getTemplateById(templateId);
     if (!template) throw new Error('Template not found');
     
-    // Create new list
-    const list = await insertList({
-      name: template.name,
-      itemsCount: 0,
-      completedCount: 0,
-      color: template.color,
-      totalPrice: 0,
-    });
-    
-    // Get template items
-    const templateItems = await getTemplateItems(templateId);
-    
-    // Create items for the new list
-    for (const templateItem of templateItems) {
-      await insertItem({
-        listId: list.id,
-        text: templateItem.text,
-        checked: 0,
-        categoryId: templateItem.categoryId,
-        quantity: 1,
-      });
-    }
-    
-    return list;
+    const items = await getTemplateItems(templateId);
+    return await insertListWithItems({ name: template.name, color: template.color }, items.map(item => ({
+      text: item.text,
+      checked: 0,
+      categoryId: item.categoryId,
+      quantity: 1,
+    })));
   } catch (error) {
     console.error('Error creating list from template:', error);
     throw error;

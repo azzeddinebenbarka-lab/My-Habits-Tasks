@@ -440,6 +440,11 @@ export const translations = {
       preferences: 'Préférences',
     },
     notifications: {
+      repairReminders: 'Reprogrammer les rappels',
+      testSound: 'Tester la sonnerie',
+      soundTestScheduled: 'Le test sonnera dans 5 secondes.',
+      soundTestFailed: 'Vérifie les autorisations de notification dans les réglages.',
+      scheduledTimeUnavailable: 'Programmée',
       title: 'Notifications',
       noNotifications: 'Aucune notification',
       noNotificationsDesc: 'Vous n\'avez aucune notification pour le moment',
@@ -987,6 +992,11 @@ export const translations = {
       preferences: 'Preferences',
     },
     notifications: {
+      repairReminders: 'Reschedule reminders',
+      testSound: 'Test ringtone',
+      soundTestScheduled: 'The test will ring in 5 seconds.',
+      soundTestFailed: 'Check notification permissions in your settings.',
+      scheduledTimeUnavailable: 'Scheduled',
       title: 'Notifications',
       noNotifications: 'No notifications',
       noNotificationsDesc: 'You have no notifications at the moment',

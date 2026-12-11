@@ -213,7 +213,7 @@ export const toggleTaskStatus = (id: string): void => {
 };
 
 // ============ HABITS ============
-export const getAllHabits = (): Habit[] => {
+export const getAllHabits = ({ throwOnError = false } = {}): Habit[] => {
   try {
     const db = getDb();
     const habits = db.getAllSync('SELECT * FROM habits ORDER BY sort_order, created_at') as any[];
@@ -223,6 +223,7 @@ export const getAllHabits = (): Habit[] => {
       reminders: habit.reminders ? JSON.parse(habit.reminders) : undefined,
     } as Habit));
   } catch (error) {
+    if (throwOnError) throw error;
     console.error('Error getting habits:', error);
     return [];
   }

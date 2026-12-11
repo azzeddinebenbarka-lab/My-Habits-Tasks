@@ -1,7 +1,7 @@
 import { getHabitWeekday } from '../utils/habitSchedule';
 import * as Notifications from 'expo-notifications';
 import { SchedulableTriggerInputTypes } from 'expo-notifications';
-import * as Device from 'expo-device';
+import * as Updates from 'expo-updates';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -24,7 +24,26 @@ export interface NotificationConfig {
   minute: number;
   days?: number[]; // 0 = dimanche, 1 = lundi, etc.
   data?: any;
+  channelId?: string;
+  sound?: string;
 }
+
+const HABIT_SOUND = 'no_problem_notification_sound.mp3';
+const customHabitSound = Updates.runtimeVersion === '1.2.1';
+const HABIT_CHANNEL = customHabitSound ? 'habit_reminders_sound_v1' : 'habit_reminders_v1';
+
+export const getHabitReminderPlan = (time: string, days?: string[]) => {
+  const match = /^(\d{1,2}):([0-5]\d)$/.exec(time.trim());
+  if (!match || Number(match[1]) > 23) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const weekdays = [...new Set(days?.map(getHabitWeekday).filter(day => day >= 0))].sort((a, b) => a - b);
+  if (days?.length && !weekdays.length) return null;
+  return { hour, minute, weekdays, time: `${String(hour).padStart(2, '0')}:${match[2]}` };
+};
+
+export const habitReminderSignature = (title: string, plan: NonNullable<ReturnType<typeof getHabitReminderPlan>>) =>
+  JSON.stringify([HABIT_CHANNEL, title, plan.hour, plan.minute, plan.weekdays]);
 
 const NOTIFICATION_IDS_KEY = '@notification_ids';
 
@@ -38,6 +57,12 @@ class NotificationService {
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#FF231F7C',
+      });
+      await Notifications.setNotificationChannelAsync(HABIT_CHANNEL, {
+        name: 'Rappels des habitudes / Habit reminders',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: customHabitSound ? HABIT_SOUND : 'default',
+        vibrationPattern: [0, 250, 250, 250],
       });
     }
 
@@ -53,10 +78,7 @@ class NotificationService {
   }
 
   async requestPermissions(): Promise<boolean> {
-    if (!Device.isDevice) {
-      console.log('Notifications only work on physical devices');
-      return false;
-    }
+    if (Platform.OS === 'web') return false;
 
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
@@ -81,63 +103,30 @@ class NotificationService {
       return false;
     }
 
+    const notificationIds: string[] = [];
     try {
-      // Annuler les notifications existantes pour cet ID
       await this.cancelNotification(config.id);
-
-      const notificationIds: string[] = [];
-
-      if (config.days && config.days.length > 0) {
-        // Notification récurrente pour des jours spécifiques
-        console.log(`📅 Scheduling recurring notifications for days:`, config.days);
-        for (const day of config.days) {
-          const weekday = day === 0 ? 1 : day + 1; // Expo utilise 1-7 (1=dimanche, 2=lundi, etc.)
-          console.log(`  Creating notification for day ${day} (weekday ${weekday}) at ${config.hour}:${config.minute}`);
-          
-          const notificationId = await Notifications.scheduleNotificationAsync({
-            content: {
-              title: config.title,
-              body: config.body,
-              data: { ...config.data, originalId: config.id },
-              sound: true,
-            },
-            trigger: {
-              type: SchedulableTriggerInputTypes.WEEKLY,
-              weekday,
-              hour: config.hour,
-              minute: config.minute,
-            },
-          });
-          console.log(`    ✅ Notification ID: ${notificationId}`);
-          notificationIds.push(notificationId);
-        }
-      } else {
-        // Notification quotidienne
-        console.log(`📅 Scheduling daily notification at ${config.hour}:${config.minute}`);
-        const notificationId = await Notifications.scheduleNotificationAsync({
+      const times = config.days?.length ? config.days : [undefined];
+      for (const day of times) {
+        const clock = { hour: config.hour, minute: config.minute, channelId: config.channelId ?? 'default' };
+        const trigger = day === undefined
+          ? { type: SchedulableTriggerInputTypes.DAILY as const, ...clock }
+          : { type: SchedulableTriggerInputTypes.WEEKLY as const, weekday: day + 1, ...clock };
+        notificationIds.push(await Notifications.scheduleNotificationAsync({
           content: {
             title: config.title,
             body: config.body,
             data: { ...config.data, originalId: config.id },
-            sound: true,
+            sound: config.sound ?? true,
           },
-          trigger: {
-            type: SchedulableTriggerInputTypes.DAILY,
-            hour: config.hour,
-            minute: config.minute,
-          },
-        });
-        console.log(`  ✅ Notification ID: ${notificationId}`);
-        notificationIds.push(notificationId);
+          trigger,
+        }));
       }
-
-      // Sauvegarder les IDs
       this.notificationIds.set(config.id, notificationIds);
       await this.saveNotificationIds();
-
-      console.log(`✅ Scheduled ${notificationIds.length} notification(s) for ${config.id}`);
       return true;
     } catch (error) {
+      await Promise.allSettled(notificationIds.map(id => Notifications.cancelScheduledNotificationAsync(id)));
       console.error('Error scheduling notification:', error);
       return false;
     }
@@ -202,27 +191,28 @@ class NotificationService {
 
   // Méthodes spécifiques pour les habitudes
   async scheduleHabitReminder(habitId: string, habitName: string, time: string, days?: string[]) {
-    const [hour, minute] = time.split(':').map(Number);
-    
-    console.log(`🔔 Scheduling habit reminder: ${habitName} at ${time}, days:`, days);
-    console.log(`   Hour: ${hour}, Minute: ${minute}`);
-    
-    const dayNumbers = [...new Set(days?.map(getHabitWeekday).filter(day => day >= 0))];
-    if (days?.length && dayNumbers.length === 0) return false;
-
-    const result = await this.scheduleNotification({
-      id: `habit_${habitId}_${time}`,
-      title: '⏰ Rappel d\'habitude',
+    const plan = getHabitReminderPlan(time, days);
+    if (!plan) return false;
+    return this.scheduleNotification({
+      id: `habit_${habitId}_${plan.time}`,
+      title: 'Rappel d’habitude',
       body: habitName,
-      hour,
-      minute,
-      days: dayNumbers,
-      data: { type: 'habit', habitId },
+      hour: plan.hour,
+      minute: plan.minute,
+      days: plan.weekdays,
+      channelId: HABIT_CHANNEL,
+      sound: customHabitSound ? HABIT_SOUND : undefined,
+      data: { type: 'habit', habitId, reminderSignature: habitReminderSignature(habitName, plan) },
     });
-    
-    console.log(`  Result: ${result ? '✅ SUCCESS' : '❌ FAILED'}`);
-    
-    return result;
+  }
+
+  async testHabitReminder(): Promise<boolean> {
+    if (!(await this.requestPermissions())) return false;
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'Rappel d’habitude', body: 'Test', sound: customHabitSound ? HABIT_SOUND : true },
+      trigger: { type: SchedulableTriggerInputTypes.TIME_INTERVAL, channelId: HABIT_CHANNEL, seconds: 5 },
+    });
+    return true;
   }
 
   async scheduleTaskReminder(taskId: string, taskTitle: string, date: Date) {

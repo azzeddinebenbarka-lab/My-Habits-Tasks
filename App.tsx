@@ -15,6 +15,7 @@ import { ThemeProvider } from './src/contexts/ThemeContext';
 import { migrateShoppingData } from './src/services/migrationService';
 import { resumePendingBackupRestore } from './src/services/exportService';
 import { focusTimerService } from './src/services/focusTimerService';
+import { syncHabitReminders } from './src/services/syncNotifications';
 
 export default function App() {
   const [isReady, setIsReady] = useState(false);
@@ -22,6 +23,18 @@ export default function App() {
   const profile = useSyncExternalStore(authService.subscribe, authService.getCurrentUser);
 
   const focusDeadline = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot).endsAt;
+
+  useEffect(() => {
+    if (!isReady || error) return;
+    const refresh = (force = false) => {
+      void syncHabitReminders(force).catch(err => console.error('Unable to reconcile habit reminders:', err));
+    };
+    refresh(Platform.OS === 'android');
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    return () => subscription.remove();
+  }, [isReady, error]);
 
   useEffect(() => {
     const refresh = () => {

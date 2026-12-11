@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -14,14 +14,14 @@ interface NotificationItem {
   id: string;
   title: string;
   body: string;
-  date: Date;
+  date: Date | null;
   read: boolean;
   type: 'task' | 'habit' | 'system' | 'upcoming';
 }
 
 export default function NotificationsScreen() {
   const navigation = useNavigation();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { theme } = useTheme();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [upcomingCount, setUpcomingCount] = useState(0);
@@ -53,21 +53,28 @@ export default function NotificationsScreen() {
       
       const items: NotificationItem[] = [
         // Add upcoming scheduled notifications
-        ...scheduled.slice(0, 5).map(notif => {
-          console.log('Scheduled notification:', {
-            id: notif.identifier,
-            title: notif.content.title,
-            trigger: notif.trigger
-          });
+        ...await Promise.all(scheduled.map(async notif => {
+          const trigger = notif.trigger;
+          let next: number | null = null;
+          if (trigger && 'type' in trigger && (trigger.type === 'daily' || trigger.type === 'weekly')) {
+            const clock = { hour: trigger.hour, minute: trigger.minute };
+            next = await Notifications.getNextTriggerDateAsync(trigger.type === 'weekly'
+              ? { ...clock, type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: trigger.weekday }
+              : { ...clock, type: Notifications.SchedulableTriggerInputTypes.DAILY }).catch(() => null);
+          } else if (trigger && 'value' in trigger && typeof trigger.value === 'number') {
+            next = trigger.value;
+          } else if (trigger && 'date' in trigger) {
+            next = new Date(trigger.date as string | number).getTime();
+          }
           return {
             id: notif.identifier,
             title: notif.content.title || t('notifications.reminder'),
             body: notif.content.body || '',
-            date: notif.trigger && 'date' in notif.trigger ? new Date(notif.trigger.date) : new Date(),
+            date: next !== null && Number.isFinite(next) ? new Date(next) : null,
             read: false,
             type: 'upcoming' as const,
           };
-        }),
+        })),
         // Add presented notifications
         ...presented.map(notif => ({
           id: notif.request.identifier,
@@ -80,7 +87,11 @@ export default function NotificationsScreen() {
       ];
 
       console.log(`📋 Total items to display: ${items.length}`);
-      setNotifications(items.sort((a, b) => b.date.getTime() - a.date.getTime()));
+      const upcoming = items.filter(item => item.type === 'upcoming')
+        .sort((a, b) => (a.date?.getTime() ?? Infinity) - (b.date?.getTime() ?? Infinity));
+      const history = items.filter(item => item.type !== 'upcoming')
+        .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+      setNotifications([...upcoming, ...history]);
     } catch (error) {
       console.error('❌ Error loading notifications:', error);
       setNotifications([]);
@@ -114,6 +125,15 @@ export default function NotificationsScreen() {
       console.error('Sync error:', error);
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const handleTestSound = async () => {
+    try {
+      const scheduled = await notificationService.testHabitReminder();
+      Alert.alert(t('notifications.title'), t(scheduled ? 'notifications.soundTestScheduled' : 'notifications.soundTestFailed'));
+    } catch {
+      Alert.alert(t('common.error'), t('notifications.soundTestFailed'));
     }
   };
 
@@ -201,6 +221,14 @@ export default function NotificationsScreen() {
           />
         }
       >
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20, marginVertical: 12 }}>
+          <TouchableOpacity accessibilityRole="button" onPress={handleSync} disabled={refreshing}>
+            <Text style={{ color: theme.primary }}>{t('notifications.repairReminders')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" onPress={handleTestSound}>
+            <Text style={{ color: theme.primary }}>{t('notifications.testSound')}</Text>
+          </TouchableOpacity>
+        </View>
         {notifications.length === 0 ? (
           <View style={dynamicStyles.emptyState}>
             <Ionicons name="notifications-off-outline" size={64} color={theme.textSecondary} />
@@ -212,18 +240,6 @@ export default function NotificationsScreen() {
               {t('notifications.createRemindersHint')}
             </Text>
             
-            {/* Bouton de synchronisation - icône seulement */}
-            <TouchableOpacity
-              style={dynamicStyles.syncButton}
-              onPress={handleSync}
-              disabled={refreshing}
-            >
-              <Ionicons 
-                name="sync-outline"
-                size={24} 
-                color="#FFFFFF"
-              />
-            </TouchableOpacity>
           </View>
         ) : (
           notifications.map((notification) => (
@@ -247,7 +263,11 @@ export default function NotificationsScreen() {
               >
                 <Text style={dynamicStyles.notificationTitle}>{notification.title}</Text>
                 <Text style={dynamicStyles.notificationBody}>{notification.body}</Text>
-                <Text style={dynamicStyles.notificationDate}>{formatDate(notification.date)}</Text>
+                <Text style={dynamicStyles.notificationDate}>{notification.date
+                  ? notification.type === 'upcoming'
+                    ? notification.date.toLocaleString(language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+                    : formatDate(notification.date)
+                  : t('notifications.scheduledTimeUnavailable')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={dynamicStyles.deleteButton}

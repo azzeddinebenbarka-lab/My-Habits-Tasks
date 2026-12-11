@@ -260,6 +260,13 @@ export const translations = {
 
     notes: {
       search: 'Rechercher dans les notes',
+      customTag: 'Autre',
+      customTagPlaceholder: 'Nom de l’étiquette',
+      customTagRequired: 'Saisis un nom pour l’étiquette personnalisée.',
+      discardDraft: 'Abandonner les modifications ?',
+      discardDraftMessage: 'La saisie en cours sera perdue.',
+      discard: 'Abandonner',
+      deleteFailed: 'Impossible de supprimer la note.',
       noResults: 'Aucune note correspondante',
       title: 'Notes',
       myNotes: 'Mes Notes',
@@ -953,6 +960,13 @@ export const translations = {
     notes: {
       search: 'Search notes',
       noResults: 'No matching notes',
+      customTag: 'Other',
+      customTagPlaceholder: 'Tag name',
+      customTagRequired: 'Enter a name for the custom tag.',
+      discardDraft: 'Discard changes?',
+      discardDraftMessage: 'Your unsaved changes will be lost.',
+      discard: 'Discard',
+      deleteFailed: 'Could not delete the note.',
       title: 'Notes',
       myNotes: 'My Notes',
       newNote: 'New Note',

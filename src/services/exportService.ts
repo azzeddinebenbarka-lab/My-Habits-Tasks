@@ -177,7 +177,7 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
   const tasks = getAllTasks();
   const habits = getAllHabits();
   const categories = getTaskCategories();
-  const notes = getAllNotes();
+  const notes = getAllNotes({ throwOnError: true });
   const goals = getDb().getAllSync('SELECT * FROM yearly_goals');
   const goalProgressHistory = getDb().getAllSync<GoalProgressEntry>(
     'SELECT * FROM goal_progress_history ORDER BY id'
@@ -370,7 +370,7 @@ const restoreCoreData = (data: CompleteExportData): void => {
       createNote({
         id: note.id ?? `note_${Date.now()}_${Math.random().toString(36).slice(2)}`,
         title: note.title,
-        content: note.content,
+        content: typeof note.content === 'string' ? note.content : '',
         color: note.color || '#fef3c7',
         tag: note.tag ?? note.tags ?? 'general',
         created_at: note.created_at ?? note.createdAt ?? data.exportDate,

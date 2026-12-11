@@ -1,7 +1,7 @@
 import { getDb } from './database';
 import { habitOccursOn } from '../utils/habitSchedule';
 import { addTaskDays, localTaskDate, taskDateKey } from '../utils/taskSchedule';
-import { Category, Task, Habit, HabitLog, Meal, UserProfile, GoalMilestone, GoalProgressEntry, YearlyGoal } from '../types';
+import { Category, Task, Habit, HabitLog, Meal, Note, UserProfile, GoalMilestone, GoalProgressEntry, YearlyGoal } from '../types';
 import { formatDate, generateId } from '../utils';
 
 // ============ CATEGORIES ============
@@ -578,17 +578,18 @@ export const copyWeekMeals = (fromWeekStartDate: string, toWeekStartDate: string
 };
 
 // ============ NOTES ============
-export const getAllNotes = () => {
+export const getAllNotes = ({ throwOnError = false } = {}): Note[] => {
   try {
     const db = getDb();
-    return db.getAllSync('SELECT * FROM notes ORDER BY updated_at DESC') as any[];
+    return db.getAllSync<Note>('SELECT * FROM notes ORDER BY updated_at DESC, id DESC');
   } catch (error) {
+    if (throwOnError) throw error;
     console.error('Error getting notes:', error);
     return [];
   }
 };
 
-export const createNote = (note: any) => {
+export const createNote = (note: Note) => {
   const db = getDb();
   db.runSync(
     'INSERT INTO notes (id, title, content, tag, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -596,12 +597,13 @@ export const createNote = (note: any) => {
   );
 };
 
-export const updateNote = (id: string, note: any) => {
+export const updateNote = (id: string, note: Pick<Note, 'title' | 'content' | 'tag' | 'color' | 'updated_at'>) => {
   const db = getDb();
-  db.runSync(
+  const result = db.runSync(
     'UPDATE notes SET title = ?, content = ?, tag = ?, color = ?, updated_at = ? WHERE id = ?',
     [note.title, note.content, note.tag, note.color, note.updated_at, id]
   );
+  if (result.changes === 0) throw new Error('Note no longer exists');
 };
 
 export const deleteNote = (id: string) => {

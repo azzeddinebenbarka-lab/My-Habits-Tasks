@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Animated, PanResponder } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -8,31 +8,36 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { getAllNotes, createNote, updateNote, deleteNote as deleteNoteDB } from '../database';
 import { generateId } from '../utils';
+import { noteMatches } from '../utils/noteSearch';
+import type { Note } from '../types';
+import type { Theme } from '../theme/themes';
 
 const noteTags = ['Working', 'Blogging', 'Personal', 'Study', 'Ideas', 'Todo'];
 const noteColors = ['#FF6B6B', '#4ECDC4', '#95E1D3', '#AA96DA', '#FFD93D', '#F38181'];
 
-const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note: any; onEdit: () => void; onDelete: () => void; isSelected?: boolean; t: any; theme: any }) => {
-  const pan = useState(new Animated.ValueXY())[0];
-
-  const panResponder = PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 10,
-    onPanResponderMove: (_, gesture) => {
-      if (gesture.dx < 0) {
-        pan.setValue({ x: gesture.dx, y: 0 });
-      }
-    },
-    onPanResponderRelease: (_, gesture) => {
-      if (gesture.dx < -100) {
-        onDelete();
-      }
-      Animated.spring(pan, {
-        toValue: { x: 0, y: 0 },
-        useNativeDriver: false,
-      }).start();
-    },
-  });
+const SwipeableNote = ({ note, tagLabel, locale, onEdit, onDelete, isSelected, deleteLabel, theme }: {
+  note: Note;
+  tagLabel: string;
+  locale: string;
+  onEdit: () => void;
+  onDelete: () => void;
+  isSelected: boolean;
+  deleteLabel: string;
+  theme: Theme;
+}) => {
+  const pan = useRef(new Animated.Value(0)).current;
+  const panResponder = useMemo(() => {
+    const reset = () => Animated.spring(pan, { toValue: 0, useNativeDriver: true }).start();
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, { dx, dy }) => dx < -12 && Math.abs(dx) > Math.abs(dy) * 1.5,
+      onPanResponderMove: (_, { dx }) => pan.setValue(Math.min(0, dx)),
+      onPanResponderRelease: (_, { dx }) => {
+        reset();
+        if (dx < -100) onDelete();
+      },
+      onPanResponderTerminate: reset,
+    });
+  }, [pan, onDelete]);
 
   const dynamicStyles = styles(theme);
 
@@ -43,7 +48,7 @@ const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note:
         style={[
           dynamicStyles.noteCardWrapper,
           {
-            transform: [{ translateX: pan.x }],
+            transform: [{ translateX: pan }],
           },
         ]}
         {...panResponder.panHandlers}
@@ -53,6 +58,7 @@ const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note:
             dynamicStyles.noteCard,
             isSelected && { borderColor: theme.primary, borderWidth: 2 }
           ]}
+          accessibilityRole="button"
           onPress={onEdit}
           onLongPress={onDelete}
           activeOpacity={0.95}
@@ -67,12 +73,16 @@ const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note:
           <View style={dynamicStyles.noteFooter}>
             <View style={[dynamicStyles.noteTag, { backgroundColor: note.color }]}>
               <Ionicons name="pricetag" size={12} color="#FFFFFF" />
-              <Text style={dynamicStyles.noteTagText}>{note.tag}</Text>
+              <Text style={dynamicStyles.noteTagText}>{tagLabel}</Text>
             </View>
             <Text style={dynamicStyles.noteDate}>
-              {new Date(note.updated_at).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              {new Date(note.updated_at).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
             </Text>
           </View>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={deleteLabel}
+          style={dynamicStyles.deleteAction} onPress={onDelete}>
+          <Ionicons name="trash-outline" size={18} color={theme.textSecondary} />
         </TouchableOpacity>
       </Animated.View>
     </View>
@@ -80,10 +90,9 @@ const SwipeableNote = ({ note, onEdit, onDelete, isSelected, t, theme }: { note:
 };
 
 export default function NotesScreen() {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { theme } = useTheme();
-  const [notes, setNotes] = useState<any[]>([]);
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
@@ -92,162 +101,113 @@ export default function NotesScreen() {
   const [newColor, setNewColor] = useState(noteColors[0]);
   const [customTag, setCustomTag] = useState('');
   const [showCustomTagInput, setShowCustomTagInput] = useState(false);
-  const [headerVisible, setHeaderVisible] = useState(true);
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const scrollY = useState(new Animated.Value(0))[0];
-  const lastScrollY = useRef(0);
+  const listRef = useRef<ScrollView>(null);
+  const formOpen = isAdding || editingId !== null;
+  const tagLabel = (tag: string) => noteTags.includes(tag) ? t(`notes.tags.${tag.toLowerCase()}`) : tag;
 
-  const loadNotes = () => {
+  const loadNotes = useCallback(() => {
     const data = getAllNotes();
     setNotes(data);
-  };
+    setSelectedTagFilter(filter => data.some(note => note.tag === filter) ? filter : null);
+    if (data.length === 0) setSearch('');
+  }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadNotes();
-    }, [])
-  );
+  useFocusEffect(loadNotes);
 
-  const addNote = () => {
-    if (!newTitle.trim() && !newContent.trim()) {
-      Alert.alert(t('common.error'), t('notes.enterContent'));
-      return;
-    }
-    
-    const finalTag = showCustomTagInput && customTag.trim() ? customTag.trim() : newTag;
-    
-    const note = {
-      id: generateId('note_'),
-      title: newTitle.trim() || t('notes.untitledNote'),
-      content: newContent.trim(),
-      tag: finalTag,
-      color: newColor,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    };
-    
-    try {
-      createNote(note);
-    } catch {
-      Alert.alert(t('common.error'), t('forms.saveFailed'));
-      return;
-    }
-    loadNotes();
+  const closeForm = () => {
+    setEditingId(null);
+    setIsAdding(false);
     setNewTitle('');
     setNewContent('');
     setNewTag(noteTags[0]);
     setNewColor(noteColors[0]);
     setCustomTag('');
     setShowCustomTagInput(false);
-    setIsAdding(false);
   };
 
-  const startEdit = (note: any) => {
-    setEditingId(note.id);
-    setNewTitle(note.title);
-    setNewContent(note.content);
-    setNewTag(note.tag);
-    setNewColor(note.color);
-    setCustomTag('');
-    setShowCustomTagInput(!noteTags.includes(note.tag));
-    if (!noteTags.includes(note.tag)) {
-      setCustomTag(note.tag);
+  const confirmDiscard = (action: () => void) => {
+    const saved = notes.find(note => note.id === editingId);
+    const draftTag = showCustomTagInput ? customTag.trim() : newTag;
+    const dirty = saved
+      ? newTitle !== saved.title || newContent !== saved.content || draftTag !== saved.tag || newColor !== saved.color
+      : Boolean(newTitle.trim() || newContent.trim() || customTag.trim());
+    if (!formOpen || !dirty) {
+      action();
+      return;
     }
-    setIsAdding(false);
+    Alert.alert(t('notes.discardDraft'), t('notes.discardDraftMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('notes.discard'), style: 'destructive', onPress: action },
+    ]);
   };
 
-  const saveEdit = () => {
-    if (!editingId) return;
+  const openForm = (note?: Note) => {
+    if (note && editingId === note.id) return;
+    confirmDiscard(() => {
+      setEditingId(note?.id ?? null);
+      setIsAdding(!note);
+      setNewTitle(note?.title ?? '');
+      setNewContent(note?.content ?? '');
+      setNewTag(note?.tag ?? noteTags[0]);
+      setNewColor(note?.color ?? noteColors[0]);
+      const custom = Boolean(note && !noteTags.includes(note.tag));
+      setCustomTag(custom ? note?.tag ?? '' : '');
+      setShowCustomTagInput(custom);
+      listRef.current?.scrollTo({ y: 0, animated: true });
+    });
+  };
+
+  const saveNote = () => {
     if (!newTitle.trim() && !newContent.trim()) {
       Alert.alert(t('common.error'), t('notes.enterContent'));
       return;
     }
 
-    const finalTag = showCustomTagInput && customTag.trim() ? customTag.trim() : newTag;
+    const tag = showCustomTagInput ? customTag.trim() : newTag;
+    if (showCustomTagInput && !tag) {
+      Alert.alert(t('common.error'), t('notes.customTagRequired'));
+      return;
+    }
 
-    const updatedNote = {
+    const now = new Date().toISOString();
+    const fields = {
       title: newTitle.trim() || t('notes.untitledNote'),
       content: newContent.trim(),
-      tag: finalTag,
+      tag,
       color: newColor,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     };
-
     try {
-      updateNote(editingId, updatedNote);
+      if (editingId) updateNote(editingId, fields);
+      else createNote({ ...fields, id: generateId('note_'), created_at: now });
     } catch {
       Alert.alert(t('common.error'), t('forms.saveFailed'));
       return;
     }
+    if (selectedTagFilter && fields.tag !== selectedTagFilter) setSelectedTagFilter(null);
+    if (!noteMatches(fields, search, null, tagLabel(fields.tag))) setSearch('');
     loadNotes();
-    
-    setEditingId(null);
-    setNewTitle('');
-    setNewContent('');
-    setNewTag(noteTags[0]);
-    setNewColor(noteColors[0]);
-    setCustomTag('');
-    setShowCustomTagInput(false);
-  };
-
-  const cancelEdit = () => {
-    setEditingId(null);
-    setNewTitle('');
-    setNewContent('');
-    setNewTag(noteTags[0]);
-    setNewColor(noteColors[0]);
-    setCustomTag('');
-    setShowCustomTagInput(false);
-    setIsAdding(false);
+    closeForm();
   };
 
   const deleteNoteLocal = (id: string) => {
-    Alert.alert(
-      'Delete Note',
-      'Are you sure you want to delete this note?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Delete', 
-          style: 'destructive',
-          onPress: () => {
-            deleteNoteDB(id);
-            loadNotes();
-          }
-        },
-      ]
-    );
+    Alert.alert(t('notes.deleteConfirmTitle'), t('notes.deleteConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: () => {
+        try {
+          deleteNoteDB(id);
+          if (editingId === id) closeForm();
+          loadNotes();
+        } catch {
+          Alert.alert(t('common.error'), t('notes.deleteFailed'));
+        }
+      } },
+    ]);
   };
 
-  const handleScroll = Animated.event(
-    [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-    {
-      useNativeDriver: false,
-      listener: (event: any) => {
-        const currentScrollY = event.nativeEvent.contentOffset.y;
-        
-        if (currentScrollY > lastScrollY.current && currentScrollY > 50) {
-          // Scrolling down
-          setHeaderVisible(false);
-        } else if (currentScrollY < lastScrollY.current) {
-          // Scrolling up
-          setHeaderVisible(true);
-        }
-        
-        lastScrollY.current = currentScrollY;
-      },
-    }
-  );
-
-  const headerTranslateY = headerVisible ? 0 : -100;
-  const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const terms = normalizeSearch(search).trim().split(/\s+/).filter(Boolean);
-  const visibleNotes = notes.filter(note => {
-    if (selectedTagFilter && note.tag !== selectedTagFilter) return false;
-    const searchableText = normalizeSearch([note.title, note.content, note.tag].join(' '));
-    return terms.every(term => searchableText.includes(term));
-  });
+  const visibleNotes = notes.filter(note => noteMatches(note, search, selectedTagFilter, tagLabel(note.tag)));
 
   const dynamicStyles = styles(theme);
 
@@ -261,9 +221,11 @@ export default function NotesScreen() {
           </View>
           <TouchableOpacity 
             style={dynamicStyles.addButton}
-            onPress={() => setIsAdding(!isAdding)}
+            accessibilityRole="button"
+            accessibilityLabel={t(formOpen ? 'common.cancel' : 'notes.newNote')}
+            onPress={() => formOpen ? confirmDiscard(closeForm) : openForm()}
           >
-            <Ionicons name={isAdding ? "close" : "add"} size={24} color="#FFF" />
+            <Ionicons name={formOpen ? "close" : "add"} size={24} color="#FFF" />
           </TouchableOpacity>
         </View>
 
@@ -320,7 +282,7 @@ export default function NotesScreen() {
                 dynamicStyles.tagFilterText,
                 selectedTagFilter === tag && dynamicStyles.tagFilterTextActive
               ]}>
-                {tag} ({notes.filter(n => n.tag === tag).length})
+                {tagLabel(tag)} ({notes.filter(n => n.tag === tag).length})
               </Text>
             </TouchableOpacity>
           ))}
@@ -328,15 +290,18 @@ export default function NotesScreen() {
       </View>
 
       <ScrollView 
+        ref={listRef}
         style={dynamicStyles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        {(isAdding || editingId) && (
+        {formOpen && (
           <View style={dynamicStyles.newNoteCard}>
             <View style={dynamicStyles.formHeader}>
               <Text style={dynamicStyles.formTitle}>
                 {editingId ? t('notes.editNote') : t('notes.newNote')}
               </Text>
-              <TouchableOpacity onPress={cancelEdit}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.cancel')}
+                onPress={() => confirmDiscard(closeForm)}>
                 <Ionicons name="close" size={24} color={theme.textSecondary} />
               </TouchableOpacity>
             </View>
@@ -367,7 +332,7 @@ export default function NotesScreen() {
               <View style={dynamicStyles.hintContainer}>
                 <Ionicons name="information-circle-outline" size={16} color={theme.primary} />
                 <Text style={dynamicStyles.hintText}>
-                  Veuillez remplir au moins le titre ou le contenu
+                  {t('notes.enterContent')}
                 </Text>
               </View>
             )}
@@ -410,7 +375,7 @@ export default function NotesScreen() {
                 }}
               >
                 <Ionicons name="add" size={14} color="#FFFFFF" />
-                <Text style={dynamicStyles.tagOptionText}>Autre</Text>
+                <Text style={dynamicStyles.tagOptionText}>{t('notes.customTag')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -420,7 +385,7 @@ export default function NotesScreen() {
                   <Ionicons name="pricetag-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                   <TextInput
                     style={dynamicStyles.inputField}
-                    placeholder="Nouvelle étiquette..."
+                    placeholder={t('notes.customTagPlaceholder')}
                     placeholderTextColor={theme.textSecondary}
                     value={customTag}
                     onChangeText={setCustomTag}
@@ -449,7 +414,8 @@ export default function NotesScreen() {
 
             <TouchableOpacity 
               style={dynamicStyles.saveButton} 
-              onPress={editingId ? saveEdit : addNote}
+              accessibilityRole="button"
+              onPress={saveNote}
             >
               <Text style={dynamicStyles.saveButtonText}>
                 {editingId ? t('notes.updateNote') : t('notes.saveNote')}
@@ -462,24 +428,23 @@ export default function NotesScreen() {
           <SwipeableNote
             key={note.id}
             note={note}
-            onEdit={() => {
-              setSelectedNoteId(note.id);
-              startEdit(note);
-            }}
+            onEdit={() => openForm(note)}
             onDelete={() => deleteNoteLocal(note.id)}
-            isSelected={selectedNoteId === note.id}
-            t={t}
+            isSelected={editingId === note.id}
+            tagLabel={tagLabel(note.tag)}
+            locale={language}
+            deleteLabel={t('notes.deleteConfirmTitle')}
             theme={theme}
           />
         ))}
 
-        {notes.length > 0 && visibleNotes.length === 0 && !isAdding && !editingId && (
+        {notes.length > 0 && visibleNotes.length === 0 && !formOpen && (
           <View style={dynamicStyles.emptyContainer}>
             <Text style={dynamicStyles.emptyText}>{t('notes.noResults')}</Text>
           </View>
         )}
 
-        {notes.length === 0 && !isAdding && (
+        {notes.length === 0 && !formOpen && (
           <View style={dynamicStyles.emptyContainer}>
             <Ionicons name="document-text-outline" size={80} color={theme.textSecondary} />
             <Text style={dynamicStyles.emptyText}>{t('notes.noNotesYet')}</Text>
@@ -732,7 +697,9 @@ const styles = (theme: any) => StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.cardBackground,
   },
+  deleteAction: { position: 'absolute', top: 4, right: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   noteTitle: {
+    paddingRight: 30,
     ...typography.h4,
     fontSize: 16,
     fontWeight: '600',

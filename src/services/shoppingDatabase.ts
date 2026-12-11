@@ -73,6 +73,16 @@ export interface ItemSuggestion {
 
 let db: SQLite.SQLiteDatabase | null = null;
 
+let shoppingWriteQueue = Promise.resolve();
+
+const runShoppingTransaction = (write: (transaction: SQLite.SQLiteDatabase) => Promise<void>): Promise<void> => {
+  const database = db;
+  if (!database) return Promise.reject(new Error('Database not initialized'));
+  const result = shoppingWriteQueue.then(() => database.withExclusiveTransactionAsync(write));
+  shoppingWriteQueue = result.catch(() => undefined);
+  return result;
+};
+
 export interface ShoppingBackup {
   shoppingLists: ShoppingList[];
   shoppingItems: ShoppingItem[];
@@ -89,7 +99,7 @@ export const restoreShoppingBackup = async (
 ): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
 
-  await db.withExclusiveTransactionAsync(async transaction => {
+  await runShoppingTransaction(async transaction => {
     await transaction.execAsync(`
       CREATE TABLE IF NOT EXISTS completed_backup_restore (
         slot INTEGER PRIMARY KEY CHECK (slot = 1),
@@ -160,7 +170,7 @@ export const restoreShoppingBackup = async (
 export const migrateLegacyShoppingData = async (lists: LegacyList[], items: LegacyItem[]): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
 
-  await db.withExclusiveTransactionAsync(async (transaction) => {
+  await runShoppingTransaction(async (transaction) => {
     await transaction.execAsync('CREATE TABLE IF NOT EXISTS shopping_migrations (name TEXT PRIMARY KEY)');
     const migration = 'async-storage-shopping';
     const completed = await transaction.getFirstAsync('SELECT name FROM shopping_migrations WHERE name = ?', [migration]);
@@ -611,7 +621,7 @@ export const insertListWithItems = async (
     updatedAt: now,
   };
 
-  await db.withExclusiveTransactionAsync(async transaction => {
+  await runShoppingTransaction(async transaction => {
     await transaction.runAsync(
       `INSERT INTO shopping_lists (id, name, color, budget, itemsCount, completedCount, totalPrice, createdAt, updatedAt)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -682,9 +692,10 @@ export const deleteList = async (id: string): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
   
   try {
-    // Delete items first (cascade should handle this, but explicit is better)
-    await db.runAsync('DELETE FROM shopping_items WHERE listId = ?', [id]);
-    await db.runAsync('DELETE FROM shopping_lists WHERE id = ?', [id]);
+    await runShoppingTransaction(async transaction => {
+      await transaction.runAsync('DELETE FROM shopping_items WHERE listId = ?', [id]);
+      await transaction.runAsync('DELETE FROM shopping_lists WHERE id = ?', [id]);
+    });
   } catch (error) {
     console.error('Error deleting list:', error);
     throw error;
@@ -710,135 +721,68 @@ export const getItemsByListId = async (listId: string): Promise<ShoppingItem[]> 
 
 export const insertItem = async (item: Omit<ShoppingItem, 'id' | 'createdAt' | 'order'>): Promise<ShoppingItem> => {
   if (!db) throw new Error('Database not initialized');
-  
-  try {
-    const id = generateId('item_');
-    const now = new Date().toISOString();
-    
-    // Get current max order
-    const maxOrderResult = await db.getFirstAsync<{ maxOrder: number | null }>(
-      'SELECT MAX(`order`) as maxOrder FROM shopping_items WHERE listId = ?',
-      [item.listId]
+
+  const id = generateId('item_');
+  const createdAt = new Date().toISOString();
+  const quantity = item.quantity ?? 1;
+  let order = 0;
+  await runShoppingTransaction(async transaction => {
+    const current = await transaction.getFirstAsync<{ maxOrder: number | null }>(
+      'SELECT MAX(`order`) AS maxOrder FROM shopping_items WHERE listId = ?', [item.listId]
     );
-    const order = (maxOrderResult?.maxOrder ?? -1) + 1;
-    
-    await db.runAsync(
-      `INSERT INTO shopping_items (id, listId, text, checked, categoryId, price, quantity, \`order\`, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, item.listId, item.text, item.checked, item.categoryId || null, item.price || null, item.quantity || 1, order, now]
+    order = (current?.maxOrder ?? -1) + 1;
+    await transaction.runAsync(
+      'INSERT INTO shopping_items (id, listId, text, checked, categoryId, price, quantity, `order`, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, item.listId, item.text, item.checked, item.categoryId ?? null, item.price ?? null, quantity, order, createdAt],
     );
-    
-    // Update list counts and total price
-    await updateListCountsInternal(item.listId);
-    await updateListTotalPrice(item.listId);
-    
-    return {
-      id,
-      ...item,
-      quantity: item.quantity || 1,
-      order,
-      createdAt: now,
-    };
-  } catch (error) {
-    console.error('Error inserting item:', error);
-    throw error;
-  }
+    await updateListSummary(transaction, item.listId);
+  });
+  return { ...item, id, createdAt, quantity, order };
 };
 
 export const updateItem = async (id: string, updates: Partial<ShoppingItem>): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
-  
-  try {
-    const setClauses: string[] = [];
-    const values: any[] = [];
-    
-    if (updates.text !== undefined) {
-      setClauses.push('text = ?');
-      values.push(updates.text);
-    }
-    if (updates.checked !== undefined) {
-      setClauses.push('checked = ?');
-      values.push(updates.checked);
-    }
-    if (updates.categoryId !== undefined) {
-      setClauses.push('categoryId = ?');
-      values.push(updates.categoryId || null);
-    }
-    if (updates.order !== undefined) {
-      setClauses.push('`order` = ?');
-      values.push(updates.order);
-    }
-    if (updates.price !== undefined) {
-      setClauses.push('price = ?');
-      values.push(updates.price);
-    }
-    if (updates.quantity !== undefined) {
-      setClauses.push('quantity = ?');
-      values.push(updates.quantity);
-    }
-    
-    values.push(id);
-    
-    await db.runAsync(
-      `UPDATE shopping_items SET ${setClauses.join(', ')} WHERE id = ?`,
-      values
+  const fields = ['text', 'checked', 'categoryId', 'order', 'price', 'quantity'] as const;
+  const changes = fields.filter(field => updates[field] !== undefined);
+  if (!changes.length) return;
+
+  await runShoppingTransaction(async transaction => {
+    const previous = await transaction.getFirstAsync<ShoppingItem>('SELECT * FROM shopping_items WHERE id = ?', [id]);
+    if (!previous) return;
+    const assignments = changes.map(field => field === 'order' ? '`order` = ?' : field + ' = ?');
+    await transaction.runAsync(
+      `UPDATE shopping_items SET ${assignments.join(', ')} WHERE id = ?`,
+      [...changes.map(field => updates[field] ?? null), id],
     );
-    
-    // Update list counts and total price if needed
-    const item = await db.getFirstAsync<ShoppingItem>(
-      'SELECT * FROM shopping_items WHERE id = ?',
-      [id]
-    );
-    if (item) {
-      if (updates.checked !== undefined) {
-        await updateListCountsInternal(item.listId);
-        // Add to history when item is checked (purchased)
-        if (updates.checked === 1) {
-          await addToHistory(item);
-        }
-      }
-      if (updates.price !== undefined || updates.quantity !== undefined) {
-        await updateListTotalPrice(item.listId);
-      }
+    if (updates.checked !== undefined || updates.price !== undefined || updates.quantity !== undefined) {
+      await updateListSummary(transaction, previous.listId);
     }
-  } catch (error) {
-    console.error('Error updating item:', error);
-    throw error;
-  }
+    if (previous.checked !== 1 && updates.checked === 1) {
+      await addToHistory(transaction, { ...previous, ...updates });
+    }
+  });
 };
 
 export const deleteItem = async (id: string): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
-  
-  try {
-    const item = await db.getFirstAsync<ShoppingItem>(
-      'SELECT listId, `order` FROM shopping_items WHERE id = ?',
-      [id]
+  await runShoppingTransaction(async transaction => {
+    const item = await transaction.getFirstAsync<Pick<ShoppingItem, 'listId' | 'order'>>(
+      'SELECT listId, `order` FROM shopping_items WHERE id = ?', [id]
     );
-    
     if (!item) return;
-    
-    await db.runAsync('DELETE FROM shopping_items WHERE id = ?', [id]);
-    
-    // Reorder remaining items
-    await db.runAsync(
-      'UPDATE shopping_items SET `order` = `order` - 1 WHERE listId = ? AND `order` > ?',
-      [item.listId, item.order]
+    await transaction.runAsync('DELETE FROM shopping_items WHERE id = ?', [id]);
+    await transaction.runAsync(
+      'UPDATE shopping_items SET `order` = `order` - 1 WHERE listId = ? AND `order` > ?', [item.listId, item.order],
     );
-    
-    await updateListCountsInternal(item.listId);
-    await updateListTotalPrice(item.listId);
-  } catch (error) {
-    console.error('Error deleting item:', error);
-    throw error;
-  }
+    await updateListSummary(transaction, item.listId);
+  });
 };
 
 export const reorderItems = async (listId: string, itemIds: string[]): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
   
   try {
-    await db.withExclusiveTransactionAsync(async transaction => {
+    await runShoppingTransaction(async transaction => {
       for (let i = 0; i < itemIds.length; i++) {
         await transaction.runAsync(
           'UPDATE shopping_items SET `order` = ? WHERE id = ? AND listId = ?',
@@ -854,23 +798,16 @@ export const reorderItems = async (listId: string, itemIds: string[]): Promise<v
 
 export const clearCompletedItems = async (listId: string): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
-  
-  try {
-    await db.runAsync(
-      'DELETE FROM shopping_items WHERE listId = ? AND checked = 1',
-      [listId]
+  await runShoppingTransaction(async transaction => {
+    await transaction.runAsync('DELETE FROM shopping_items WHERE listId = ? AND checked = 1', [listId]);
+    const remaining = await transaction.getAllAsync<{ id: string }>(
+      'SELECT id FROM shopping_items WHERE listId = ? ORDER BY `order`, id', [listId]
     );
-    
-    // Reorder remaining items
-    const items = await getItemsByListId(listId);
-    await reorderItems(listId, items.map(item => item.id));
-    
-    await updateListCountsInternal(listId);
-    await updateListTotalPrice(listId);
-  } catch (error) {
-    console.error('Error clearing completed items:', error);
-    throw error;
-  }
+    for (const [order, item] of remaining.entries()) {
+      await transaction.runAsync('UPDATE shopping_items SET `order` = ? WHERE id = ?', [order, item.id]);
+    }
+    await updateListSummary(transaction, listId);
+  });
 };
 
 // ============= CATEGORIES =============
@@ -963,8 +900,12 @@ export const deleteCategory = async (id: string): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
   
   try {
-    // Items will have categoryId set to NULL due to ON DELETE SET NULL
-    await db.runAsync('DELETE FROM shopping_categories WHERE id = ?', [id]);
+    await runShoppingTransaction(async transaction => {
+      await transaction.runAsync('UPDATE shopping_items SET categoryId = NULL WHERE categoryId = ?', [id]);
+      await transaction.runAsync('UPDATE template_items SET categoryId = NULL WHERE categoryId = ?', [id]);
+      await transaction.runAsync('UPDATE item_history SET categoryId = NULL WHERE categoryId = ?', [id]);
+      await transaction.runAsync('DELETE FROM shopping_categories WHERE id = ?', [id]);
+    });
   } catch (error) {
     console.error('Error deleting category:', error);
     throw error;
@@ -1003,59 +944,27 @@ export const getItemsWithoutCategory = async (listId: string): Promise<ShoppingI
 
 // ============= UTILITIES =============
 
-const updateListCountsInternal = async (listId: string): Promise<void> => {
-  if (!db) throw new Error('Database not initialized');
-  
-  try {
-    const counts = await db.getFirstAsync<{ total: number; completed: number }>(
-      `SELECT 
-        COUNT(*) as total,
-        SUM(CASE WHEN checked = 1 THEN 1 ELSE 0 END) as completed
-       FROM shopping_items 
-       WHERE listId = ?`,
-      [listId]
-    );
-    
-    if (counts) {
-      await updateList(listId, {
-        itemsCount: counts.total,
-        completedCount: counts.completed,
-      });
-    }
-  } catch (error) {
-    console.error('Error updating list counts:', error);
-    throw error;
-  }
-};
-
-const updateListTotalPrice = async (listId: string): Promise<void> => {
-  if (!db) throw new Error('Database not initialized');
-  
-  try {
-    const result = await db.getFirstAsync<{ totalPrice: number | null }>(
-      `SELECT SUM(COALESCE(price, 0) * COALESCE(quantity, 1)) as totalPrice
-       FROM shopping_items 
-       WHERE listId = ?`,
-      [listId]
-    );
-    
-    await updateList(listId, {
-      totalPrice: result?.totalPrice || 0,
-    });
-  } catch (error) {
-    console.error('Error updating list total price:', error);
-    throw error;
-  }
+const updateListSummary = async (transaction: SQLite.SQLiteDatabase, listId: string): Promise<void> => {
+  const counts = await transaction.getFirstAsync<{ total: number; completed: number; price: number }>(
+    `SELECT COUNT(*) AS total,
+      COALESCE(SUM(CASE WHEN checked = 1 THEN 1 ELSE 0 END), 0) AS completed,
+      COALESCE(SUM(COALESCE(price, 0) * COALESCE(quantity, 1)), 0) AS price
+      FROM shopping_items WHERE listId = ?`, [listId]
+  );
+  if (!counts) throw new Error('Unable to calculate shopping list totals');
+  await transaction.runAsync(
+    'UPDATE shopping_lists SET itemsCount = ?, completedCount = ?, totalPrice = ?, updatedAt = ? WHERE id = ?',
+    [counts.total, counts.completed, counts.price, new Date().toISOString(), listId],
+  );
 };
 
 export const clearAllData = async (): Promise<void> => {
   if (!db) throw new Error('Database not initialized');
   
   try {
-    await db.execAsync(`
-      DELETE FROM shopping_items;
-      DELETE FROM shopping_lists;
-    `);
+    await runShoppingTransaction(transaction =>
+      transaction.execAsync('DELETE FROM shopping_items; DELETE FROM shopping_lists;')
+    );
     console.log('✅ All shopping data cleared');
   } catch (error) {
     console.error('Error clearing all data:', error);
@@ -1065,39 +974,22 @@ export const clearAllData = async (): Promise<void> => {
 
 // ============= HISTORY =============
 
-const addToHistory = async (item: ShoppingItem): Promise<void> => {
-  if (!db) throw new Error('Database not initialized');
-  
-  try {
-    // Check if item already exists in history
-    const existing = await db.getFirstAsync<ItemHistory>(
-      'SELECT * FROM item_history WHERE LOWER(text) = LOWER(?)',
-      [item.text]
+const addToHistory = async (transaction: SQLite.SQLiteDatabase, item: ShoppingItem): Promise<void> => {
+  const existing = await transaction.getFirstAsync<ItemHistory & { totalPrice: number }>(
+    'SELECT * FROM item_history WHERE LOWER(text) = LOWER(?)', [item.text]
+  );
+  const now = new Date().toISOString();
+  if (existing) {
+    await transaction.runAsync(
+      'UPDATE item_history SET purchaseCount = ?, lastPurchased = ?, totalPrice = ?, categoryId = ? WHERE id = ?',
+      [existing.purchaseCount + 1, now, (existing.totalPrice ?? 0) + (item.price ?? 0),
+        item.categoryId ?? existing.categoryId ?? null, existing.id],
     );
-    
-    if (existing) {
-      // Update existing history entry
-      const newTotalPrice = (existing.avgPrice || 0) * existing.purchaseCount + (item.price || 0);
-      const newCount = existing.purchaseCount + 1;
-      const newAvgPrice = item.price ? newTotalPrice / newCount : existing.avgPrice;
-      
-      await db.runAsync(
-        `UPDATE item_history 
-         SET purchaseCount = ?, lastPurchased = ?, totalPrice = ?, categoryId = ?
-         WHERE id = ?`,
-        [newCount, new Date().toISOString(), newTotalPrice, item.categoryId || existing.categoryId || null, existing.id]
-      );
-    } else {
-      // Create new history entry
-      const id = Date.now().toString();
-      await db.runAsync(
-        `INSERT INTO item_history (id, text, categoryId, purchaseCount, lastPurchased, totalPrice)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [id, item.text, item.categoryId || null, 1, new Date().toISOString(), item.price || 0]
-      );
-    }
-  } catch (error) {
-    console.error('Error adding to history:', error);
+  } else {
+    await transaction.runAsync(
+      'INSERT INTO item_history (id, text, categoryId, purchaseCount, lastPurchased, totalPrice) VALUES (?, ?, ?, ?, ?, ?)',
+      [generateId('history_'), item.text, item.categoryId ?? null, 1, now, item.price ?? 0],
+    );
   }
 };
 
@@ -1247,7 +1139,7 @@ export const insertTemplate = async (
     const id = generateId('template_');
     const now = new Date().toISOString();
 
-    await db.withExclusiveTransactionAsync(async transaction => {
+    await runShoppingTransaction(async transaction => {
       await transaction.runAsync(
         `INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,

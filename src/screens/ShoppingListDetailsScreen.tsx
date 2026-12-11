@@ -276,14 +276,20 @@ export default function ShoppingListDetailsScreen() {
     return () => clearTimeout(timer);
   }, [inputText]);
 
+  const updatingItems = useRef(new Set<string>());
   const toggleItem = async (id: string) => {
     const item = items.find(i => i.id === id);
-    if (item) {
+    if (item && !updatingItems.current.has(id)) {
+      updatingItems.current.add(id);
       try {
         await ShoppingDB.updateItem(id, { checked: item.checked ? 0 : 1 });
         await loadData();
+        if (!item.checked) await loadSuggestions();
       } catch (error) {
         console.error('Error toggling item:', error);
+        Alert.alert(t('common.error'), t('forms.saveFailed'));
+      } finally {
+        updatingItems.current.delete(id);
       }
     }
   };

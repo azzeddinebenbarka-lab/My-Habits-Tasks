@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -10,14 +10,6 @@ import { useTheme } from '../contexts/ThemeContext';
 import { RootStackParamList } from '../navigation/types';
 import * as ShoppingDB from '../services/shoppingDatabase';
 import { importList } from '../services/exportService';
-
-interface ShoppingList {
-  id: string;
-  name: string;
-  itemsCount: number;
-  completedCount: number;
-  color: string;
-}
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -31,6 +23,7 @@ export default function ShoppingListScreen() {
   const [isAdding, setIsAdding] = useState(false);
   const [newListName, setNewListName] = useState('');
   const [loading, setLoading] = useState(true);
+  const [templates, setTemplates] = useState<ShoppingDB.ShoppingTemplate[] | null>(null);
 
   // Load lists on mount and when screen focuses
   useFocusEffect(
@@ -107,6 +100,28 @@ export default function ShoppingListScreen() {
     navigation.navigate('ShoppingListDetails', { listId });
   };
 
+  const openTemplates = async () => {
+    try {
+      setTemplates(await ShoppingDB.getAllTemplates());
+    } catch {
+      Alert.alert(t('common.error'), t('shopping.templateLoadError'));
+    }
+  };
+
+  const useTemplate = async (id: string) => {
+    if (addingList.current) return;
+    addingList.current = true;
+    try {
+      const list = await ShoppingDB.createListFromTemplate(id);
+      setTemplates(null);
+      openListDetails(list.id);
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+    } finally {
+      addingList.current = false;
+    }
+  };
+
   const handleImportList = async () => {
     try {
       const success = await importList();
@@ -133,10 +148,7 @@ export default function ShoppingListScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              // Delete all lists
-              for (const list of lists) {
-                await ShoppingDB.deleteList(list.id);
-              }
+              await ShoppingDB.clearAllData();
               await loadLists();
               Alert.alert(t('common.success'), t('shopping.resetSuccess'));
             } catch (error) {
@@ -183,6 +195,11 @@ export default function ShoppingListScreen() {
       </View>
 
       <ScrollView style={dynamicStyles.content}>
+        <TouchableOpacity accessibilityRole="button" style={dynamicStyles.templatesButton} onPress={openTemplates}>
+          <Ionicons name="bookmark-outline" size={19} color={theme.primary} />
+          <Text style={dynamicStyles.templatesButtonLabel}>{t('shopping.chooseTemplate')}</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.primary} />
+        </TouchableOpacity>
         {isAdding && (
           <View style={dynamicStyles.newListCard}>
             <TextInput
@@ -237,7 +254,7 @@ export default function ShoppingListScreen() {
           </TouchableOpacity>
         ))}
 
-        {lists.length === 0 && !isAdding && (
+        {lists.length === 0 && !isAdding && !loading && (
           <View style={dynamicStyles.emptyState}>
             <Ionicons name="list-outline" size={64} color={theme.textSecondary} />
             <Text style={dynamicStyles.emptyText}>{t('shopping.noLists')}</Text>
@@ -245,11 +262,45 @@ export default function ShoppingListScreen() {
           </View>
         )}
       </ScrollView>
+      <Modal visible={templates !== null} transparent animationType="slide" onRequestClose={() => setTemplates(null)}>
+        <View style={dynamicStyles.templateOverlay}>
+          <SafeAreaView edges={['bottom']} style={dynamicStyles.templateSheet}>
+            <View style={dynamicStyles.templateHeader}>
+              <Text accessibilityRole="header" style={dynamicStyles.templateHeading}>{t('shopping.chooseTemplate')}</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.cancel')}
+                style={dynamicStyles.iconButton} onPress={() => setTemplates(null)}>
+                <Ionicons name="close" size={23} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView>
+              {templates?.length ? templates.map(template => (
+                <TouchableOpacity key={template.id} accessibilityRole="button" style={dynamicStyles.templateRow}
+                  onPress={() => void useTemplate(template.id)}>
+                  <Text style={dynamicStyles.templateRowIcon}>{template.icon}</Text>
+                  <Text style={dynamicStyles.templateRowName}>{template.name}</Text>
+                  <Text style={dynamicStyles.templateRowCount}>{template.itemsCount}</Text>
+                  <Ionicons name="chevron-forward" size={18} color={theme.primary} />
+                </TouchableOpacity>
+              )) : <Text style={dynamicStyles.emptySubtext}>{t('shopping.noTemplates')}</Text>}
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = (theme: any) => StyleSheet.create({
+  templatesButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, marginBottom: 12, borderRadius: 12, backgroundColor: theme.cardBackground },
+  templatesButtonLabel: { flex: 1, color: theme.primary, fontWeight: '600' },
+  templateOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0006' },
+  templateSheet: { maxHeight: '75%', backgroundColor: theme.cardBackground, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
+  templateHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  templateHeading: { flex: 1, color: theme.text, fontSize: 18, fontWeight: '700' },
+  templateRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 8, borderBottomColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth },
+  templateRowIcon: { fontSize: 20 },
+  templateRowName: { flex: 1, color: theme.text },
+  templateRowCount: { color: theme.textSecondary },
   container: {
     flex: 1,
     backgroundColor: theme.background,

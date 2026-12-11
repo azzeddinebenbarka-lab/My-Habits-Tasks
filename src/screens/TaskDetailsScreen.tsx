@@ -12,7 +12,7 @@ import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navig
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography } from '../theme';
-import { getTaskById, deleteTask, getAllCategories } from '../database';
+import { getTaskById, getTaskScope, getDb, deleteTask, getAllCategories } from '../database';
 import { Task, Category } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
@@ -42,29 +42,38 @@ export default function TaskDetailsScreen() {
   }, [route.params.taskId]));
 
   const handleDelete = () => {
+    if (!task) return;
+    const remove = async (wholeSeries: boolean) => {
+      let occurrences: Task[] = [];
+      try {
+        getDb().withTransactionSync(() => {
+          const current = getTaskById(task.id);
+          if (!current) return;
+          occurrences = getTaskScope(current, wholeSeries);
+          for (const occurrence of occurrences) deleteTask(occurrence.id);
+        });
+      } catch (error) {
+        Alert.alert(t('common.error'), String(error));
+        return;
+      }
+      const results = await Promise.allSettled(
+        occurrences.map(occurrence => syncTaskReminder({ ...occurrence, status: 'cancelled' })),
+      );
+      if (results.some(result => result.status === 'rejected')) {
+        Alert.alert(t('tasks.reminder'), t('tasks.reminderCancellationFailed'));
+      }
+      navigation.goBack();
+    };
+
     Alert.alert(
       t('common.delete'),
-      'Êtes-vous sûr de vouloir supprimer cette tâche ?',
+      t(task.series_id ? 'tasks.deleteScope' : 'tasks.deleteTaskConfirm'),
       [
-        {
-          text: t('common.cancel'),
-          style: 'cancel',
-        },
-        {
-          text: t('common.delete'),
-          style: 'destructive',
-          onPress: async () => {
-            if (task) {
-              try {
-                await syncTaskReminder({ ...task, status: 'cancelled' });
-                deleteTask(task.id);
-                navigation.goBack();
-              } catch (error) {
-                Alert.alert(t('common.error'), String(error));
-              }
-            }
-          },
-        },
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t(task.series_id ? 'tasks.onlyOccurrence' : 'common.delete'), style: 'destructive', onPress: () => void remove(false) },
+        ...(task.series_id
+          ? [{ text: t('tasks.wholeSeries'), style: 'destructive' as const, onPress: () => void remove(true) }]
+          : []),
       ]
     );
   };

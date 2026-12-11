@@ -377,8 +377,9 @@ export default function NewTaskScreen() {
 
     setSaving(true);
     try {
+      const seriesId = tasks.length > 1 ? generateId('series_') : undefined;
       getDb().withTransactionSync(() => {
-        for (const task of tasks) createTask(task);
+        for (const task of tasks) createTask({ ...task, series_id: seriesId });
       });
     } catch (error) {
       setSaving(false);

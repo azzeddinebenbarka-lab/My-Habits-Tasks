@@ -17,7 +17,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors, typography } from '../theme';
-import { getTaskById, updateTask, getAllCategories, createCategory } from '../database';
+import { getTaskById, getTaskScope, getDb, updateTask, getAllCategories, createCategory } from '../database';
 import { formatDate, formatTime, generateId } from '../utils';
 import { RootStackParamList } from '../navigation';
 import { Category } from '../types';
@@ -140,7 +140,7 @@ export default function EditTaskScreen() {
     }
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (saving) return;
     if (!title.trim()) {
       Alert.alert(t('common.error'), t('tasks.enterTitle'));
@@ -164,28 +164,54 @@ export default function EditTaskScreen() {
       reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
     };
 
-    setSaving(true);
-    try {
-      updateTask(route.params.taskId, taskData);
-    } catch (error) {
-      Alert.alert(t('common.error'), String(error));
-      setSaving(false);
-      return;
-    }
-
-    const task = getTaskById(route.params.taskId);
-    if (task) {
+    const save = async (wholeSeries: boolean) => {
+      setSaving(true);
+      const updated: NonNullable<ReturnType<typeof getTaskById>>[] = [];
       try {
-        const date = getTaskReminderDate(task);
-        const scheduled = await syncTaskReminder(task);
-        if (!scheduled && date && date.getTime() > Date.now()) {
-          Alert.alert(t('tasks.reminder'), t('tasks.reminderSchedulingFailed'));
-        }
+        getDb().withTransactionSync(() => {
+          const task = getTaskById(route.params.taskId);
+          if (!task) throw new Error(t('tasks.taskNotFound'));
+          const dateKey = (value: string) => Date.parse(`${value.slice(0, 10)}T00:00:00Z`);
+          const shift = dateKey(taskData.due_date) - dateKey(task.due_date);
+          for (const occurrence of getTaskScope(task, wholeSeries)) {
+            const changes = occurrence.id === task.id ? taskData : {
+              ...taskData,
+              repeat_days: occurrence.repeat_days,
+              due_date: shift === 0 ? occurrence.due_date :
+                new Date(dateKey(occurrence.due_date) + shift).toISOString().slice(0, 10),
+            };
+            updateTask(occurrence.id, changes);
+            updated.push({ ...occurrence, ...changes });
+          }
+        });
       } catch (error) {
-        Alert.alert(t('tasks.reminder'), String(error));
+        Alert.alert(t('common.error'), String(error));
+        setSaving(false);
+        return;
       }
+      let reminderFailed = false;
+      for (const task of updated) {
+        try {
+          const reminder = getTaskReminderDate(task);
+          const scheduled = await syncTaskReminder(task);
+          if (!scheduled && reminder && reminder.getTime() > Date.now()) reminderFailed = true;
+        } catch {
+          reminderFailed = true;
+        }
+      }
+      if (reminderFailed) Alert.alert(t('tasks.reminder'), t('tasks.reminderSchedulingFailed'));
+      navigation.goBack();
+    };
+
+    if (getTaskById(route.params.taskId)?.series_id) {
+      Alert.alert(t('tasks.editScope'), t('tasks.editScopeHelp'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('tasks.onlyOccurrence'), onPress: () => void save(false) },
+        { text: t('tasks.wholeSeries'), onPress: () => void save(true) },
+      ]);
+    } else {
+      void save(false);
     }
-    navigation.goBack();
   };
 
   const dynamicStyles = styles(theme);

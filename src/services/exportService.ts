@@ -315,6 +315,7 @@ const restoreCoreData = (data: CompleteExportData): void => {
       reminder_enabled: Boolean(task.reminder_enabled ?? task.reminderEnabled),
       reminder_time: task.reminder_time ?? task.reminderTime,
       reminder_day_offset: task.reminder_day_offset === -1 ? -1 : 0,
+      series_id: typeof task.series_id === 'string' ? task.series_id : null,
       priority: task.priority ?? 0,
       status: task.status ?? (task.completed ? 'completed' : 'pending'),
       category_id: task.category_id ?? task.categoryId,

@@ -359,6 +359,15 @@ export const initDatabase = async () => {
       db.execSync(`PRAGMA user_version = ${BASE_SCHEMA_VERSION}`);
     });
   }
+  if (version < 2) {
+    db.withTransactionSync(() => {
+      db.execSync(`
+        ALTER TABLE tasks ADD COLUMN series_id TEXT;
+        CREATE INDEX tasks_series ON tasks (series_id);
+        PRAGMA user_version = 2;
+      `);
+    });
+  }
 
   await seedDefaultCategories(db);
   await seedDefaultUser(db);

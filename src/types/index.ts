@@ -22,6 +22,7 @@ export interface Task {
   reminder_enabled?: boolean;
   reminder_time?: string;
   reminder_day_offset?: number;
+  series_id?: string | null;
   created_at: string;
   updated_at: string;
 }

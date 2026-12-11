@@ -123,8 +123,8 @@ export const createTask = (task: Omit<Task, 'created_at' | 'updated_at' | 'categ
   const db = getDb();
   const now = new Date().toISOString();
   db.runSync(
-    `INSERT INTO tasks (id, title, description, due_date, due_time, duration, priority, status, category_id, repeat, repeat_days, reminder_enabled, reminder_time, reminder_day_offset, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO tasks (id, title, description, due_date, due_time, duration, priority, status, category_id, repeat, repeat_days, reminder_enabled, reminder_time, reminder_day_offset, created_at, updated_at, series_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       task.id,
       task.title,
@@ -142,6 +142,7 @@ export const createTask = (task: Omit<Task, 'created_at' | 'updated_at' | 'categ
       task.reminder_day_offset ?? 0,
       now,
       now,
+      task.series_id ?? null,
     ]
   );
 };
@@ -191,6 +192,15 @@ export const updateTask = (id: string, updates: Partial<Task>): void => {
 export const deleteTask = (id: string): void => {
   const db = getDb();
   db.runSync('DELETE FROM tasks WHERE id = ?', [id]);
+};
+
+export const getTaskScope = (task: Task, wholeSeries: boolean): Task[] => {
+  if (!wholeSeries || !task.series_id) return [task];
+  const ids = getDb().getAllSync<{ id: string }>('SELECT id FROM tasks WHERE series_id = ?', [task.series_id]);
+  return ids.flatMap(({ id }) => {
+    const occurrence = getTaskById(id);
+    return occurrence ? [occurrence] : [];
+  });
 };
 
 export const toggleTaskStatus = (id: string): void => {

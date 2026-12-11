@@ -472,8 +472,8 @@ export const getMealsByWeek = (weekStartDate: string) => {
 export const createMeal = (meal: Omit<any, 'created_at'>) => {
   const db = getDb();
   db.runSync(
-    'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [meal.id, meal.day_of_week, meal.meal_type, meal.title, meal.description || '', meal.week_start_date, meal.is_recurring || 0, new Date().toISOString()]
+    'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, meal_template_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [meal.id, meal.day_of_week, meal.meal_type, meal.title, meal.description || '', meal.week_start_date, meal.is_recurring || 0, meal.meal_template_id ?? null, new Date().toISOString()]
   );
 };
 
@@ -534,8 +534,8 @@ export const copyRecurringMealsToWeek = (weekStartDate: string) => {
     if (!exists) {
       const db = getDb();
       db.runSync(
-        'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [generateId('meal_'), meal.day_of_week, meal.meal_type, meal.title, meal.description || '', weekStartDate, 1, new Date().toISOString()]
+        'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, meal_template_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [generateId('meal_'), meal.day_of_week, meal.meal_type, meal.title, meal.description || '', weekStartDate, 1, meal.meal_template_id ?? null, new Date().toISOString()]
       );
     }
   });
@@ -559,8 +559,8 @@ export const copyWeekMeals = (fromWeekStartDate: string, toWeekStartDate: string
     if (!exists) {
       const db = getDb();
       db.runSync(
-        'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [generateId('meal_'), meal.day_of_week, meal.meal_type, meal.title, meal.description || '', toWeekStartDate, meal.is_recurring, new Date().toISOString()]
+        'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, meal_template_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [generateId('meal_'), meal.day_of_week, meal.meal_type, meal.title, meal.description || '', toWeekStartDate, meal.is_recurring, meal.meal_template_id ?? null, new Date().toISOString()]
       );
       copiedCount++;
     }
@@ -685,7 +685,10 @@ export const updateMealTemplate = (id: string, template: Partial<any>) => {
 
 export const deleteMealTemplate = (id: string) => {
   const db = getDb();
-  db.runSync('DELETE FROM meal_templates WHERE id = ?', [id]);
+  db.withTransactionSync(() => {
+    db.runSync('UPDATE meals SET meal_template_id = NULL WHERE meal_template_id = ?', [id]);
+    db.runSync('DELETE FROM meal_templates WHERE id = ?', [id]);
+  });
 };
 // ===== INGREDIENTS QUERIES (Phase 3) =====
 
@@ -715,18 +718,37 @@ export const deleteIngredient = (id: string) => {
   db.runSync('DELETE FROM ingredients WHERE id = ?', [id]);
 };
 
-export const getShoppingListFromWeeklyMeals = (weekStartDate: string) => {
-  const db = getDb();
-  // Récupère tous les ingrédients des repas planifiés pour la semaine
-  const query = `
-    SELECT i.name, i.quantity, i.unit, COUNT(*) as count
+interface WeeklyIngredient {
+  name: string;
+  quantity: string;
+  unit: string;
+  count: number;
+}
+
+export const getShoppingListFromWeeklyMeals = (weekStartDate: string): WeeklyIngredient[] => {
+  const rows = getDb().getAllSync<{ name: string; quantity: string | null; unit: string | null }>(`
+    SELECT i.name, i.quantity, i.unit
     FROM meals m
-    JOIN meal_templates mt ON m.title = mt.name
-    JOIN ingredients i ON mt.id = i.meal_template_id
+    JOIN ingredients i ON m.meal_template_id = i.meal_template_id
     WHERE m.week_start_date = ?
-    GROUP BY i.name, i.unit
-  `;
-  return db.getAllSync(query, [weekStartDate]);
+    ORDER BY i.name, i.unit, i.id
+  `, [weekStartDate]);
+
+  const grouped = new Map<string, WeeklyIngredient & { total: number }>();
+  for (const row of rows) {
+    const unit = row.unit?.trim() ?? '';
+    const quantity = row.quantity?.trim() ?? '';
+    const numeric = /^\d+(?:[.,]\d+)?$/.test(quantity) ? Number(quantity.replace(',', '.')) : NaN;
+    const canSum = Number.isFinite(numeric);
+    const key = JSON.stringify([row.name.trim().toLowerCase(), unit.toLowerCase(), canSum ? null : quantity]);
+    const item = grouped.get(key) ?? { name: row.name.trim(), unit, quantity, count: 0, total: 0 };
+    item.count++;
+    if (canSum) item.total += numeric;
+    if (canSum && item.count > 1) item.quantity = String(Number(item.total.toPrecision(12)));
+    grouped.set(key, item);
+  }
+
+  return [...grouped.values()].map(({ name, quantity, unit, count }) => ({ name, quantity, unit, count }));
 };
 
 // ===== MEAL PHOTOS QUERIES (Phase 3) =====
@@ -858,7 +880,7 @@ export const getWeeklyNutritionStats = (weekStartDate: string) => {
       COUNT(*) as meal_count,
       AVG(mt.calories) as avg_calories
     FROM meals m
-    JOIN meal_templates mt ON m.title = mt.name
+    JOIN meal_templates mt ON m.meal_template_id = mt.id
     WHERE m.week_start_date = ?
   `;
   return db.getFirstSync(query, [weekStartDate]);
@@ -872,7 +894,7 @@ export const getNutritionStatsByMealType = (weekStartDate: string) => {
       SUM(mt.calories) as total_calories,
       COUNT(*) as meal_count
     FROM meals m
-    JOIN meal_templates mt ON m.title = mt.name
+    JOIN meal_templates mt ON m.meal_template_id = mt.id
     WHERE m.week_start_date = ?
     GROUP BY m.meal_type
   `;

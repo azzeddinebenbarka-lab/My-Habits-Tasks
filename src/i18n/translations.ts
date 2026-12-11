@@ -161,6 +161,8 @@ export const translations = {
       dataReset: 'Données de profil réinitialisées',
     },
     notes: {
+      search: 'Rechercher dans les notes',
+      noResults: 'Aucune note correspondante',
       title: 'Notes',
       myNotes: 'Mes Notes',
       newNote: 'Nouvelle Note',
@@ -702,6 +704,8 @@ export const translations = {
       enterName: 'Please enter a habit name',
     },
     notes: {
+      search: 'Search notes',
+      noResults: 'No matching notes',
       title: 'Notes',
       myNotes: 'My Notes',
       newNote: 'New Note',

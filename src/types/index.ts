@@ -68,6 +68,7 @@ export interface Stats {
 
 export interface Meal {
   id: string;
+  meal_template_id?: string | null;
   day_of_week: number; // 0 = lundi, 6 = dimanche
   meal_type: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   title: string;

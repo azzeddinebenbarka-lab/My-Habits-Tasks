@@ -94,6 +94,7 @@ export default function NotesScreen() {
   const [showCustomTagInput, setShowCustomTagInput] = useState(false);
   const [headerVisible, setHeaderVisible] = useState(true);
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const scrollY = useState(new Animated.Value(0))[0];
   const lastScrollY = useRef(0);
 
@@ -229,6 +230,13 @@ export default function NotesScreen() {
   );
 
   const headerTranslateY = headerVisible ? 0 : -100;
+  const normalizeSearch = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const terms = normalizeSearch(search).trim().split(/\s+/).filter(Boolean);
+  const visibleNotes = notes.filter(note => {
+    if (selectedTagFilter && note.tag !== selectedTagFilter) return false;
+    const searchableText = normalizeSearch([note.title, note.content, note.tag].join(' '));
+    return terms.every(term => searchableText.includes(term));
+  });
 
   const dynamicStyles = styles(theme);
 
@@ -247,6 +255,21 @@ export default function NotesScreen() {
             <Ionicons name={isAdding ? "close" : "add"} size={24} color="#FFF" />
           </TouchableOpacity>
         </View>
+
+        {notes.length > 0 && (
+          <View style={[dynamicStyles.inputContainer, { marginHorizontal: 20, marginTop: 16, marginBottom: 0 }]}>
+            <Ionicons name="search-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
+            <TextInput
+              style={dynamicStyles.inputField}
+              value={search}
+              onChangeText={setSearch}
+              placeholder={t('notes.search')}
+              accessibilityLabel={t('notes.search')}
+              placeholderTextColor={theme.textSecondary}
+              returnKeyType="search"
+            />
+          </View>
+        )}
 
         {/* Tags Filter */}
         <ScrollView 
@@ -424,7 +447,7 @@ export default function NotesScreen() {
           </View>
         )}
 
-        {(selectedTagFilter ? notes.filter(n => n.tag === selectedTagFilter) : notes).map((note) => (
+        {visibleNotes.map((note) => (
           <SwipeableNote
             key={note.id}
             note={note}
@@ -438,6 +461,12 @@ export default function NotesScreen() {
             theme={theme}
           />
         ))}
+
+        {notes.length > 0 && visibleNotes.length === 0 && !isAdding && !editingId && (
+          <View style={dynamicStyles.emptyContainer}>
+            <Text style={dynamicStyles.emptyText}>{t('notes.noResults')}</Text>
+          </View>
+        )}
 
         {notes.length === 0 && !isAdding && (
           <View style={dynamicStyles.emptyContainer}>

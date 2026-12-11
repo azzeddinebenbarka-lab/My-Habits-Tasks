@@ -95,31 +95,29 @@ export default function MealPlanScreen() {
       });
     } else {
       // Créer le repas dans le planning
-      createMeal({
-        id: generateId('meal_'),
-        day_of_week: selectedDay,
-        meal_type: selectedMealType,
-        title: mealTitle,
-        description: mealDescription,
-        week_start_date: weekStartDate,
-        is_recurring: isRecurring ? 1 : 0,
-      });
-
-      // Vérifier si ce repas existe déjà dans les templates
-      const existingTemplates = getMealTemplatesByType(selectedMealType);
-      const templateExists = existingTemplates.some(
-        (t: any) => t.name.toLowerCase() === mealTitle.trim().toLowerCase()
-      );
-
-      // Si le repas n'existe pas dans les templates, l'ajouter pour réutilisation future
-      if (!templateExists) {
+      const title = mealTitle.trim();
+      const matching = getMealTemplatesByType(selectedMealType)
+        .filter(template => template.name.toLowerCase() === title.toLowerCase());
+      let templateId = matching.length === 1 ? matching[0].id : null;
+      if (!matching.length) {
+        templateId = generateId('meal_template_');
         createMealTemplate({
-          id: generateId('meal_template_'),
-          name: mealTitle.trim(),
+          id: templateId,
+          name: title,
           meal_type: selectedMealType,
           description: mealDescription.trim(),
         });
       }
+      createMeal({
+        id: generateId('meal_'),
+        day_of_week: selectedDay,
+        meal_type: selectedMealType,
+        title,
+        description: mealDescription,
+        week_start_date: weekStartDate,
+        is_recurring: isRecurring ? 1 : 0,
+        meal_template_id: templateId,
+      });
     }
 
     loadMeals();
@@ -182,6 +180,7 @@ export default function MealPlanScreen() {
       description: template.description || '',
       week_start_date: weekStartDate,
       is_recurring: 0,
+      meal_template_id: template.id,
     });
     
     loadMeals();

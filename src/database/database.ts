@@ -145,6 +145,7 @@ export const initDatabase = async () => {
       description TEXT,
       week_start_date TEXT NOT NULL,
       is_recurring INTEGER DEFAULT 0,
+      meal_template_id TEXT REFERENCES meal_templates(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL
     );
   `);
@@ -170,6 +171,19 @@ export const initDatabase = async () => {
       created_at TEXT NOT NULL
     );
   `);
+
+  db.withTransactionSync(() => {
+    const columns = db.getAllSync<{ name: string }>('PRAGMA table_info(meals)');
+    if (columns.some(column => column.name === 'meal_template_id')) return;
+    db.execSync(`
+      ALTER TABLE meals ADD COLUMN meal_template_id TEXT REFERENCES meal_templates(id) ON DELETE SET NULL;
+      UPDATE meals SET meal_template_id = (
+        SELECT CASE WHEN COUNT(*) = 1 THEN MIN(id) END
+        FROM meal_templates
+        WHERE name = meals.title AND meal_type = meals.meal_type
+      );
+    `);
+  });
 
   // Ajouter les nouvelles colonnes si elles n'existent pas (migration Phase 2)
   try {

@@ -30,6 +30,8 @@ interface CompleteExportData {
   categories?: any[];
   notes?: any[];
   meals?: any[];
+  mealTemplates?: any[];
+  mealIngredients?: any[];
   goals?: any[];
 }
 
@@ -72,6 +74,14 @@ const parseBackup = (fileContent: string): CompleteExportData => {
     )) {
       throw new Error(`Invalid backup collection: ${collection}`);
     }
+  }
+
+  for (const collection of ['mealTemplates', 'mealIngredients']) {
+    if (data[collection] === undefined) continue;
+    if (!Array.isArray(data[collection]) || data[collection].some((row: any) =>
+      !row || typeof row.id !== 'string' || typeof row.name !== 'string'
+      || typeof row[collection === 'mealTemplates' ? 'meal_type' : 'meal_template_id'] !== 'string'
+    )) throw new Error(`Invalid backup collection: ${collection}`);
   }
 
   const listIds = new Set(data.shoppingLists.map((list: ShoppingDB.ShoppingList) => list.id));
@@ -124,6 +134,10 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
   const notes = getAllNotes();
   const goals = getDb().getAllSync('SELECT * FROM yearly_goals');
   const meals = getDb().getAllSync('SELECT * FROM meals');
+  const mealTemplates = getDb().getAllSync('SELECT * FROM meal_templates');
+  const mealIngredients = getDb().getAllSync(
+    'SELECT i.* FROM ingredients i JOIN meal_templates recipe ON recipe.id = i.meal_template_id'
+  );
 
   // Get habit logs for all habits
   const habitLogs: any[] = [];
@@ -146,6 +160,8 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
     categories,
     notes,
     meals,
+    mealTemplates,
+    mealIngredients,
     goals,
   };
 };
@@ -305,17 +321,40 @@ const restoreCoreData = (data: CompleteExportData): void => {
     }
   }
 
+  for (const recipe of data.mealTemplates ?? []) {
+    db.runSync(`INSERT INTO meal_templates (id, name, meal_type, description, calories, prepTime, isFavorite, steps, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name,
+      meal_type = excluded.meal_type, description = excluded.description, calories = excluded.calories,
+      prepTime = excluded.prepTime, isFavorite = excluded.isFavorite, steps = excluded.steps`,
+    [recipe.id, recipe.name, recipe.meal_type, recipe.description ?? null, recipe.calories ?? null,
+      recipe.prepTime ?? null, recipe.isFavorite ?? 0, recipe.steps ?? null, recipe.created_at ?? data.exportDate]);
+  }
+  for (const ingredient of data.mealIngredients ?? []) {
+    const recipe = db.getFirstSync('SELECT id FROM meal_templates WHERE id = ?', [ingredient.meal_template_id]);
+    if (!recipe) throw new Error('A recipe ingredient references an unknown recipe');
+    db.runSync(`INSERT INTO ingredients (id, meal_template_id, name, quantity, unit) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET meal_template_id = excluded.meal_template_id, name = excluded.name,
+      quantity = excluded.quantity, unit = excluded.unit`,
+    [ingredient.id, ingredient.meal_template_id, ingredient.name, ingredient.quantity ?? null, ingredient.unit ?? null]);
+  }
+
   // 10. Import Meals
   if (data.meals) {
     console.log('🍽️ Importing', data.meals.length, 'meals...');
     let successCount = 0;
     for (const meal of data.meals) {
+      const title = meal.title || meal.name || 'Repas';
+      const mealType = meal.mealType || meal.meal_type || 'lunch';
+      const recipe = meal.meal_template_id === undefined
+        ? db.getFirstSync<{ id: string }>('SELECT MIN(id) AS id FROM meal_templates WHERE name = ? AND meal_type = ? HAVING COUNT(*) = 1', [title, mealType])
+        : meal.meal_template_id && db.getFirstSync<{ id: string }>('SELECT id FROM meal_templates WHERE id = ?', [meal.meal_template_id]);
       createMeal({
         id: meal.id ?? `meal_${Date.now()}_${Math.random().toString(36).slice(2)}`,
         week_start_date: meal.week_start_date ?? meal.weekStart,
         day_of_week: meal.day_of_week ?? meal.dayOfWeek ?? 1,
-        meal_type: meal.mealType || meal.meal_type || 'lunch',
-        title: meal.title || meal.name || 'Repas',
+        meal_type: mealType,
+        title,
+        meal_template_id: recipe ? recipe.id : null,
         description: meal.description || '',
         is_recurring: meal.is_recurring || meal.isRecurring || 0,
       });

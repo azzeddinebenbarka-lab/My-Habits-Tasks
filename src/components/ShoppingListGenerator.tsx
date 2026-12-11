@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  Share,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
@@ -25,7 +26,7 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
   onClose,
 }) => {
   const { theme } = useTheme();
-  const [ingredients, setIngredients] = useState<any[]>([]);
+  const [ingredients, setIngredients] = useState<ReturnType<typeof getShoppingListFromWeeklyMeals>>([]);
   const [checkedItems, setCheckedItems] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -37,7 +38,7 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
 
   const loadIngredients = () => {
     const items = getShoppingListFromWeeklyMeals(weekStartDate);
-    setIngredients(items as any[]);
+    setIngredients(items);
   };
 
   const toggleCheck = (name: string) => {
@@ -50,21 +51,20 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
     setCheckedItems(newChecked);
   };
 
-  const handleShare = () => {
+  const handleShare = async () => {
     const list = ingredients
       .map(item => {
-        const qty = item.quantity && item.count > 1 
-          ? `${parseFloat(item.quantity) * item.count}` 
-          : item.quantity || '';
+        const qty = item.quantity;
         return `${item.name}${qty ? ' - ' + qty : ''}${item.unit ? ' ' + item.unit : ''}`;
       })
       .join('\n');
 
-    Alert.alert(
-      'Liste de courses',
-      list || 'Aucun ingrédient',
-      [{ text: 'OK' }]
-    );
+    if (!list) return;
+    try {
+      await Share.share({ title: 'Liste de courses', message: list });
+    } catch {
+      Alert.alert('Liste de courses', 'Impossible d’ouvrir le partage.');
+    }
   };
 
   const dynamicStyles = styles(theme);
@@ -93,16 +93,14 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
           {/* Ingredients List */}
           <ScrollView style={dynamicStyles.list}>
             {ingredients.length > 0 ? (
-              ingredients.map((item, index) => {
-                const key = `${item.name}_${item.unit}`;
+              ingredients.map(item => {
+                const key = JSON.stringify([item.name, item.unit, item.quantity]);
                 const isChecked = checkedItems.has(key);
-                const displayQuantity = item.quantity && item.count > 1 
-                  ? (parseFloat(item.quantity) * item.count).toString() 
-                  : item.quantity;
+                const displayQuantity = item.quantity;
 
                 return (
                   <TouchableOpacity
-                    key={index}
+                    key={key}
                     style={dynamicStyles.ingredientItem}
                     onPress={() => toggleCheck(key)}
                   >

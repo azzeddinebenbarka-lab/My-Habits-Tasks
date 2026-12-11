@@ -2,6 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const FOCUS_DURATIONS = { focus: 25 * 60, shortBreak: 5 * 60, longBreak: 15 * 60 };
 export type FocusMode = keyof typeof FOCUS_DURATIONS;
+export type FocusTimeUnit = 'hours' | 'minutes' | 'seconds';
+
+export const focusTimeUnits = {
+  hours: { seconds: 3600, count: 100 },
+  minutes: { seconds: 60, count: 60 },
+  seconds: { seconds: 1, count: 60 },
+} as const;
+const MAX_DURATION = 100 * 3600 - 1;
+
+export const wrapFocusValue = (value: number, count: number): number => ((value % count) + count) % count;
 
 interface FocusTimer {
   mode: FocusMode;
@@ -41,8 +51,8 @@ const isTimer = (value: unknown): value is FocusTimer => {
   return Object.prototype.hasOwnProperty.call(FOCUS_DURATIONS, timer.mode)
     && [timer.duration, timer.remaining, timer.sessions, timer.focusedSeconds].every(number =>
       Number.isSafeInteger(number) && number >= 0)
-    && timer.duration > 0 && timer.duration <= 180 * 60 && timer.remaining <= timer.duration
-    && (timer.endsAt === null || Number.isSafeInteger(timer.endsAt));
+    && timer.duration <= MAX_DURATION && timer.remaining <= timer.duration
+    && (timer.endsAt === null || (timer.duration > 0 && Number.isSafeInteger(timer.endsAt)));
 };
 
 class FocusTimerService {
@@ -91,19 +101,26 @@ class FocusTimerService {
 
   refresh = (): Promise<void> => this.update(timer => timer);
 
-  toggle = (): Promise<void> => this.update((timer, now) => (
-    timer.endsAt === null
-      ? { ...timer, endsAt: now + timer.remaining * 1000 }
-      : { ...timer, remaining: focusSecondsRemaining(timer, now), endsAt: null }
-  ));
+  toggle = (): Promise<void> => this.update((timer, now) => {
+    if (timer.endsAt !== null) return { ...timer, remaining: focusSecondsRemaining(timer, now), endsAt: null };
+    return timer.remaining > 0 ? { ...timer, endsAt: now + timer.remaining * 1000 } : timer;
+  });
 
   reset = (): Promise<void> => this.update(timer => setMode(timer, timer.mode));
 
-  changeMode = (mode: FocusMode): Promise<void> => this.update(timer => setMode(timer, mode));
-
   changeDuration = (seconds: number): Promise<void> => this.update(timer => (
-    timer.endsAt === null ? setMode(timer, timer.mode, seconds) : timer
+    timer.endsAt === null && Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= MAX_DURATION
+      ? setMode(timer, timer.mode, seconds)
+      : timer
   ));
+
+  adjustDuration = (unit: FocusTimeUnit, steps: number): Promise<void> => this.update(timer => {
+    if (timer.endsAt !== null || !Number.isSafeInteger(steps) || steps === 0) return timer;
+    const { seconds, count } = focusTimeUnits[unit];
+    const current = Math.floor(timer.remaining / seconds) % count;
+    const next = wrapFocusValue(current + steps, count);
+    return setMode(timer, timer.mode, timer.remaining + (next - current) * seconds);
+  });
 }
 
 export const focusTimerService = new FocusTimerService();

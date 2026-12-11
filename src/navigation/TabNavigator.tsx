@@ -83,6 +83,7 @@ export default function TabNavigator() {
         name="Focus"
         component={FocusScreen}
         options={{
+          tabBarStyle: { display: 'none' },
           tabBarLabel: t('tabs.focus'),
           tabBarIcon: ({ color, size }) => <Ionicons name="timer" size={size} color={color} />,
         }}

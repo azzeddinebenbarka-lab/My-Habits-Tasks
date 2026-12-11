@@ -1,23 +1,86 @@
-import React, { useState, useEffect, useSyncExternalStore } from 'react';
-import { AppState, View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput } from 'react-native';
+﻿import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Alert, AppState, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
+import type { TabParamList } from '../navigation/types';
+import type { Theme } from '../theme/themes';
+import {
+  focusSecondsRemaining,
+  focusTimeUnits,
+  focusTimerService,
+  wrapFocusValue,
+  type FocusTimeUnit,
+} from '../services/focusTimerService';
 
-import { focusSecondsRemaining, focusTimerService } from '../services/focusTimerService';
+const units = ['hours', 'minutes', 'seconds'] as const;
+const rowHeight = 66;
+const formatPart = (value: number) => String(value).padStart(2, '0');
+const stepsForDrag = (dy: number) => Math.sign(-dy) * Math.floor((Math.abs(dy) + rowHeight / 2) / rowHeight);
+
+function TimeWheel({ label, value, count, disabled, onAdjust, theme }: {
+  label: string;
+  value: number;
+  count: number;
+  disabled: boolean;
+  onAdjust: (steps: number) => void;
+  theme: Theme;
+}) {
+  const [steps, setSteps] = useState(0);
+  const gesture = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, { dx, dy }) => !disabled && Math.abs(dy) > Math.max(8, Math.abs(dx)),
+    onPanResponderMove: (_, { dy }) => setSteps(stepsForDrag(dy)),
+    onPanResponderRelease: (_, { dy }) => {
+      const moved = stepsForDrag(dy);
+      if (moved) onAdjust(moved);
+      else if (Math.abs(dy) >= 10) onAdjust(Math.sign(-dy));
+      setSteps(0);
+    },
+    onPanResponderTerminate: () => setSteps(0),
+  }), [disabled, onAdjust]);
+
+  const displayed = wrapFocusValue(value + steps, count);
+  const valueText = (offset: number) => formatPart(wrapFocusValue(displayed + offset, count));
+  const renderNeighbor = (offset: -1 | 1) => (
+    <TouchableOpacity style={styles.wheelRow} disabled={disabled} onPress={() => onAdjust(offset)}>
+      <Text style={[styles.digit, styles.neighbor, { color: theme.textSecondary, opacity: disabled ? 0 : 0.32 }]}
+        adjustsFontSizeToFit numberOfLines={1}>{valueText(offset)}</Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <View style={styles.wheel} {...gesture.panHandlers}
+      accessible accessibilityLabel={label} accessibilityRole={disabled ? 'text' : 'adjustable'}
+      accessibilityValue={{ min: 0, max: count - 1, now: value, text: formatPart(value) }}
+      accessibilityActions={disabled ? [] : [{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={event => {
+        if (disabled) return;
+        if (event.nativeEvent.actionName === 'increment') onAdjust(1);
+        if (event.nativeEvent.actionName === 'decrement') onAdjust(-1);
+      }}>
+      <Text style={[styles.unit, { color: theme.textSecondary }]}>{label}</Text>
+      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        {renderNeighbor(-1)}
+        <View style={styles.wheelRow}>
+          <Text style={[styles.digit, { color: theme.text }]} adjustsFontSizeToFit numberOfLines={1}>{valueText(0)}</Text>
+        </View>
+        {renderNeighbor(1)}
+      </View>
+    </View>
+  );
+}
 
 export default function FocusScreen() {
   const { t } = useTranslation();
   const { theme } = useTheme();
+  const navigation = useNavigation<BottomTabNavigationProp<TabParamList, 'Focus'>>();
   const timer = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot);
-  const { mode, sessions } = timer;
   const isRunning = timer.endsAt !== null;
   const [now, setNow] = useState(Date.now);
   const timeLeft = focusSecondsRemaining(timer, now);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editMinutes, setEditMinutes] = useState('25');
 
   useEffect(() => {
     setNow(Date.now());
@@ -33,326 +96,93 @@ export default function FocusScreen() {
     };
   }, [isRunning]);
 
-  const updateTimer = (operation: Promise<void>) => {
-    void operation.catch(error => console.error('Error updating focus timer:', error));
+  const update = (operation: Promise<void>) => {
+    void operation.catch(() => Alert.alert(t('common.error'), t('forms.saveFailed')));
   };
 
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  const back = () => {
+    if (navigation.canGoBack()) navigation.goBack();
+    else navigation.navigate('Home');
   };
-
-  const handleTimerTap = () => {
-    if (!isRunning) {
-      setIsEditing(true);
-      const currentMinutes = Math.floor(timeLeft / 60);
-      setEditMinutes(currentMinutes.toString());
-    }
-  };
-
-  const handleMinutesChange = (text: string) => {
-    const numericText = text.replace(/[^0-9]/g, '');
-    setEditMinutes(numericText);
-  };
-
-  const handleMinutesSubmit = () => {
-    const minutes = Number(editMinutes);
-    if (!editMinutes || !Number.isSafeInteger(minutes) || minutes < 1) {
-      setIsEditing(false);
-      return;
-    }
-    const clampedMinutes = Math.max(1, Math.min(minutes, 180)); // Entre 1 et 180 minutes
-    updateTimer(focusTimerService.changeDuration(clampedMinutes * 60));
-    setIsEditing(false);
-  };
-
-  const dynamicStyles = styles(theme);
+  const paused = !isRunning && timer.remaining < timer.duration;
+  const canStart = isRunning || timeLeft > 0;
+  const actionLabel = t(isRunning ? 'focus.pauseTimer' : paused ? 'focus.resumeTimer' : 'focus.startTimer');
 
   return (
-    <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.headerContainer}>
-        <View style={dynamicStyles.header}>
-          <View>
-            <Text style={dynamicStyles.welcomeText}>{t('focus.pomodoro')}</Text>
-            <Text style={dynamicStyles.title}>{t('focus.title')}</Text>
-          </View>
-          <View style={dynamicStyles.sessionsContainer}>
-            <Ionicons name="flame" size={22} color={theme.streak} />
-            <Text style={dynamicStyles.sessionsText}>{sessions}</Text>
-          </View>
-        </View>
+    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
+      <View style={styles.header}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')}
+          style={styles.iconButton} onPress={back}>
+          <Ionicons name="arrow-back" size={24} color={theme.text} />
+        </TouchableOpacity>
+        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('focus.title')}</Text>
       </View>
-
-      <ScrollView 
-        style={dynamicStyles.scrollView}
-        contentContainerStyle={dynamicStyles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={dynamicStyles.modeSelector}>
-        <TouchableOpacity
-          style={[dynamicStyles.modeButton, mode === 'focus' && dynamicStyles.modeButtonActive]}
-          onPress={() => updateTimer(focusTimerService.changeMode('focus'))}
-        >
-          <Text style={[dynamicStyles.modeButtonText, mode === 'focus' && dynamicStyles.modeButtonTextActive]}>
-            {t('focus.focus')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[dynamicStyles.modeButton, mode === 'shortBreak' && dynamicStyles.modeButtonActive]}
-          onPress={() => updateTimer(focusTimerService.changeMode('shortBreak'))}
-        >
-          <Text style={[dynamicStyles.modeButtonText, mode === 'shortBreak' && dynamicStyles.modeButtonTextActive]}>
-            {t('focus.shortBreak')}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[dynamicStyles.modeButton, mode === 'longBreak' && dynamicStyles.modeButtonActive]}
-          onPress={() => updateTimer(focusTimerService.changeMode('longBreak'))}
-        >
-          <Text style={[dynamicStyles.modeButtonText, mode === 'longBreak' && dynamicStyles.modeButtonTextActive]}>
-            {t('focus.longBreak')}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={dynamicStyles.timerContainer}>
-        <View style={dynamicStyles.circleContainer}>
-          <TouchableOpacity 
-            style={[dynamicStyles.progressCircle, { 
-              borderColor: mode === 'focus' ? colors.primary : colors.success,
-              borderWidth: 8,
-            }]}
-            onPress={handleTimerTap}
-            disabled={isRunning}
-            activeOpacity={isRunning ? 1 : 0.7}
-          >
-            {isEditing ? (
-              <View style={dynamicStyles.editContainer}>
-                <TextInput
-                  style={dynamicStyles.timerInput}
-                  value={editMinutes}
-                  onChangeText={handleMinutesChange}
-                  onSubmitEditing={handleMinutesSubmit}
-                  onBlur={handleMinutesSubmit}
-                  keyboardType="number-pad"
-                  maxLength={3}
-                  autoFocus
-                  selectTextOnFocus
-                />
-                <Text style={dynamicStyles.minutesLabel}>{t('focus.minutes')}</Text>
-              </View>
-            ) : (
-              <>
-                <Text style={dynamicStyles.timerText}>{formatTime(timeLeft)}</Text>
-                <Text style={dynamicStyles.timerLabel}>
-                  {isRunning 
-                    ? (mode === 'focus' ? t('focus.stayFocused') : t('focus.takeBreak'))
-                    : t('focus.tapToEdit')
-                  }
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.timer}>
+          {timer.mode !== 'focus' && (
+            <Text style={[styles.mode, { color: theme.textSecondary }]}>{t(`focus.${timer.mode}`)}</Text>
+          )}
+          <View style={styles.wheels}>
+            {units.map((unit, index) => {
+              const { count, seconds } = focusTimeUnits[unit];
+              return (
+                <React.Fragment key={unit}>
+                  {index > 0 && <Text accessible={false} importantForAccessibility="no"
+                    style={[styles.separator, { color: theme.text }]}>:</Text>}
+                  <TimeWheel label={t(`focus.timerUnits.${unit}`)} value={Math.floor(timeLeft / seconds) % count}
+                    count={count} disabled={isRunning} theme={theme}
+                    onAdjust={steps => update(focusTimerService.adjustDuration(unit, steps))} />
+                </React.Fragment>
+              );
+            })}
+          </View>
         </View>
 
-        <View style={dynamicStyles.controls}>
-          <TouchableOpacity
-            style={[dynamicStyles.controlButton, dynamicStyles.mainButton]}
-            onPress={() => updateTimer(focusTimerService.toggle())}
-          >
-            <Ionicons 
-              name={isRunning ? 'pause' : 'play'} 
-              size={32} 
-              color="#FFFFFF" 
-            />
+        <View style={styles.presetArea}>
+          <TouchableOpacity accessibilityRole="button"
+            accessibilityLabel={t(isRunning ? 'focus.resetTimer' : 'focus.tenMinutePreset')}
+            style={[styles.preset, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}
+            onPress={() => update(isRunning ? focusTimerService.reset() : focusTimerService.changeDuration(600))}>
+            {isRunning
+              ? <Ionicons name="refresh-outline" size={26} color={theme.text} />
+              : <Text style={[styles.presetText, { color: theme.text }]}>00:10:00</Text>}
           </TouchableOpacity>
-          <TouchableOpacity
-            style={dynamicStyles.controlButton}
-            onPress={() => updateTimer(focusTimerService.reset())}
-          >
-            <Ionicons name="refresh" size={28} color={theme.primary} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={dynamicStyles.tips}>
-          <Text style={dynamicStyles.tipsTitle}>{t('focus.tips')}</Text>
-          {mode === 'focus' ? (
-            <>
-              <Text style={dynamicStyles.tipsText}>{t('focus.focusTips.tip1')}</Text>
-              <Text style={dynamicStyles.tipsText}>{t('focus.focusTips.tip2')}</Text>
-              <Text style={dynamicStyles.tipsText}>{t('focus.focusTips.tip3')}</Text>
-            </>
-          ) : (
-            <>
-              <Text style={dynamicStyles.tipsText}>{t('focus.breakTips.tip1')}</Text>
-              <Text style={dynamicStyles.tipsText}>{t('focus.breakTips.tip2')}</Text>
-              <Text style={dynamicStyles.tipsText}>{t('focus.breakTips.tip3')}</Text>
-            </>
+          {paused && (
+            <TouchableOpacity accessibilityRole="button" onPress={() => update(focusTimerService.reset())}
+              style={styles.iconButton} accessibilityLabel={t('focus.resetTimer')}>
+              <Ionicons name="refresh-outline" size={21} color={theme.textSecondary} />
+            </TouchableOpacity>
           )}
         </View>
-      </View>
+
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !canStart }} disabled={!canStart}
+          onPress={() => update(focusTimerService.toggle())}
+          style={[styles.action, { backgroundColor: theme.primary, opacity: canStart ? 1 : 0.5 }]}>
+          <Text style={styles.actionText}>{actionLabel}</Text>
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = (theme: any) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.background,
-  },
-  headerContainer: {
-    paddingTop: 10,
-    paddingBottom: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border + '20',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  welcomeText: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    fontSize: 14,
-    marginBottom: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  title: {
-    ...typography.h1,
-    color: theme.text,
-    fontSize: 28,
-    fontWeight: '700',
-  },
-  sessionsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: theme.cardBackground,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  sessionsText: {
-    ...typography.bodyBold,
-    color: theme.text,
-    marginLeft: 8,
-    fontSize: 16,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingTop: 40,
-  },
-  modeSelector: {
-    flexDirection: 'row',
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  modeButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: theme.cardBackground,
-    alignItems: 'center',
-  },
-  modeButtonActive: {
-    backgroundColor: theme.primary,
-  },
-  modeButtonText: {
-    ...typography.caption,
-    fontSize: 13,
-    color: theme.textSecondary,
-  },
-  modeButtonTextActive: {
-    color: '#FFFFFF',
-  },
-  timerContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-  },
-  circleContainer: {
-    marginVertical: 40,
-    alignItems: 'center',
-    position: 'relative',
-  },
-  progressCircle: {
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.cardBackground,
-  },
-  editContainer: {
-    alignItems: 'center',
-  },
-  timerInput: {
-    fontSize: 56,
-    color: theme.text,
-    fontWeight: '300',
-    textAlign: 'center',
-    minWidth: 120,
-  },
-  minutesLabel: {
-    ...typography.body,
-    color: theme.textSecondary,
-    marginTop: 8,
-  },
-  timerText: {
-    fontSize: 56,
-    color: theme.text,
-    fontWeight: '300',
-  },
-  timerLabel: {
-    ...typography.body,
-    color: theme.textSecondary,
-    marginTop: 8,
-  },
-  controls: {
-    flexDirection: 'row',
-    gap: 20,
-    marginTop: 20,
-  },
-  controlButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: theme.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mainButton: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: theme.primary,
-  },
-  tips: {
-    marginTop: 40,
-    backgroundColor: theme.cardBackground,
-    borderRadius: 16,
-    padding: 20,
-    width: '100%',
-  },
-  tipsTitle: {
-    ...typography.h4,
-    color: theme.text,
-    marginBottom: 12,
-  },
-  tipsText: {
-    ...typography.body,
-    color: theme.textSecondary,
-    marginBottom: 6,
-  },
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 },
+  iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 19, fontWeight: '700', flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 28, alignItems: 'center', justifyContent: 'space-between', gap: 28 },
+  timer: { width: '100%', maxWidth: 500 },
+  mode: { textAlign: 'center', marginBottom: 12, fontSize: 15 },
+  wheels: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  wheel: { flex: 1, minWidth: 0, alignItems: 'stretch' },
+  unit: { minHeight: 38, textAlign: 'center', fontSize: 14, fontWeight: '500' },
+  wheelRow: { height: rowHeight, alignItems: 'center', justifyContent: 'center' },
+  digit: { fontSize: 50, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center', width: '100%' },
+  neighbor: { fontWeight: '400' },
+  separator: { fontSize: 38, fontWeight: '700', marginTop: 38, paddingHorizontal: 2 },
+  presetArea: { alignItems: 'center', minHeight: 104, justifyContent: 'center' },
+  preset: { width: 96, height: 96, borderRadius: 48, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  presetText: { fontSize: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  action: { minHeight: 54, minWidth: 150, paddingVertical: 14, paddingHorizontal: 26, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  actionText: { color: '#FFF', fontSize: 19, fontWeight: '700', textAlign: 'center' },
 });

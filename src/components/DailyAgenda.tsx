@@ -6,7 +6,6 @@ import { useTranslation } from '../i18n';
 import type { Habit, Task } from '../types';
 
 interface Props {
-  today: string;
   tasks: Task[];
   habits: Habit[];
   completedHabits: ReadonlySet<string>;
@@ -22,7 +21,7 @@ interface Props {
 }
 
 export const DailyAgenda = ({
-  today, tasks, habits, completedHabits, nextReminder, onToggleTask, onToggleHabit,
+  tasks, habits, completedHabits, nextReminder, onToggleTask, onToggleHabit,
   onPostponeTask, onOpenTask, onOpenHabit, onOpenFocus, onOpenWeeklyReview, onOpenNotifications,
 }: Props) => {
   const { theme } = useTheme();
@@ -67,7 +66,6 @@ export const DailyAgenda = ({
           {tasks.length > 0 && <Text style={[styles.section, { color: theme.textSecondary }]}>{t('home.tasks')}</Text>}
           {tasks.slice(0, taskLimit).map(task => {
             const done = task.status === 'completed';
-            const late = task.due_date.slice(0, 10) < today;
             return (
               <View key={task.id} style={[styles.row, { borderColor: theme.border }]}>
                 {check(task.title, done, () => onToggleTask(task.id))}
@@ -75,10 +73,8 @@ export const DailyAgenda = ({
                   <Text style={{ color: theme.text, textDecorationLine: done ? 'line-through' : 'none' }} numberOfLines={2}>
                     {task.title}
                   </Text>
-                  {(late || task.due_time) && (
-                    <Text style={{ color: late ? theme.warning : theme.textSecondary }}>
-                      {late ? t('home.agendaOverdue') : task.due_time}
-                    </Text>
+                  {task.due_time && (
+                    <Text style={{ color: theme.textSecondary }}>{task.due_time}</Text>
                   )}
                 </TouchableOpacity>
                 {!done && (

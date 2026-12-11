@@ -161,8 +161,7 @@ export default function HomeScreen() {
   const habitsToday = habits.filter(habit => habitOccursOn(habit, today));
   const completedHabitIds = new Set(habitsToday.filter(habit => completedDates.get(habit.id)?.has(today)).map(habit => habit.id));
   const completedToday = completedHabitIds.size;
-  const tasksToday = allTasks.filter(task => task.due_date.startsWith(today));
-  const agendaTasks = getAgendaTasks(allTasks, today);
+  const tasksToday = getAgendaTasks(allTasks, today);
 
   const changeAgendaTask = async (change: () => ReturnType<typeof getTaskById>) => {
     try {
@@ -277,8 +276,7 @@ export default function HomeScreen() {
         </View>
 
         <DailyAgenda
-          today={today}
-          tasks={agendaTasks}
+          tasks={tasksToday}
           habits={habitsToday}
           completedHabits={completedHabitIds}
           nextReminder={nextReminder}

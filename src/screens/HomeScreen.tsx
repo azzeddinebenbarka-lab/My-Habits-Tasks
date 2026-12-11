@@ -17,6 +17,7 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { authService } from '../services/authService';
 import { focusTimerService } from '../services/focusTimerService';
+import { getChallengeWeek, loadCustomChallenges, resolveChallenge, type CustomChallenge } from '../services/weeklyChallenges';
 import { DrawerMenu } from '../components/DrawerMenu';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -32,6 +33,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [progressView, setProgressView] = useState<'today' | 'weekly' | 'overall'>('today');
+  const [customChallenges, setCustomChallenges] = useState<CustomChallenge[]>([]);
   const [notificationCount, setNotificationCount] = useState(0);
   const [stats, setStats] = useState<Omit<Stats, 'focus_sessions'>>({
     tasks_done: 0,
@@ -48,6 +50,14 @@ export default function HomeScreen() {
       loadData();
     }, [])
   );
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    loadCustomChallenges().then(challenges => {
+      if (active) setCustomChallenges(challenges);
+    }).catch(error => console.error('Error loading custom challenges:', error));
+    return () => { active = false; };
+  }, []));
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -125,18 +135,9 @@ export default function HomeScreen() {
 
   const xpPercentage = user ? (user.xp / 200) * 100 : 0;
 
-  const getCurrentWeekNumber = () => {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), 0, 1);
-    const diff = now.getTime() - start.getTime();
-    const oneWeek = 1000 * 60 * 60 * 24 * 7;
-    return Math.ceil(diff / oneWeek);
-  };
-
-  const currentWeek = getCurrentWeekNumber();
-  const currentChallenge = (t as any)(`weeklyChallenges.challenges.${currentWeek}`);
-
   const now = new Date();
+  const { week: currentWeek } = getChallengeWeek(now);
+  const currentChallenge = resolveChallenge(currentWeek, language, customChallenges);
   const today = formatDate(now);
   const habits = getAllHabits();
   const habitLogs = new Map(habits.map(habit => [habit.id, getHabitLogs(habit.id)]));
@@ -308,7 +309,7 @@ export default function HomeScreen() {
               {currentChallenge?.ar}
             </Text>
             <Text style={dynamicStyles.challengeTextSecondary} numberOfLines={1}>
-              {language === 'fr' ? currentChallenge?.fr : currentChallenge?.en}
+              {currentChallenge?.text}
             </Text>
           </View>
         </TouchableOpacity>

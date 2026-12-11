@@ -481,6 +481,10 @@ export const translations = {
       closeProfileError: 'Impossible de fermer le profil local.',
     },
     weeklyChallenges: {
+      weekField: 'Semaine (1-{max})',
+      weekRange: 'Choisis une semaine entre 1 et {max}.',
+      duplicateWeek: 'Un défi personnalisé existe déjà pour cette semaine.',
+      saveFailed: 'La modification du défi n’a pas pu être enregistrée.',
       title: 'Défis Hebdomadaires',
       weeklyChallenge: 'Défi de la semaine',
       week: 'Semaine',
@@ -1024,6 +1028,10 @@ export const translations = {
       closeProfileError: 'Could not close the local profile.',
     },
     weeklyChallenges: {
+      weekField: 'Week (1-{max})',
+      weekRange: 'Choose a week from 1 to {max}.',
+      duplicateWeek: 'A custom challenge already exists for this week.',
+      saveFailed: 'The challenge change could not be saved.',
       title: 'Weekly Challenges',
       weeklyChallenge: 'Weekly Challenge',
       week: 'Week',

@@ -13,17 +13,16 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from '../i18n';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const STORAGE_KEY = '@weekly_challenges_completed';
-const CUSTOM_CHALLENGES_KEY = '@custom_weekly_challenges';
-
-interface CustomChallenge {
-  weekNumber: number;
-  ar: string;
-  text: string;
-  category: string;
-}
+import {
+  getChallengeWeek,
+  getChallengeWeekCount,
+  loadCompletedChallenges,
+  loadCustomChallenges,
+  resolveChallenge,
+  saveCustomChallenges,
+  toggleCompletedChallenge,
+  type CustomChallenge,
+} from '../services/weeklyChallenges';
 
 export default function WeeklyChallengesScreen() {
   const { theme } = useTheme();
@@ -37,39 +36,29 @@ export default function WeeklyChallengesScreen() {
   const [formText, setFormText] = useState('');
   const [formCategory, setFormCategory] = useState('');
 
+  const { year, week: currentWeek } = getChallengeWeek(new Date());
+  const weekCount = getChallengeWeekCount(year);
+
   useEffect(() => {
-    loadCompletedChallenges();
-    loadCustomChallenges();
-  }, []);
+    let active = true;
+    loadCompletedChallenges(year).then(challenges => {
+      if (active) setCompletedChallenges(challenges);
+    }).catch(error => console.error('Error loading challenge completion:', error));
+    loadCustomChallenges().then(challenges => {
+      if (active) setCustomChallenges(challenges);
+    }).catch(error => console.error('Error loading custom challenges:', error));
+    return () => { active = false; };
+  }, [year]);
 
-  const loadCompletedChallenges = async () => {
+  const persistCustomChallenges = async (challenges: CustomChallenge[]): Promise<boolean> => {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEY);
-      if (data) {
-        setCompletedChallenges(JSON.parse(data));
-      }
-    } catch (error) {
-      console.error('Error loading completed challenges:', error);
-    }
-  };
-
-  const loadCustomChallenges = async () => {
-    try {
-      const data = await AsyncStorage.getItem(CUSTOM_CHALLENGES_KEY);
-      if (data) {
-        setCustomChallenges(JSON.parse(data));
-      }
-    } catch (error) {
-      console.error('Error loading custom challenges:', error);
-    }
-  };
-
-  const saveCustomChallenges = async (challenges: CustomChallenge[]) => {
-    try {
-      await AsyncStorage.setItem(CUSTOM_CHALLENGES_KEY, JSON.stringify(challenges));
+      await saveCustomChallenges(challenges);
       setCustomChallenges(challenges);
+      return true;
     } catch (error) {
       console.error('Error saving custom challenges:', error);
+      Alert.alert(t('common.error'), t('weeklyChallenges.saveFailed'));
+      return false;
     }
   };
 
@@ -92,9 +81,14 @@ export default function WeeklyChallengesScreen() {
   };
 
   const handleSaveChallenge = async () => {
-    const weekNum = parseInt(formWeek);
-    if (!formWeek || weekNum < 1 || weekNum > 52) {
-      Alert.alert('Erreur', 'Veuillez entrer un numéro de semaine valide (1-52)');
+    const weekNum = Number(formWeek.trim());
+    if (!Number.isInteger(weekNum) || weekNum < 1 || weekNum > weekCount) {
+      Alert.alert(t('common.error'), t('weeklyChallenges.weekRange', { max: weekCount }));
+      return;
+    }
+    if (customChallenges.some(challenge => challenge.weekNumber === weekNum
+      && challenge.weekNumber !== editingChallenge?.weekNumber)) {
+      Alert.alert(t('common.error'), t('weeklyChallenges.duplicateWeek'));
       return;
     }
     if (!formArabic.trim() || !formText.trim()) {
@@ -109,23 +103,10 @@ export default function WeeklyChallengesScreen() {
       category: formCategory.trim() || 'Défi personnalisé',
     };
 
-    let updated: CustomChallenge[];
-    if (editingChallenge) {
-      updated = customChallenges.map(c => 
-        c.weekNumber === editingChallenge.weekNumber ? newChallenge : c
-      );
-    } else {
-      // Check if week already has custom challenge
-      const existing = customChallenges.find(c => c.weekNumber === weekNum);
-      if (existing) {
-        Alert.alert('Erreur', 'Cette semaine a déjà un défi personnalisé');
-        return;
-      }
-      updated = [...customChallenges, newChallenge];
-    }
-
-    await saveCustomChallenges(updated);
-    setShowAddModal(false);
+    const updated = editingChallenge
+      ? customChallenges.map(challenge => challenge.weekNumber === editingChallenge.weekNumber ? newChallenge : challenge)
+      : [...customChallenges, newChallenge];
+    if (await persistCustomChallenges(updated)) setShowAddModal(false);
   };
 
   const handleDeleteChallenge = (weekNumber: number) => {
@@ -139,7 +120,7 @@ export default function WeeklyChallengesScreen() {
           style: 'destructive',
           onPress: async () => {
             const updated = customChallenges.filter(c => c.weekNumber !== weekNumber);
-            await saveCustomChallenges(updated);
+            await persistCustomChallenges(updated);
           },
         },
       ]
@@ -148,28 +129,13 @@ export default function WeeklyChallengesScreen() {
 
   const toggleChallengeCompletion = async (weekNumber: number) => {
     try {
-      let updated: number[];
-      if (completedChallenges.includes(weekNumber)) {
-        updated = completedChallenges.filter(w => w !== weekNumber);
-      } else {
-        updated = [...completedChallenges, weekNumber];
-      }
-      setCompletedChallenges(updated);
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      setCompletedChallenges(await toggleCompletedChallenge(year, weekNumber));
     } catch (error) {
       console.error('Error saving challenge completion:', error);
+      Alert.alert(t('common.error'), t('weeklyChallenges.saveFailed'));
     }
   };
 
-  const getCurrentWeekNumber = () => {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), 0, 1);
-    const diff = now.getTime() - start.getTime();
-    const oneWeek = 1000 * 60 * 60 * 24 * 7;
-    return Math.ceil(diff / oneWeek);
-  };
-
-  const currentWeek = getCurrentWeekNumber();
   const isRTL = I18nManager.isRTL;
 
   const dynamicStyles = StyleSheet.create({
@@ -369,29 +335,11 @@ export default function WeeklyChallengesScreen() {
   });
 
   const renderChallenge = (weekNumber: number) => {
-    // Check for custom challenge first
-    const customChallenge = customChallenges.find(c => c.weekNumber === weekNumber);
-    const defaultChallenge = (t as any)(`weeklyChallenges.challenges.${weekNumber}`);
-    
+    const customChallenge = customChallenges.find(challenge => challenge.weekNumber === weekNumber);
     const isCompleted = completedChallenges.includes(weekNumber);
     const isCurrent = weekNumber === currentWeek;
-    const isCustom = !!customChallenge;
-    
-    // Get the appropriate language text
-    let challengeText: string;
-    let arabicText: string;
-    let category: string;
-    
-    if (customChallenge) {
-      challengeText = customChallenge.text;
-      arabicText = customChallenge.ar;
-      category = customChallenge.category;
-    } else {
-      challengeText = language === 'fr' ? defaultChallenge.fr : defaultChallenge.en;
-      arabicText = defaultChallenge.ar;
-      category = defaultChallenge.category;
-    }
-
+    const challenge = resolveChallenge(weekNumber, language, customChallenges);
+    if (!challenge) return null;
     return (
       <View
         key={weekNumber}
@@ -431,16 +379,16 @@ export default function WeeklyChallengesScreen() {
                 dynamicStyles.challengeText,
                 isCompleted && dynamicStyles.challengeTextCompleted,
               ]}>
-                {arabicText} | {challengeText}
+                {challenge.ar} | {challenge.text}
               </Text>
               <Text style={dynamicStyles.categoryText} numberOfLines={1}>
-                {category}
+                {challenge.category}
               </Text>
             </View>
-            {isCustom && (
+            {customChallenge && (
               <View style={{ flexDirection: 'row', gap: 8, marginLeft: 8 }}>
                 <TouchableOpacity 
-                  onPress={() => handleOpenEditModal(customChallenge!)}
+                  onPress={() => handleOpenEditModal(customChallenge)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
                   <Ionicons name="create-outline" size={20} color={theme.primary} />
@@ -469,11 +417,11 @@ export default function WeeklyChallengesScreen() {
         <View style={dynamicStyles.currentWeekBadge}>
           <Ionicons name="calendar-outline" size={20} color="#fff" />
           <Text style={dynamicStyles.currentWeekText}>
-            {t('weeklyChallenges.week')} {currentWeek} / 52
+            {t('weeklyChallenges.week')} {currentWeek} / {weekCount} ? {year}
           </Text>
           <Text style={dynamicStyles.currentWeekText}>•</Text>
           <Text style={dynamicStyles.currentWeekText}>
-            {completedChallenges.length} / 52 {t('weeklyChallenges.completed')}
+            {completedChallenges.length} / {weekCount} {t('weeklyChallenges.completed')}
           </Text>
         </View>
       </View>
@@ -484,7 +432,7 @@ export default function WeeklyChallengesScreen() {
         contentContainerStyle={dynamicStyles.challengesList}
         showsVerticalScrollIndicator={false}
       >
-        {Array.from({ length: 52 }, (_, i) => i + 1).map(weekNumber => 
+        {Array.from({ length: weekCount }, (_, i) => i + 1).map(weekNumber =>
           renderChallenge(weekNumber)
         )}
       </ScrollView>
@@ -505,7 +453,7 @@ export default function WeeklyChallengesScreen() {
             </Text>
 
             <View style={dynamicStyles.formGroup}>
-              <Text style={dynamicStyles.label}>Semaine (1-52)</Text>
+              <Text style={dynamicStyles.label}>{t('weeklyChallenges.weekField', { max: weekCount })}</Text>
               <TextInput
                 style={dynamicStyles.input}
                 value={formWeek}

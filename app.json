@@ -3,7 +3,7 @@
     "name": "My Habits & Tasks",
     "slug": "my-habits-tasks",
     "owner": "azzeddine2025",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -48,6 +48,7 @@
     },
     "plugins": [
       "expo-sqlite",
+      "./plugins/withFocusPip",
       [
         "expo-notifications",
         {

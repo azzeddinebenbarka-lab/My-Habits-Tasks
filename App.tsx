@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, AppState, View, StyleSheet, Text as RNText, Platform, TouchableOpacity } from 'react-native';
+import { ActivityIndicator, AppState, View, StyleSheet, Text as RNText, Platform, TouchableOpacity, NativeModules } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as NavigationBar from 'expo-navigation-bar';
 import * as Updates from 'expo-updates';
@@ -39,11 +39,20 @@ export default function App() {
   }, [isReady, error]);
 
   useEffect(() => {
+    const syncFloatingTimer = () => {
+      if (Platform.OS === 'android') {
+        NativeModules.FocusPip?.syncDeadline(focusTimerService.getSnapshot().endsAt ?? 0);
+      }
+    };
+    syncFloatingTimer();
     const refresh = () => {
       void focusTimerService.refresh().catch(error => console.error('Error refreshing focus timer:', error));
     };
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') refresh();
+      if (state === 'active') {
+        syncFloatingTimer();
+        refresh();
+      }
     });
     const timer = focusDeadline === null ? undefined : setTimeout(refresh, Math.max(0, focusDeadline - Date.now()));
     return () => {

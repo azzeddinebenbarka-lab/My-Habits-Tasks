@@ -39,6 +39,7 @@ interface CompleteExportData {
   goalMilestones?: GoalMilestone[];
   weeklyGoalFocus?: WeeklyGoalFocus[];
   weeklyCarryovers?: WeeklyCarryover[];
+  mealPlanExclusions?: { week_start_date: string; day_of_week: number; meal_type: string }[];
 }
 
 const parseBackup = (fileContent: string): CompleteExportData => {
@@ -123,6 +124,13 @@ const parseBackup = (fileContent: string): CompleteExportData => {
   }
 
   const dateKey = /^\d{4}-\d{2}-\d{2}$/;
+  if (data.mealPlanExclusions !== undefined && (!Array.isArray(data.mealPlanExclusions)
+    || data.mealPlanExclusions.some((row: NonNullable<CompleteExportData['mealPlanExclusions']>[number]) =>
+      !row || typeof row.week_start_date !== 'string' || !dateKey.test(row.week_start_date)
+      || !Number.isInteger(row.day_of_week) || row.day_of_week < 0 || row.day_of_week > 6
+      || !['breakfast', 'lunch', 'dinner', 'snack'].includes(row.meal_type)))) {
+    throw new Error('Invalid meal plan exclusions');
+  }
   if (data.weeklyGoalFocus !== undefined && (!Array.isArray(data.weeklyGoalFocus)
     || data.weeklyGoalFocus.some((row: WeeklyGoalFocus) => !row || !goalIds.has(row.goal_id)
       || typeof row.week_start !== 'string' || !dateKey.test(row.week_start)))) {
@@ -173,6 +181,9 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
   const goalMilestones = getDb().getAllSync<GoalMilestone>('SELECT * FROM goal_milestones ORDER BY id');
   const weeklyGoalFocus = getDb().getAllSync<WeeklyGoalFocus>('SELECT * FROM weekly_goal_focus');
   const weeklyCarryovers = getDb().getAllSync<WeeklyCarryover>('SELECT * FROM weekly_task_carryovers');
+  const mealPlanExclusions = getDb().getAllSync<NonNullable<CompleteExportData['mealPlanExclusions']>[number]>(
+    'SELECT * FROM meal_plan_exclusions'
+  );
   const meals = getDb().getAllSync('SELECT * FROM meals');
   const mealTemplates = getDb().getAllSync('SELECT * FROM meal_templates');
   const mealIngredients = getDb().getAllSync(
@@ -207,6 +218,7 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
     goalMilestones,
     weeklyGoalFocus,
     weeklyCarryovers,
+    mealPlanExclusions,
   };
 };
 
@@ -235,7 +247,7 @@ const clearCoreData = (data: CompleteExportData): void => {
   db.execSync('DELETE FROM habit_logs; DELETE FROM weekly_task_carryovers; DELETE FROM tasks; DELETE FROM habits; DELETE FROM categories; DELETE FROM notes;');
 
   if (data.version === '3.0') {
-    db.execSync('DELETE FROM meals; DELETE FROM yearly_goals;');
+    db.execSync('DELETE FROM meals; DELETE FROM meal_plan_exclusions; DELETE FROM yearly_goals;');
     return;
   }
 
@@ -288,6 +300,10 @@ export const exportList = async (listId: string): Promise<boolean> => {
 const restoreCoreData = (data: CompleteExportData): void => {
   const db = getDb();
   clearCoreData(data);
+  for (const exclusion of data.mealPlanExclusions ?? []) {
+    db.runSync(`INSERT OR IGNORE INTO meal_plan_exclusions (week_start_date, day_of_week, meal_type)
+      VALUES (?, ?, ?)`, [exclusion.week_start_date, exclusion.day_of_week, exclusion.meal_type]);
+  }
   for (const category of data.categories ?? []) {
     createTaskCategory({
       id: category.id,

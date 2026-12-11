@@ -34,7 +34,7 @@ interface MenuItem {
   title: string;
   icon: keyof typeof Ionicons.glyphMap;
   screen: keyof RootStackParamList;
-  tabScreen?: 'Home' | 'Tasks' | 'Habits' | 'Notes' | 'Shopping' | 'Focus' | 'Calendar';
+  tabScreen?: 'Home' | 'Tasks' | 'Habits' | 'Notes' | 'Shopping' | 'Focus' | 'Calendar' | 'MealPlan';
 }
 
 export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
@@ -59,7 +59,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
     { id: 'notes', title: t('drawer.notes'), icon: 'document-text', screen: 'MainTabs', tabScreen: 'Notes' },
     { id: 'shopping', title: t('drawer.shopping'), icon: 'cart', screen: 'MainTabs', tabScreen: 'Shopping' },
     { id: 'focus', title: t('drawer.focus'), icon: 'timer', screen: 'MainTabs', tabScreen: 'Focus' },
-    { id: 'meals', title: t('drawer.meals'), icon: 'restaurant', screen: 'MealPlan' },
+    { id: 'meals', title: t('drawer.meals'), icon: 'restaurant', screen: 'MainTabs', tabScreen: 'MealPlan' },
     { id: 'goals', title: 'Objectifs', icon: 'trophy', screen: 'Goals' },
     { id: 'challenges', title: t('weeklyChallenges.title'), icon: 'flash', screen: 'WeeklyChallenges' },
     { id: 'notifications', title: t('drawer.notifications'), icon: 'notifications', screen: 'Notifications' },

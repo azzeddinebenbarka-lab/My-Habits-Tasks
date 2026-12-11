@@ -14,7 +14,6 @@ export type RootStackParamList = {
   Notifications: undefined;
   Profile: undefined;
   Settings: undefined;
-  MealPlan: undefined;
   Goals: undefined;
   WeeklyChallenges: undefined;
   WeeklyReview: undefined;
@@ -27,6 +26,6 @@ export type TabParamList = {
   Notes: undefined;
   Shopping: undefined;
   Focus: undefined;
-  MealPlan: undefined;
+  MealPlan: { date?: string } | undefined;
   Calendar: undefined;
 };

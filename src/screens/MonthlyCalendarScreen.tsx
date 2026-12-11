@@ -182,7 +182,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
                   style={[styles.addButton, { backgroundColor: theme.primary }]}
                   onPress={() => {
                     onClose();
-                    onNavigate('MealPlan');
+                    onNavigate('MealPlan', { date: formatDate(date) });
                   }}
                 >
                   <Ionicons name="add" size={16} color="#fff" />
@@ -205,7 +205,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
                           {meal.title}
                         </Text>
                         <Text style={[styles.itemSubtext, { color: theme.textSecondary }]}>
-                          {t(`meals.${meal.meal_type}`)}
+                          {t(`mealPlan.${meal.meal_type}`)}
                         </Text>
                       </View>
                     </View>
@@ -397,7 +397,7 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
 
   const handleNavigate = (screen: string, params?: any) => {
     if (screen === 'MealPlan') {
-      navigation.getParent()?.navigate('MealPlan');
+      navigation.navigate('MealPlan', params);
     } else if (screen === 'Tasks' || screen === 'Habits' || screen === 'Shopping') {
       navigation.navigate(screen);
     } else {

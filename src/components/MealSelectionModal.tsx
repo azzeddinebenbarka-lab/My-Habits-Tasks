@@ -19,7 +19,6 @@ import {
   createMealTemplate, 
   updateMealTemplate,
   deleteMealTemplate,
-  addMealToHistory,
   getSuggestedMeals,
   getTagsByMealTemplate,
 } from '../database';
@@ -42,7 +41,8 @@ interface MealSelectionModalProps {
   visible: boolean;
   mealType: 'breakfast' | 'lunch' | 'dinner' | 'snack';
   onClose: () => void;
-  onSelectMeal: (meal: MealTemplate) => void;
+  onSelectMeal: (meal: MealTemplate) => boolean;
+  onManualEntry: () => void;
 }
 
 export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
@@ -50,6 +50,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
   mealType,
   onClose,
   onSelectMeal,
+  onManualEntry,
 }) => {
   const { theme } = useTheme();
   const { t } = useTranslation();
@@ -79,6 +80,8 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
       loadSuggestedMeals();
       setSearchQuery('');
       setShowFavoritesOnly(false);
+      setShowCreateForm(false);
+      setSelectedMealForDetails(null);
     }
   }, [visible, mealType]);
 
@@ -181,9 +184,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
   };
 
   const handleSelectMeal = (meal: MealTemplate) => {
-    addMealToHistory(meal.id, mealType);
-    onSelectMeal(meal);
-    onClose();
+    if (onSelectMeal(meal)) onClose();
   };
 
   const handleOpenDetails = (meal: MealTemplate) => {
@@ -218,6 +219,12 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
               <Ionicons name="close" size={24} color={theme.text} />
             </TouchableOpacity>
           </View>
+          {!showCreateForm && (
+            <TouchableOpacity accessibilityRole="button" style={dynamicStyles.createButton} onPress={onManualEntry}>
+              <Ionicons name="create-outline" size={20} color="#FFF" />
+              <Text style={dynamicStyles.createButtonText}>{t('mealPlan.manualEntry')}</Text>
+            </TouchableOpacity>
+          )}
 
           {/* Create New Meal Form */}
           {showCreateForm ? (

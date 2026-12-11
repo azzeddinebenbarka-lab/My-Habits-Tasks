@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,43 +11,42 @@ import {
   Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { typography } from '../theme';
-import { getDb, getMealsByWeek, createMeal, updateMeal, deleteMeal, copyRecurringMealsToWeek, copyWeekMeals, deleteMealsByDay, createMealTemplate, getMealTemplatesByType } from '../database';
+import { addMealToHistory, getDb, getMealsByWeek, createMeal, updateMeal, deleteMeal, copyRecurringMealsToWeek, copyWeekMeals, deleteMealsByDay, createMealTemplate, getMealTemplatesByType } from '../database';
 import { generateId, formatDate } from '../utils';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { MealSelectionModal } from '../components/MealSelectionModal';
 
-interface Meal {
-  id: string;
-  day_of_week: number;
-  meal_type: string;
-  title: string;
-  description?: string;
-  week_start_date: string;
-  is_recurring: number;
-}
+import type { Meal } from '../types';
+import type { TabParamList } from '../navigation/types';
+import { ShoppingListGenerator } from '../components/ShoppingListGenerator';
 
-export default function MealPlanScreen() {
-  const { t } = useTranslation();
+type MealType = Meal['meal_type'];
+const mealTypeOrder: readonly MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+export default function MealPlanScreen({ navigation, route }: BottomTabScreenProps<TabParamList, 'MealPlan'>) {
+  const { t, language } = useTranslation();
   const { theme } = useTheme();
   const [meals, setMeals] = useState<Meal[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedDay, setSelectedDay] = useState(0);
-  const [selectedMealType, setSelectedMealType] = useState('breakfast');
+  const [selectedMealType, setSelectedMealType] = useState<MealType>('breakfast');
   const [mealTitle, setMealTitle] = useState('');
   const [mealDescription, setMealDescription] = useState('');
   const [isRecurring, setIsRecurring] = useState(false);
   const [editingMeal, setEditingMeal] = useState<Meal | null>(null);
   const [showCopyWeekModal, setShowCopyWeekModal] = useState(false);
-  const [copyFromWeekOffset, setCopyFromWeekOffset] = useState(-1);
+  const [copyWeekOffset, setCopyWeekOffset] = useState(-1);
   const [copyMode, setCopyMode] = useState<'from' | 'to'>('from');
   const [currentWeekOffset, setCurrentWeekOffset] = useState(0);
+  const [showShopping, setShowShopping] = useState(false);
   const [showMealSelectionModal, setShowMealSelectionModal] = useState(false);
   const [selectedDayForMeal, setSelectedDayForMeal] = useState(0);
-  const [selectedMealTypeForSelection, setSelectedMealTypeForSelection] = useState<'breakfast' | 'lunch' | 'dinner' | 'snack'>('breakfast');
+  const [selectedMealTypeForSelection, setSelectedMealTypeForSelection] = useState<MealType>('breakfast');
 
   const getWeekStartDate = (offset = 0) => {
     const today = new Date();
@@ -58,6 +57,19 @@ export default function MealPlanScreen() {
     monday.setDate(diff);
     return formatDate(monday);
   };
+
+  const calendarDate = route.params?.date;
+  useEffect(() => {
+    if (!calendarDate) return;
+    const selected = new Date(`${calendarDate}T12:00:00`);
+    if (Number.isFinite(selected.getTime())) {
+      selected.setDate(selected.getDate() - (selected.getDay() + 6) % 7);
+      const origin = Date.parse(getWeekStartDate());
+      const target = Date.parse(formatDate(selected));
+      setCurrentWeekOffset(Math.round((target - origin) / (7 * 86400000)));
+    }
+    navigation.setParams({ date: undefined });
+  }, [calendarDate, navigation]);
 
   const weekStartDate = getWeekStartDate(currentWeekOffset);
 
@@ -77,13 +89,29 @@ export default function MealPlanScreen() {
     }, [currentWeekOffset])
   );
 
-  const dayNames = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
-  const mealTypes = [
-    { key: 'breakfast', label: 'Petit-déjeuner', icon: '🌅' },
-    { key: 'lunch', label: 'Déjeuner', icon: '🍽️' },
-    { key: 'dinner', label: 'Dîner', icon: '🌙' },
-    { key: 'snack', label: 'Collation', icon: '🍎' },
-  ];
+  const formatWeekDate = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(language, {
+    day: 'numeric', month: 'short', year: 'numeric',
+  });
+  const dayNames = Array.from({ length: 7 }, (_, day) =>
+    new Date(2024, 0, 1 + day, 12).toLocaleDateString(language, { weekday: 'long' })
+  );
+  const mealIcons = { breakfast: '??', lunch: '???', dinner: '??', snack: '??' };
+  const mealTypes = mealTypeOrder.map(key => ({ key, icon: mealIcons[key], label: t(`mealPlan.${key}`) }));
+
+  const closeMealForm = () => {
+    setShowAddModal(false);
+    setEditingMeal(null);
+    setMealTitle('');
+    setMealDescription('');
+    setIsRecurring(false);
+  };
+
+  const openManualMeal = (day: number, type: MealType) => {
+    setShowMealSelectionModal(false);
+    setSelectedDay(day);
+    setSelectedMealType(type);
+    setShowAddModal(true);
+  };
 
   const handleAddMeal = () => {
     const title = mealTitle.trim();
@@ -121,11 +149,7 @@ export default function MealPlanScreen() {
     }
 
     loadMeals();
-    setShowAddModal(false);
-    setMealTitle('');
-    setMealDescription('');
-    setIsRecurring(false);
-    setEditingMeal(null);
+    closeMealForm();
   };
 
   const handleEditMeal = (meal: Meal) => {
@@ -139,95 +163,72 @@ export default function MealPlanScreen() {
   };
 
   const handleQuickAddMeal = (dayIndex: number) => {
-    // Trouver le premier type de repas manquant pour ce jour
     const dayMeals = getMealsForDay(dayIndex);
-    const mealTypeOrder: ('breakfast' | 'lunch' | 'dinner' | 'snack')[] = ['breakfast', 'lunch', 'dinner', 'snack'];
-    
-    let selectedType: 'breakfast' | 'lunch' | 'dinner' | 'snack' = 'breakfast';
-    for (const type of mealTypeOrder) {
-      if (!dayMeals.find(m => m.meal_type === type)) {
-        selectedType = type;
-        break;
-      }
-    }
-    
-    // Ouvrir le modal de sélection avec le bon type
+    const selectedType = mealTypeOrder.find(type => !dayMeals.some(meal => meal.meal_type === type)) ?? 'breakfast';
     setSelectedDayForMeal(dayIndex);
     setSelectedMealTypeForSelection(selectedType);
     setShowMealSelectionModal(true);
   };
 
-  const handleSelectMealFromTemplate = (template: any) => {
-    // Créer un repas à partir du template sélectionné
-    createMeal({
-      id: generateId('meal_'),
-      day_of_week: selectedDayForMeal,
-      meal_type: selectedMealTypeForSelection,
-      title: template.name,
-      description: template.description || '',
-      week_start_date: weekStartDate,
-      is_recurring: 0,
-      meal_template_id: template.id,
-    });
-    
-    loadMeals();
-    setShowMealSelectionModal(false);
-  };
-
-  const handleDeleteMeal = (mealId: string) => {
-    deleteMeal(mealId);
-    loadMeals();
-  };
-
-  const handleDeleteDay = (dayIndex: number, dayName: string) => {
-    const dayMeals = getMealsForDay(dayIndex);
-    if (dayMeals.length === 0) {
-      return;
+  const handleSelectMealFromTemplate = (template: { id: string; name: string; description?: string }): boolean => {
+    try {
+      getDb().withTransactionSync(() => {
+        createMeal({
+          id: generateId('meal_'),
+          day_of_week: selectedDayForMeal,
+          meal_type: selectedMealTypeForSelection,
+          title: template.name,
+          description: template.description || '',
+          week_start_date: weekStartDate,
+          is_recurring: 0,
+          meal_template_id: template.id,
+        });
+        addMealToHistory(template.id, selectedMealTypeForSelection);
+      });
+      loadMeals();
+      return true;
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return false;
     }
-    
-    // Vider directement sans confirmation
-    deleteMealsByDay(weekStartDate, dayIndex);
-    loadMeals();
+  };
+
+  const confirmDelete = (label: string, remove: () => void) => {
+    Alert.alert(t('common.delete'), label, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('common.delete'), style: 'destructive', onPress: () => {
+        try {
+          remove();
+          loadMeals();
+        } catch {
+          Alert.alert(t('common.error'), t('mealPlan.deleteFailed'));
+        }
+      } },
+    ]);
+  };
+
+  const chooseCopyMode = (mode: 'from' | 'to') => {
+    setCopyMode(mode);
+    setCopyWeekOffset(currentWeekOffset + (mode === 'from' ? -1 : 1));
   };
 
   const handleCopyWeek = () => {
-    let fromDate: string;
-    let toDate: string;
-    
-    if (copyMode === 'from') {
-      // Copier DEPUIS une autre semaine VERS la semaine actuelle
-      fromDate = getWeekStartDateWithOffset(copyFromWeekOffset);
-      toDate = weekStartDate;
-    } else {
-      // Copier DEPUIS la semaine actuelle VERS une autre semaine
-      fromDate = weekStartDate;
-      toDate = getWeekStartDateWithOffset(copyFromWeekOffset);
-    }
-    
-    console.log('Copying from:', fromDate, 'to:', toDate);
-    console.log('Current week offset:', currentWeekOffset);
-    console.log('Copy from week offset:', copyFromWeekOffset);
-    console.log('Copy mode:', copyMode);
-    
+    const otherWeek = getWeekStartDate(copyWeekOffset);
+    const from = copyMode === 'from' ? otherWeek : weekStartDate;
+    const to = copyMode === 'from' ? weekStartDate : otherWeek;
     try {
-      copyWeekMeals(fromDate, toDate);
-      loadMeals();
+      const copied = copyWeekMeals(from, to);
+      if (copied === 0) {
+        Alert.alert(t('common.info'), t('mealPlan.nothingCopied'));
+        return;
+      }
       setShowCopyWeekModal(false);
-      Alert.alert('Succès', `Les repas de la semaine du ${fromDate} ont été copiés vers la semaine du ${toDate} !`);
-    } catch (error) {
-      console.error('Error copying week:', error);
-      Alert.alert('Erreur', 'Impossible de copier la semaine');
+      setCurrentWeekOffset(copyMode === 'from' ? currentWeekOffset : copyWeekOffset);
+      if (copyMode === 'from') loadMeals();
+      Alert.alert(t('common.success'), t('mealPlan.copySuccess', { count: copied, date: formatWeekDate(to) }));
+    } catch {
+      Alert.alert(t('common.error'), t('mealPlan.copyFailed'));
     }
-  };
-
-  const getWeekStartDateWithOffset = (weekOffset: number) => {
-    const today = new Date();
-    const day = today.getDay();
-    const dayOfWeek = day === 0 ? 7 : day;
-    const diff = today.getDate() - dayOfWeek + 1 + (weekOffset * 7);
-    const monday = new Date(today);
-    monday.setDate(diff);
-    return formatDate(monday);
   };
 
   const getMealsForDay = (dayIndex: number) => {
@@ -240,7 +241,7 @@ export default function MealPlanScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={dynamicStyles.title}>Programme Alimentaire</Text>
+          <Text style={dynamicStyles.title}>{t('mealPlan.title')}</Text>
           <View style={dynamicStyles.weekNavigation}>
             <TouchableOpacity
               style={dynamicStyles.weekNavButton}
@@ -249,14 +250,7 @@ export default function MealPlanScreen() {
               <Ionicons name="chevron-back" size={24} color={theme.primary} />
             </TouchableOpacity>
             <View style={dynamicStyles.weekInfo}>
-              <Text style={dynamicStyles.subtitle}>Semaine du {weekStartDate}</Text>
-              {currentWeekOffset !== 0 && (
-                <Text style={dynamicStyles.weekOffset}>
-                  {currentWeekOffset < 0 
-                    ? `Il y a ${Math.abs(currentWeekOffset)} semaine${Math.abs(currentWeekOffset) > 1 ? 's' : ''}` 
-                    : `Dans ${currentWeekOffset} semaine${currentWeekOffset > 1 ? 's' : ''}`}
-                </Text>
-              )}
+              <Text style={dynamicStyles.subtitle}>{t('mealPlan.weekOf', { date: formatWeekDate(weekStartDate) })}</Text>
             </View>
             <TouchableOpacity
               style={dynamicStyles.weekNavButton}
@@ -266,12 +260,19 @@ export default function MealPlanScreen() {
             </TouchableOpacity>
           </View>
         </View>
-        <TouchableOpacity
-          style={dynamicStyles.copyButton}
-          onPress={() => setShowCopyWeekModal(true)}
-        >
-          <Ionicons name="copy-outline" size={24} color={theme.primary} />
-        </TouchableOpacity>
+        <View style={dynamicStyles.headerActions}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('mealPlan.copyWeek')}
+            style={dynamicStyles.copyButton} onPress={() => {
+              chooseCopyMode('from');
+              setShowCopyWeekModal(true);
+            }}>
+            <Ionicons name="copy-outline" size={24} color={theme.primary} />
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('mealPlan.weekShopping')}
+            style={dynamicStyles.copyButton} onPress={() => setShowShopping(true)}>
+            <Ionicons name="cart-outline" size={24} color={theme.primary} />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={dynamicStyles.content}>
@@ -284,7 +285,9 @@ export default function MealPlanScreen() {
                 <Text style={dynamicStyles.dayName}>{dayName}</Text>
                 <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                   <TouchableOpacity
-                    onPress={() => handleDeleteDay(dayIndex, dayName)}
+                    accessibilityRole="button" accessibilityLabel={t('mealPlan.clearDay')}
+                    disabled={dayMeals.length === 0}
+                    onPress={() => confirmDelete(t('mealPlan.confirmClearDay', { day: dayName }), () => deleteMealsByDay(weekStartDate, dayIndex))}
                   >
                     <Ionicons name="trash-outline" size={22} color={theme.error} />
                   </TouchableOpacity>
@@ -297,15 +300,15 @@ export default function MealPlanScreen() {
               </View>
 
               {mealTypes.map(mealType => {
-                const meal = dayMeals.find(m => m.meal_type === mealType.key);
+                const slotMeals = dayMeals.filter(meal => meal.meal_type === mealType.key);
                 
                 return (
                   <View key={mealType.key} style={dynamicStyles.mealRow}>
                     <Text style={dynamicStyles.mealTypeLabel}>
                       {mealType.icon} {mealType.label}
                     </Text>
-                    {meal ? (
-                      <View style={dynamicStyles.mealContent}>
+                    {slotMeals.length ? slotMeals.map(meal => (
+                      <View key={meal.id} style={dynamicStyles.mealContent}>
                         <TouchableOpacity
                           style={dynamicStyles.mealInfo}
                           onPress={() => handleEditMeal(meal)}
@@ -320,21 +323,22 @@ export default function MealPlanScreen() {
                             <Text style={dynamicStyles.mealDescription}>{meal.description}</Text>
                           )}
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => handleDeleteMeal(meal.id)}>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.delete')}
+                          onPress={() => confirmDelete(meal.title, () => deleteMeal(meal.id))}>
                           <Ionicons name="trash-outline" size={20} color={theme.error} />
                         </TouchableOpacity>
                       </View>
-                    ) : (
+                    )) : (
                       <TouchableOpacity 
                         style={dynamicStyles.addMealButton}
                         onPress={() => {
                           setSelectedDayForMeal(dayIndex);
-                          setSelectedMealTypeForSelection(mealType.key as any);
+                          setSelectedMealTypeForSelection(mealType.key);
                           setShowMealSelectionModal(true);
                         }}
                       >
                         <Ionicons name="add-circle-outline" size={20} color={theme.primary} />
-                        <Text style={dynamicStyles.addMealText}>Ajouter un repas</Text>
+                        <Text style={dynamicStyles.addMealText}>{t('mealPlan.addMeal')}</Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -350,106 +354,97 @@ export default function MealPlanScreen() {
         visible={showAddModal}
         transparent
         animationType="slide"
-        onRequestClose={() => {
-          setShowAddModal(false);
-          setEditingMeal(null);
-          setMealTitle('');
-          setMealDescription('');
-        }}
+        onRequestClose={closeMealForm}
       >
         <View style={dynamicStyles.modalOverlay}>
           <View style={dynamicStyles.modalContent}>
             <View style={dynamicStyles.modalHeader}>
               <Text style={dynamicStyles.modalTitle}>
-                {editingMeal ? 'Modifier le repas' : 'Ajouter un repas'}
+                {editingMeal ? t('mealPlan.editMeal') : t('mealPlan.addMeal')}
               </Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setShowAddModal(false);
-                  setEditingMeal(null);
-                  setMealTitle('');
-                  setMealDescription('');
-                }}
-              >
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.cancel')}
+                onPress={closeMealForm}>
                 <Ionicons name="close" size={28} color={theme.text} />
               </TouchableOpacity>
             </View>
 
-            <Text style={dynamicStyles.label}>Jour</Text>
-            <Text style={dynamicStyles.selectedDay}>{dayNames[selectedDay]}</Text>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={dynamicStyles.label}>{t('weeklyReview.day')}</Text>
+              <Text style={dynamicStyles.selectedDay}>{dayNames[selectedDay]}</Text>
 
-            <Text style={dynamicStyles.label}>Type de repas</Text>
-            <View style={dynamicStyles.mealTypeGrid}>
-              {mealTypes.map(type => (
-                <TouchableOpacity
-                  key={type.key}
-                  style={[
-                    dynamicStyles.mealTypeButton,
-                    selectedMealType === type.key && dynamicStyles.mealTypeButtonActive,
-                  ]}
-                  onPress={() => setSelectedMealType(type.key)}
-                >
-                  <Text style={dynamicStyles.mealTypeIcon}>{type.icon}</Text>
-                  <Text
+              <Text style={dynamicStyles.label}>{t('mealPlan.mealType')}</Text>
+              <View style={dynamicStyles.mealTypeGrid}>
+                {mealTypes.map(type => (
+                  <TouchableOpacity
+                    key={type.key}
                     style={[
-                      dynamicStyles.mealTypeText,
-                      selectedMealType === type.key && dynamicStyles.mealTypeTextActive,
+                      dynamicStyles.mealTypeButton,
+                      selectedMealType === type.key && dynamicStyles.mealTypeButtonActive,
                     ]}
+                    onPress={() => setSelectedMealType(type.key)}
                   >
-                    {type.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={dynamicStyles.label}>Titre</Text>
-            <TextInput
-              style={dynamicStyles.input}
-              placeholder="Ex: Salade César"
-              placeholderTextColor={theme.textSecondary}
-              value={mealTitle}
-              onChangeText={setMealTitle}
-            />
-
-            <Text style={dynamicStyles.label}>Description (optionnel)</Text>
-            <TextInput
-              style={[dynamicStyles.input, dynamicStyles.textArea]}
-              placeholder="Ingrédients, recette..."
-              placeholderTextColor={theme.textSecondary}
-              value={mealDescription}
-              onChangeText={setMealDescription}
-              multiline
-              numberOfLines={4}
-            />
-
-            <View style={dynamicStyles.recurringContainer}>
-              <View style={dynamicStyles.recurringRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                  <Ionicons name="repeat-outline" size={20} color={theme.primary} />
-                  <Text style={dynamicStyles.recurringLabel}>Répéter chaque semaine</Text>
-                </View>
-                <Switch
-                  value={isRecurring}
-                  onValueChange={setIsRecurring}
-                  trackColor={{ false: theme.border, true: theme.primary + '50' }}
-                  thumbColor={isRecurring ? theme.primary : theme.textSecondary}
-                />
+                    <Text style={dynamicStyles.mealTypeIcon}>{type.icon}</Text>
+                    <Text
+                      style={[
+                        dynamicStyles.mealTypeText,
+                        selectedMealType === type.key && dynamicStyles.mealTypeTextActive,
+                      ]}
+                    >
+                      {type.label}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              {isRecurring && (
-                <View style={dynamicStyles.recurringHintContainer}>
-                  <Ionicons name="information-circle-outline" size={16} color={theme.primary} />
-                  <Text style={dynamicStyles.recurringHint}>
-                    Ce repas apparaîtra automatiquement à la même journée et au même type de repas chaque semaine
-                  </Text>
-                </View>
-              )}
-            </View>
 
-            <TouchableOpacity style={dynamicStyles.saveButton} onPress={handleAddMeal}>
-              <Text style={dynamicStyles.saveButtonText}>
-                {editingMeal ? 'Modifier' : 'Ajouter'}
-              </Text>
-            </TouchableOpacity>
+              <Text style={dynamicStyles.label}>{t('tasks.title_field')}</Text>
+              <TextInput
+                style={dynamicStyles.input}
+                placeholder={t('mealPlan.exampleTitle')}
+                placeholderTextColor={theme.textSecondary}
+                value={mealTitle}
+                onChangeText={setMealTitle}
+              />
+
+              <Text style={dynamicStyles.label}>{t('mealPlan.description')}</Text>
+              <TextInput
+                style={[dynamicStyles.input, dynamicStyles.textArea]}
+                placeholder={t('mealPlan.description')}
+                placeholderTextColor={theme.textSecondary}
+                value={mealDescription}
+                onChangeText={setMealDescription}
+                multiline
+                numberOfLines={4}
+              />
+
+              <View style={dynamicStyles.recurringContainer}>
+                <View style={dynamicStyles.recurringRow}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                    <Ionicons name="repeat-outline" size={20} color={theme.primary} />
+                    <Text style={dynamicStyles.recurringLabel}>{t('mealPlan.repeatWeekly')}</Text>
+                  </View>
+                  <Switch
+                    value={isRecurring}
+                    onValueChange={setIsRecurring}
+                    trackColor={{ false: theme.border, true: theme.primary + '50' }}
+                    thumbColor={isRecurring ? theme.primary : theme.textSecondary}
+                  />
+                </View>
+                {isRecurring && (
+                  <View style={dynamicStyles.recurringHintContainer}>
+                    <Ionicons name="information-circle-outline" size={16} color={theme.primary} />
+                    <Text style={dynamicStyles.recurringHint}>
+                      {t('mealPlan.repeatHint')}
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              <TouchableOpacity style={dynamicStyles.saveButton} onPress={handleAddMeal}>
+                <Text style={dynamicStyles.saveButtonText}>
+                  {t(editingMeal ? 'common.save' : 'common.add')}
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -464,7 +459,7 @@ export default function MealPlanScreen() {
         <View style={dynamicStyles.modalOverlay}>
           <View style={dynamicStyles.modalContent}>
             <View style={dynamicStyles.modalHeader}>
-              <Text style={dynamicStyles.modalTitle}>Copier une semaine</Text>
+              <Text style={dynamicStyles.modalTitle}>{t('mealPlan.copyWeek')}</Text>
               <TouchableOpacity onPress={() => setShowCopyWeekModal(false)}>
                 <Ionicons name="close" size={24} color={theme.text} />
               </TouchableOpacity>
@@ -476,7 +471,7 @@ export default function MealPlanScreen() {
                   dynamicStyles.copyModeButton,
                   copyMode === 'from' && dynamicStyles.copyModeButtonActive,
                 ]}
-                onPress={() => setCopyMode('from')}
+                onPress={() => chooseCopyMode('from')}
               >
                 <Ionicons 
                   name="arrow-down" 
@@ -489,7 +484,7 @@ export default function MealPlanScreen() {
                     copyMode === 'from' && dynamicStyles.copyModeButtonTextActive,
                   ]}
                 >
-                  Copier vers ici
+                  {t('mealPlan.copyHere')}
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -497,7 +492,7 @@ export default function MealPlanScreen() {
                   dynamicStyles.copyModeButton,
                   copyMode === 'to' && dynamicStyles.copyModeButtonActive,
                 ]}
-                onPress={() => setCopyMode('to')}
+                onPress={() => chooseCopyMode('to')}
               >
                 <Ionicons 
                   name="arrow-up" 
@@ -510,40 +505,32 @@ export default function MealPlanScreen() {
                     copyMode === 'to' && dynamicStyles.copyModeButtonTextActive,
                   ]}
                 >
-                  Copier depuis ici
+                  {t('mealPlan.copyElsewhere')}
                 </Text>
               </TouchableOpacity>
             </View>
 
             <Text style={dynamicStyles.label}>
-              {copyMode === 'from' ? 'Sélectionnez la semaine source :' : 'Sélectionnez la semaine de destination :'}
+              {copyMode === 'from' ? t('mealPlan.sourceWeek') : t('mealPlan.destinationWeek')}
             </Text>
             
             <ScrollView style={{ maxHeight: 200 }}>
-              {[-4, -3, -2, -1, 1, 2, 3, 4].map((offset) => (
+              {[-4, -3, -2, -1, 1, 2, 3, 4].map(delta => currentWeekOffset + delta).map(offset => (
                 <TouchableOpacity
                   key={offset}
                   style={[
                     dynamicStyles.weekOption,
-                    copyFromWeekOffset === offset && dynamicStyles.weekOptionSelected,
+                    copyWeekOffset === offset && dynamicStyles.weekOptionSelected,
                   ]}
-                  onPress={() => setCopyFromWeekOffset(offset)}
+                  onPress={() => setCopyWeekOffset(offset)}
                 >
                   <Text
                     style={[
-                      dynamicStyles.weekOptionText,
-                      copyFromWeekOffset === offset && dynamicStyles.weekOptionTextSelected,
-                    ]}
-                  >
-                    {offset < 0 ? `Il y a ${Math.abs(offset)} semaine${Math.abs(offset) > 1 ? 's' : ''}` : `Dans ${offset} semaine${offset > 1 ? 's' : ''}`}
-                  </Text>
-                  <Text
-                    style={[
                       dynamicStyles.weekOptionDate,
-                      copyFromWeekOffset === offset && dynamicStyles.weekOptionTextSelected,
+                      copyWeekOffset === offset && dynamicStyles.weekOptionTextSelected,
                     ]}
                   >
-                    {getWeekStartDateWithOffset(offset)}
+                    {formatWeekDate(getWeekStartDate(offset))}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -554,7 +541,7 @@ export default function MealPlanScreen() {
               onPress={handleCopyWeek}
             >
               <Text style={dynamicStyles.saveButtonText}>
-                {copyMode === 'from' ? 'Copier vers cette semaine' : 'Copier depuis cette semaine'}
+                {copyMode === 'from' ? t('mealPlan.copyHere') : t('mealPlan.copyElsewhere')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -567,7 +554,9 @@ export default function MealPlanScreen() {
         mealType={selectedMealTypeForSelection}
         onClose={() => setShowMealSelectionModal(false)}
         onSelectMeal={handleSelectMealFromTemplate}
+        onManualEntry={() => openManualMeal(selectedDayForMeal, selectedMealTypeForSelection)}
       />
+      <ShoppingListGenerator visible={showShopping} weekStartDate={weekStartDate} onClose={() => setShowShopping(false)} />
     </SafeAreaView>
   );
 }
@@ -607,6 +596,7 @@ const styles = (theme: any) =>
       marginTop: 2,
       fontWeight: '600',
     },
+    headerActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
     copyButton: {
       padding: 8,
       borderRadius: 8,

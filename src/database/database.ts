@@ -368,6 +368,19 @@ export const initDatabase = async () => {
       `);
     });
   }
+  if (version < 3) {
+    db.withTransactionSync(() => {
+      db.execSync(`
+        CREATE TABLE meal_plan_exclusions (
+          week_start_date TEXT NOT NULL,
+          day_of_week INTEGER NOT NULL,
+          meal_type TEXT NOT NULL,
+          PRIMARY KEY (week_start_date, day_of_week, meal_type)
+        );
+        PRAGMA user_version = 3;
+      `);
+    });
+  }
 
   await seedDefaultCategories(db);
   await seedDefaultUser(db);

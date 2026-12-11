@@ -92,7 +92,7 @@ export default function TabNavigator() {
         name="MealPlan"
         component={MealPlanScreen}
         options={{
-          tabBarLabel: 'Repas',
+          tabBarLabel: t('drawer.meals'),
           tabBarIcon: ({ color, size }) => <Ionicons name="restaurant" size={size} color={color} />,
         }}
       />

@@ -500,12 +500,21 @@ export const updateMeal = (id: string, meal: Partial<any>) => {
 
 export const deleteMeal = (id: string) => {
   const db = getDb();
-  db.runSync('DELETE FROM meals WHERE id = ?', [id]);
+  db.withTransactionSync(() => {
+    db.runSync(`INSERT OR IGNORE INTO meal_plan_exclusions
+      SELECT week_start_date, day_of_week, meal_type FROM meals WHERE id = ?`, [id]);
+    db.runSync('DELETE FROM meals WHERE id = ?', [id]);
+  });
 };
 
 export const deleteMealsByDay = (weekStartDate: string, dayOfWeek: number) => {
   const db = getDb();
-  db.runSync('DELETE FROM meals WHERE week_start_date = ? AND day_of_week = ?', [weekStartDate, dayOfWeek]);
+  db.withTransactionSync(() => {
+    db.runSync(`INSERT OR IGNORE INTO meal_plan_exclusions
+      SELECT week_start_date, day_of_week, meal_type FROM meals WHERE week_start_date = ? AND day_of_week = ?`,
+    [weekStartDate, dayOfWeek]);
+    db.runSync('DELETE FROM meals WHERE week_start_date = ? AND day_of_week = ?', [weekStartDate, dayOfWeek]);
+  });
 };
 
 export const copyRecurringMealsToWeek = (weekStartDate: string): void => {
@@ -516,7 +525,10 @@ export const copyRecurringMealsToWeek = (weekStartDate: string): void => {
        ORDER BY week_start_date DESC, created_at DESC, id`, [weekStartDate]
     );
     const slot = (meal: Pick<Meal, 'day_of_week' | 'meal_type'>) => `${meal.day_of_week}:${meal.meal_type}`;
-    const existing = db.getAllSync<Meal>('SELECT day_of_week, meal_type FROM meals WHERE week_start_date = ?', [weekStartDate]);
+    const existing = db.getAllSync<Pick<Meal, 'day_of_week' | 'meal_type'>>(`
+      SELECT day_of_week, meal_type FROM meals WHERE week_start_date = ?
+      UNION SELECT day_of_week, meal_type FROM meal_plan_exclusions WHERE week_start_date = ?
+    `, [weekStartDate, weekStartDate]);
     const occupied = new Set(existing.map(slot));
     for (const meal of sources) {
       const key = slot(meal);
@@ -536,32 +548,23 @@ export const copyRecurringMealsToWeek = (weekStartDate: string): void => {
   });
 };
 
-export const copyWeekMeals = (fromWeekStartDate: string, toWeekStartDate: string) => {
-  console.log('copyWeekMeals called - from:', fromWeekStartDate, 'to:', toWeekStartDate);
-  const sourceMeals = getMealsByWeek(fromWeekStartDate);
-  const existingMeals = getMealsByWeek(toWeekStartDate);
-  
-  console.log('Source meals found:', sourceMeals.length);
-  console.log('Existing meals in destination:', existingMeals.length);
-  
-  let copiedCount = 0;
-  sourceMeals.forEach(meal => {
-    // Vérifier si un repas existe déjà pour ce jour/type dans la semaine de destination
-    const exists = existingMeals.some(
-      m => m.day_of_week === meal.day_of_week && m.meal_type === meal.meal_type
+export const copyWeekMeals = (fromWeekStartDate: string, toWeekStartDate: string): number => {
+  if (fromWeekStartDate === toWeekStartDate) return 0;
+  const db = getDb();
+  let copied = 0;
+  db.withTransactionSync(() => {
+    const source = db.getAllSync<Meal>('SELECT * FROM meals WHERE week_start_date = ?', [fromWeekStartDate]);
+    const destination = db.getAllSync<Pick<Meal, 'day_of_week' | 'meal_type'>>(
+      'SELECT day_of_week, meal_type FROM meals WHERE week_start_date = ?', [toWeekStartDate]
     );
-    
-    if (!exists) {
-      const db = getDb();
-      db.runSync(
-        'INSERT INTO meals (id, day_of_week, meal_type, title, description, week_start_date, is_recurring, meal_template_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [generateId('meal_'), meal.day_of_week, meal.meal_type, meal.title, meal.description || '', toWeekStartDate, meal.is_recurring, meal.meal_template_id ?? null, new Date().toISOString()]
-      );
-      copiedCount++;
+    const occupied = new Set(destination.map(meal => `${meal.day_of_week}:${meal.meal_type}`));
+    for (const meal of source) {
+      if (occupied.has(`${meal.day_of_week}:${meal.meal_type}`)) continue;
+      createMeal({ ...meal, id: generateId('meal_'), week_start_date: toWeekStartDate });
+      copied++;
     }
   });
-  
-  console.log('Meals copied:', copiedCount);
+  return copied;
 };
 
 // ============ NOTES ============

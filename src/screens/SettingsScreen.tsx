@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, ActivityIndicator, Platform, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { colors, typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
+import { syncAllNotifications } from '../services/syncNotifications';
 import { diagnoseNotifications, createTestNotification, guideExactAlarmSetup } from '../services/notificationDebug';
 import { authService } from '../services/authService';
 import { exportAllData, importData, createAutoBackup, getBackupFiles, importFromBackup } from '../services/exportService';
@@ -17,6 +18,7 @@ import { exportAllData, importData, createAutoBackup, getBackupFiles, importFrom
 export default function SettingsScreen() {
   const { t, language, setLanguage } = useTranslation();
   const { theme, themeMode, setThemeMode } = useTheme();
+  const updatingNotifications = useRef(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [scheduledCount, setScheduledCount] = useState(0);
   const [backupCount, setBackupCount] = useState(0);
@@ -53,10 +55,8 @@ export default function SettingsScreen() {
 
   const loadNotificationPreference = async () => {
     try {
-      const enabled = await AsyncStorage.getItem('notificationsEnabled');
-      if (enabled !== null) {
-        setNotificationsEnabled(enabled === 'true');
-      }
+      const { status } = await Notifications.getPermissionsAsync();
+      setNotificationsEnabled(status === 'granted' && notificationService.areRemindersEnabled());
     } catch (error) {
       console.error('Error loading notification preference:', error);
     }
@@ -237,43 +237,42 @@ export default function SettingsScreen() {
     setLanguage(lang);
   };
 
-  const handleNotificationsToggle = async (value: boolean) => {
-    if (value) {
-      const granted = await notificationService.requestPermissions();
-      if (granted) {
-        setNotificationsEnabled(true);
-        await AsyncStorage.setItem('notificationsEnabled', 'true');
-        Alert.alert(
-          t('common.success'),
-          t('settings.notificationsEnabledMsg')
-        );
-      } else {
-        setNotificationsEnabled(false);
-        await AsyncStorage.setItem('notificationsEnabled', 'false');
-        Alert.alert(
-          t('common.error'),
-          t('settings.permissionDeniedMsg')
-        );
+  const updateNotifications = async (enabled: boolean) => {
+    if (updatingNotifications.current) return;
+    updatingNotifications.current = true;
+    try {
+      if (enabled && !(await notificationService.requestPermissions())) {
+        Alert.alert(t('common.error'), t('settings.permissionDeniedMsg'));
+        return;
       }
-    } else {
-      Alert.alert(
-        t('settings.disableNotifications'),
-        t('settings.cancelRemindersMsg'),
-        [
-          { text: t('common.cancel'), style: 'cancel' },
-          {
-            text: t('common.confirm'),
-            style: 'destructive',
-            onPress: async () => {
-              await notificationService.cancelAllNotifications();
-              setNotificationsEnabled(false);
-              await AsyncStorage.setItem('notificationsEnabled', 'false');
-              setScheduledCount(0);
-            },
-          },
-        ]
-      );
+      await notificationService.setRemindersEnabled(enabled);
+      setNotificationsEnabled(enabled);
+      if (enabled) {
+        await syncAllNotifications();
+        Alert.alert(t('common.success'), t('settings.notificationsEnabledMsg'));
+      }
+      await checkNotificationStatus();
+    } catch {
+      await loadNotificationPreference();
+      Alert.alert(t('common.error'), t('notifications.changeError'));
+    } finally {
+      updatingNotifications.current = false;
     }
+  };
+
+  const handleNotificationsToggle = (value: boolean) => {
+    if (value) {
+      void updateNotifications(true);
+      return;
+    }
+    Alert.alert(
+      t('settings.disableNotifications'),
+      t('settings.cancelRemindersMsg'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('common.confirm'), style: 'destructive', onPress: () => void updateNotifications(false) },
+      ],
+    );
   };
 
   const handleTestNotification = async () => {
@@ -386,15 +385,14 @@ export default function SettingsScreen() {
   const handleImmersiveModeToggle = async (value: boolean) => {
     if (Platform.OS === 'android') {
       try {
+        await NavigationBar.setVisibilityAsync(value ? 'hidden' : 'visible');
+        await AsyncStorage.setItem('immersiveModeEnabled', String(value));
         if (value) {
-          await NavigationBar.setVisibilityAsync('hidden');
-          await NavigationBar.setBehaviorAsync('overlay-swipe');
           Alert.alert(
             t('settings.immersiveModeEnabled'),
             t('settings.immersiveModeEnabledDesc')
           );
         } else {
-          await NavigationBar.setVisibilityAsync('visible');
           Alert.alert(
             t('settings.immersiveModeDisabled'),
             t('settings.immersiveModeDisabledDesc')

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +16,6 @@ interface NotificationItem {
   title: string;
   body: string;
   date: Date | null;
-  read: boolean;
   type: 'task' | 'habit' | 'system' | 'upcoming';
 }
 
@@ -25,14 +24,15 @@ export default function NotificationsScreen() {
   const { t, language } = useTranslation();
   const { theme } = useTheme();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [upcomingCount, setUpcomingCount] = useState(0);
+  const [showScheduled, setShowScheduled] = useState(false);
+  const requestId = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     loadNotifications();
     
     // Listen for new notifications
-    const subscription = Notifications.addNotificationReceivedListener(notification => {
+    const subscription = Notifications.addNotificationReceivedListener(() => {
       loadNotifications();
     });
     
@@ -40,68 +40,44 @@ export default function NotificationsScreen() {
   }, []);
 
   const loadNotifications = async () => {
+    const request = ++requestId.current;
     try {
-      console.log('📱 Loading notifications...');
-      
-      // Get all scheduled (upcoming) notifications
-      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-      console.log(`✅ Found ${scheduled.length} scheduled notifications:`, scheduled);
-      setUpcomingCount(scheduled.length);
-      
-      // Get notification history from presented notifications
-      const presented = await Notifications.getPresentedNotificationsAsync();
-      console.log(`📜 Found ${presented.length} presented notifications`);
-      
-      const items: NotificationItem[] = [
-        // Add upcoming scheduled notifications
-        ...await Promise.all(scheduled.map(async notif => {
-          return {
-            id: notif.identifier,
-            title: notif.content.title || t('notifications.reminder'),
-            body: notif.content.body || '',
-            date: await getNextScheduledDate(notif.trigger),
-            read: false,
-            type: 'upcoming' as const,
-          };
-        })),
-        // Add presented notifications
-        ...presented.map(notif => ({
-          id: notif.request.identifier,
-          title: notif.request.content.title || '',
-          body: notif.request.content.body || '',
-          date: new Date(notif.date),
-          read: true,
-          type: (notif.request.content.data?.type || 'system') as 'task' | 'habit' | 'system',
-        }))
-      ];
+      const [scheduled, presented] = await Promise.all([
+        Notifications.getAllScheduledNotificationsAsync(),
+        Notifications.getPresentedNotificationsAsync(),
+      ]);
+      const upcoming = await Promise.all(scheduled.map(async (notification): Promise<NotificationItem> => ({
+        id: notification.identifier,
+        title: notification.content.title || t('notifications.reminder'),
+        body: notification.content.body || '',
+        date: await getNextScheduledDate(notification.trigger).catch(() => null),
+        type: 'upcoming',
+      })));
+      const received = presented.map((notification): NotificationItem => ({
+        id: notification.request.identifier,
+        title: notification.request.content.title || '',
+        body: notification.request.content.body || '',
+        date: new Date(notification.date),
+        type: (notification.request.content.data?.type || 'system') as 'task' | 'habit' | 'system',
+      }));
 
-      console.log(`📋 Total items to display: ${items.length}`);
-      const upcoming = items.filter(item => item.type === 'upcoming')
-        .sort((a, b) => (a.date?.getTime() ?? Infinity) - (b.date?.getTime() ?? Infinity));
-      const history = items.filter(item => item.type !== 'upcoming')
-        .sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
-      setNotifications([...upcoming, ...history]);
+      if (request !== requestId.current) return;
+      received.sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+      upcoming.sort((a, b) => (a.date?.getTime() ?? Infinity) - (b.date?.getTime() ?? Infinity));
+      setNotifications([...received, ...upcoming]);
     } catch (error) {
-      console.error('❌ Error loading notifications:', error);
-      setNotifications([]);
-      setUpcomingCount(0);
+      console.error('Error loading notifications:', error);
     }
   };
 
-  const markAsRead = (id: string) => {
-    setNotifications(prev =>
-      prev.map(n => (n.id === id ? { ...n, read: true } : n))
-    );
-  };
-
-  const deleteNotification = async (id: string) => {
-    await Notifications.cancelScheduledNotificationAsync(id);
-    setNotifications(prev => prev.filter(n => n.id !== id));
-  };
-
-  const clearAll = async () => {
-    await Notifications.cancelAllScheduledNotificationsAsync();
-    setNotifications([]);
+  const dismissReceived = async (id?: string) => {
+    try {
+      if (id) await Notifications.dismissNotificationAsync(id);
+      else await Notifications.dismissAllNotificationsAsync();
+      await loadNotifications();
+    } catch {
+      Alert.alert(t('common.error'), t('notifications.changeError'));
+    }
   };
 
   const handleSync = async () => {
@@ -112,6 +88,7 @@ export default function NotificationsScreen() {
       await loadNotifications();
     } catch (error) {
       console.error('Sync error:', error);
+      Alert.alert(t('common.error'), t('notifications.changeError'));
     } finally {
       setRefreshing(false);
     }
@@ -176,6 +153,34 @@ export default function NotificationsScreen() {
   };
 
   const dynamicStyles = styles(theme);
+  const received = notifications.filter(item => item.type !== 'upcoming');
+  const upcoming = notifications.filter(item => item.type === 'upcoming');
+
+  const renderNotification = (notification: NotificationItem) => {
+    const scheduled = notification.type === 'upcoming';
+    return (
+      <View key={notification.id} style={[dynamicStyles.notificationCard, scheduled && dynamicStyles.unreadCard]}>
+        <View style={dynamicStyles.iconContainer}>
+          <Ionicons name={getIcon(notification.type)} size={24} color={scheduled ? theme.primary : theme.textSecondary} />
+        </View>
+        <View style={dynamicStyles.notificationContent}>
+          <Text style={dynamicStyles.notificationTitle}>{notification.title}</Text>
+          <Text style={dynamicStyles.notificationBody}>{notification.body}</Text>
+          <Text style={dynamicStyles.notificationDate}>{notification.date
+            ? scheduled
+              ? notification.date.toLocaleString(language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+              : formatDate(notification.date)
+            : t('notifications.scheduledTimeUnavailable')}</Text>
+        </View>
+        {!scheduled && (
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('notifications.dismissReceived')}
+            style={dynamicStyles.deleteButton} onPress={() => void dismissReceived(notification.id)}>
+            <Ionicons name="close" size={20} color={theme.textSecondary} />
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  };
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
@@ -185,18 +190,18 @@ export default function NotificationsScreen() {
         </TouchableOpacity>
         <View>
           <Text style={dynamicStyles.title}>{t('notifications.title')}</Text>
-          {upcomingCount > 0 && (
+          {upcoming.length > 0 && (
             <Text style={dynamicStyles.subtitle}>
-              {t('notifications.upcomingCount', { count: upcomingCount })}
+              {t('notifications.upcomingCount', { count: upcoming.length })}
             </Text>
           )}
         </View>
-        {notifications.length > 0 && (
-          <TouchableOpacity onPress={clearAll}>
-            <Text style={dynamicStyles.clearButton}>{t('notifications.clearAll')}</Text>
+        {received.length > 0 && (
+          <TouchableOpacity accessibilityRole="button" onPress={() => void dismissReceived()}>
+            <Text style={dynamicStyles.clearButton}>{t('notifications.clearReceived')}</Text>
           </TouchableOpacity>
         )}
-        {notifications.length === 0 && <View style={{ width: 60 }} />}
+        {received.length === 0 && <View style={{ width: 60 }} />}
       </View>
 
       <ScrollView 
@@ -231,41 +236,22 @@ export default function NotificationsScreen() {
             
           </View>
         ) : (
-          notifications.map((notification) => (
-            <View
-              key={notification.id}
-              style={[
-                dynamicStyles.notificationCard,
-                !notification.read && dynamicStyles.unreadCard,
-              ]}
-            >
-              <View style={dynamicStyles.iconContainer}>
-                <Ionicons
-                  name={getIcon(notification.type) as any}
-                  size={24}
-                  color={notification.read ? theme.textSecondary : theme.primary}
-                />
-              </View>
-              <TouchableOpacity
-                style={dynamicStyles.notificationContent}
-                onPress={() => markAsRead(notification.id)}
-              >
-                <Text style={dynamicStyles.notificationTitle}>{notification.title}</Text>
-                <Text style={dynamicStyles.notificationBody}>{notification.body}</Text>
-                <Text style={dynamicStyles.notificationDate}>{notification.date
-                  ? notification.type === 'upcoming'
-                    ? notification.date.toLocaleString(language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-                    : formatDate(notification.date)
-                  : t('notifications.scheduledTimeUnavailable')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={dynamicStyles.deleteButton}
-                onPress={() => deleteNotification(notification.id)}
-              >
-                <Ionicons name="close" size={20} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
-          ))
+          <>
+            <Text accessibilityRole="header" style={dynamicStyles.groupTitle}>{t('notifications.received')}</Text>
+            {received.length ? received.map(renderNotification) : (
+              <Text style={dynamicStyles.emptyHint}>{t('notifications.noReceived')}</Text>
+            )}
+            {upcoming.length > 0 && (
+              <>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showScheduled }}
+                  style={dynamicStyles.scheduleHeading} onPress={() => setShowScheduled(value => !value)}>
+                  <Text style={dynamicStyles.groupTitle}>{t('notifications.upcomingCount', { count: upcoming.length })}</Text>
+                  <Ionicons name={showScheduled ? 'chevron-up' : 'chevron-down'} size={20} color={theme.primary} />
+                </TouchableOpacity>
+                {showScheduled && upcoming.map(renderNotification)}
+              </>
+            )}
+          </>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -273,6 +259,8 @@ export default function NotificationsScreen() {
 }
 
 const styles = (theme: any) => StyleSheet.create({
+  groupTitle: { color: theme.text, fontSize: 16, fontWeight: '700', paddingVertical: 8 },
+  scheduleHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   container: {
     flex: 1,
     backgroundColor: theme.background,

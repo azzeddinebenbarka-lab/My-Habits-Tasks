@@ -47,7 +47,7 @@ export const i18n = {
     // Replace parameters like {name} with actual values
     if (params) {
       Object.entries(params).forEach(([paramKey, paramValue]) => {
-        result = result.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), String(paramValue));
+        result = result.replaceAll(`{${paramKey}}`, () => String(paramValue));
       });
     }
     

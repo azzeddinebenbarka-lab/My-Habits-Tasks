@@ -48,11 +48,32 @@ export const habitReminderSignature = (title: string, plan: NonNullable<ReturnTy
   JSON.stringify([HABIT_CHANNEL, title, plan.hour, plan.minute, plan.weekdays]);
 
 const NOTIFICATION_IDS_KEY = '@notification_ids';
+const REMINDER_PREFERENCE_KEY = 'notificationsEnabled';
 
 class NotificationService {
   private notificationIds: Map<string, string[]> = new Map();
+  private remindersEnabled = true;
+
+  areRemindersEnabled(): boolean {
+    return this.remindersEnabled;
+  }
+
+  async setRemindersEnabled(enabled: boolean): Promise<void> {
+    await AsyncStorage.setItem(REMINDER_PREFERENCE_KEY, String(enabled));
+    this.remindersEnabled = enabled;
+    if (!enabled) await this.cancelAllNotifications();
+  }
 
   async initialize() {
+    try {
+      this.remindersEnabled = (await AsyncStorage.getItem(REMINDER_PREFERENCE_KEY)) !== 'false';
+      const saved = await AsyncStorage.getItem(NOTIFICATION_IDS_KEY);
+      if (saved) this.notificationIds = new Map(JSON.parse(saved));
+    } catch (error) {
+      console.error('Error loading notification preferences:', error);
+    }
+    if (!this.remindersEnabled) await this.cancelAllNotifications();
+
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'default',
@@ -68,15 +89,6 @@ class NotificationService {
       });
     }
 
-    // Charger les IDs de notifications sauvegardés
-    try {
-      const saved = await AsyncStorage.getItem(NOTIFICATION_IDS_KEY);
-      if (saved) {
-        this.notificationIds = new Map(JSON.parse(saved));
-      }
-    } catch (error) {
-      console.error('Error loading notification IDs:', error);
-    }
   }
 
   async requestPermissions(): Promise<boolean> {
@@ -99,6 +111,7 @@ class NotificationService {
   }
 
   async scheduleNotification(config: NotificationConfig): Promise<boolean> {
+    if (!this.remindersEnabled) return false;
     const hasPermission = await this.requestPermissions();
     if (!hasPermission) {
       console.log('❌ No notification permission');
@@ -110,6 +123,7 @@ class NotificationService {
       await this.cancelNotification(config.id);
       const times = config.days?.length ? config.days : [undefined];
       for (const day of times) {
+        if (!this.remindersEnabled) throw new Error('Reminders disabled');
         const clock = { hour: config.hour, minute: config.minute, channelId: config.channelId ?? 'default' };
         const trigger = day === undefined
           ? { type: SchedulableTriggerInputTypes.DAILY as const, ...clock }
@@ -124,6 +138,7 @@ class NotificationService {
           trigger,
         }));
       }
+      if (!this.remindersEnabled) throw new Error('Reminders disabled');
       this.notificationIds.set(config.id, notificationIds);
       await this.saveNotificationIds();
       return true;
@@ -221,7 +236,7 @@ class NotificationService {
     try {
       // Annuler l'ancienne notification si elle existe
       await this.cancelNotification(`task_${taskId}`);
-      if (!(await this.requestPermissions())) return false;
+      if (!this.remindersEnabled || !(await this.requestPermissions()) || !this.remindersEnabled) return false;
 
       // Calculer les secondes jusqu'à la date cible
       const now = new Date();
@@ -250,6 +265,10 @@ class NotificationService {
         },
       });
 
+      if (!this.remindersEnabled) {
+        await Notifications.cancelScheduledNotificationAsync(notificationId);
+        return false;
+      }
       // Sauvegarder l'ID
       this.notificationIds.set(`task_${taskId}`, [notificationId]);
       await this.saveNotificationIds();

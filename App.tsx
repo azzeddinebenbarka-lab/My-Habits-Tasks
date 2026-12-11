@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, AppState, View, StyleSheet, Text as RNText, Platform } from 'react-native';
+import { ActivityIndicator, AppState, View, StyleSheet, Text as RNText, Platform, TouchableOpacity } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as NavigationBar from 'expo-navigation-bar';
 import * as Updates from 'expo-updates';
 import { RootNavigator } from './src/navigation';
@@ -20,6 +21,7 @@ import { syncHabitReminders } from './src/services/syncNotifications';
 export default function App() {
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [startupAttempt, setStartupAttempt] = useState(0);
   const profile = useSyncExternalStore(authService.subscribe, authService.getCurrentUser);
 
   const focusDeadline = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot).endsAt;
@@ -53,29 +55,10 @@ export default function App() {
   useEffect(() => {
     async function prepare() {
       try {
-        // Vérifier et télécharger les mises à jour OTA au démarrage
-        if (!__DEV__) {
-          try {
-            console.log('🔍 Checking for OTA updates...');
-            const update = await Updates.checkForUpdateAsync();
-            if (update.isAvailable) {
-              console.log('📥 Downloading OTA update...');
-              await Updates.fetchUpdateAsync();
-              console.log('✅ Update downloaded, reloading app...');
-              await Updates.reloadAsync();
-            } else {
-              console.log('✅ App is up to date');
-            }
-          } catch (updateError) {
-            console.warn('⚠️ OTA update check failed:', updateError);
-            // Continue normal startup even if update check fails
-          }
-        }
-
         await i18n.init();
         await authService.initialize();
         await focusTimerService.initialize().catch(error => console.error('Error loading focus timer:', error));
-        await notificationService.initialize();
+        await notificationService.initialize().catch(err => console.warn('Notification initialization failed:', err));
         
         console.log('🔄 Initializing databases...');
         await initDatabase();
@@ -100,26 +83,30 @@ export default function App() {
         // Configure immersive mode on Android
         if (Platform.OS === 'android') {
           try {
-            await NavigationBar.setVisibilityAsync('hidden');
-            // Note: setBehaviorAsync is not supported with edge-to-edge
-            // await NavigationBar.setBehaviorAsync('overlay-swipe');
+            const immersive = await AsyncStorage.getItem('immersiveModeEnabled');
+            await NavigationBar.setVisibilityAsync(immersive === 'false' ? 'visible' : 'hidden');
           } catch (err) {
             console.warn('Navigation bar configuration error:', err);
           }
         }
 
-        // Vérifier l'authentification
-        
         setIsReady(true);
       } catch (err) {
         console.error('❌ Error initializing app:', err);
         setError(err instanceof Error ? err.message : String(err));
-        setIsReady(true); // Continue anyway to show error
+        setIsReady(true);
       }
     }
 
     prepare();
-  }, []);
+  }, [startupAttempt]);
+
+  useEffect(() => {
+    if (__DEV__ || !isReady || error || !Updates.isEnabled) return;
+    void Updates.checkForUpdateAsync().then(update => {
+      if (update.isAvailable) return Updates.fetchUpdateAsync();
+    }).catch(err => console.warn('OTA update check failed:', err));
+  }, [isReady, error]);
 
   if (!isReady) {
     return (
@@ -132,9 +119,16 @@ export default function App() {
   if (error) {
     return (
       <View style={styles.loading}>
-        <RNText style={{ color: 'red', padding: 20, textAlign: 'center' }}>
-          Error: {error}
+        <RNText accessibilityRole="alert" style={styles.startupError}>
+          {i18n.t('common.error')} · {error}
         </RNText>
+        <TouchableOpacity accessibilityRole="button" style={styles.retry} onPress={() => {
+          setIsReady(false);
+          setError(null);
+          setStartupAttempt(value => value + 1);
+        }}>
+          <RNText style={{ color: colors.primary }}>{i18n.t('common.retry')}</RNText>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -154,4 +148,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  startupError: { color: colors.error, padding: 20, textAlign: 'center' },
+  retry: { justifyContent: 'center', minHeight: 44, paddingHorizontal: 16 },
 });

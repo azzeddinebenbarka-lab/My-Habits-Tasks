@@ -13,7 +13,8 @@ export const syncHabitReminders = (force = false): Promise<number> => {
 };
 
 async function reconcileHabitReminders(force: boolean): Promise<number> {
-  if (Platform.OS === 'web' || (await Notifications.getPermissionsAsync()).status !== 'granted') return 0;
+  if (Platform.OS === 'web' || !notificationService.areRemindersEnabled()
+    || (await Notifications.getPermissionsAsync()).status !== 'granted') return 0;
   const habits = getAllHabits({ throwOnError: true });
   const scheduled = await notificationService.getScheduledNotifications();
   const reminders = new Map<string, typeof scheduled>();
@@ -54,6 +55,7 @@ async function reconcileHabitReminders(force: boolean): Promise<number> {
  * Utile après installation d'un nouveau build avec permissions
  */
 export const syncAllNotifications = async () => {
+  if (!notificationService.areRemindersEnabled()) return { tasksCount: 0, habitsCount: 0 };
   console.log('🔄 Starting notification sync...');
   
   let tasksCount = 0;

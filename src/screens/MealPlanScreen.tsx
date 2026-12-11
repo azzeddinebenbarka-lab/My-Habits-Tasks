@@ -62,7 +62,11 @@ export default function MealPlanScreen() {
   const weekStartDate = getWeekStartDate(currentWeekOffset);
 
   const loadMeals = () => {
-    copyRecurringMealsToWeek(weekStartDate);
+    try {
+      copyRecurringMealsToWeek(weekStartDate);
+    } catch (error) {
+      console.error('Error copying recurring meals:', error);
+    }
     const data = getMealsByWeek(weekStartDate);
     setMeals(data as Meal[]);
   };

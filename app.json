@@ -3,7 +3,7 @@
     "name": "My Habits & Tasks",
     "slug": "my-habits-tasks",
     "owner": "azzeddine2025",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -30,6 +30,7 @@
       "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
@@ -51,7 +52,7 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#3b82f6",
+          "color": "#087653",
           "sounds": ["./assets/no_problem_notification_sound.mp3"],
           "mode": "production"
         }

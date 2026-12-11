@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   View,
+  Image,
   Text,
   StyleSheet,
   Modal,
@@ -98,7 +99,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
               {/* Header */}
               <View style={dynamicStyles.drawerHeader}>
                 <View style={dynamicStyles.logoContainer}>
-                  <Ionicons name="apps" size={32} color={theme.primary} />
+                  <Image source={require('../../assets/icon.png')} style={dynamicStyles.brandIcon} />
                   <Text style={dynamicStyles.appName}>{t('drawer.appName')}</Text>
                 </View>
                 <TouchableOpacity
@@ -173,6 +174,11 @@ const styles = (theme: any) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  brandIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
   },
   appName: {
     ...typography.h3,

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   View,
+  Image,
   Text,
   StyleSheet,
   TextInput,
@@ -54,7 +55,7 @@ export default function LoginScreen() {
         <ScrollView contentContainerStyle={dynamicStyles.scrollContent}>
           <View style={dynamicStyles.header}>
             <View style={dynamicStyles.iconContainer}>
-              <Ionicons name="checkmark-circle" size={60} color={theme.primary} />
+              <Image source={require('../../assets/icon.png')} style={dynamicStyles.brandIcon} />
             </View>
             <Text style={dynamicStyles.title}>{t('auth.appTitle')}</Text>
             <Text style={dynamicStyles.subtitle}>
@@ -132,6 +133,11 @@ const styles = (theme: any) => StyleSheet.create({
   },
   iconContainer: {
     marginBottom: 20,
+  },
+  brandIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 18,
   },
   title: {
     ...typography.h1,

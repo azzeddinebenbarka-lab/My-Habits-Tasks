@@ -79,7 +79,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
                   style={[styles.addButton, { backgroundColor: theme.primary }]}
                   onPress={() => {
                     onClose();
-                    onNavigate('Tasks');
+                    onNavigate('NewTask', { date: formatDate(date) });
                   }}
                 >
                   <Ionicons name="add" size={16} color="#fff" />
@@ -280,7 +280,7 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
       const dayOfWeek = (day.getDay() + 6) % 7;
       newMonthData.set(date, {
         date: new Date(day),
-        tasks: allTasks.filter(task => task.due_date === date),
+        tasks: allTasks.filter(task => task.due_date.slice(0, 10) === date),
         habits: allHabits.filter(habit => habitOccursOn(habit, date)),
         habitLogs: allLogs.filter(log => log.date === date),
         meals: allMeals.filter(meal => meal.week_start_date === week && meal.day_of_week === dayOfWeek),

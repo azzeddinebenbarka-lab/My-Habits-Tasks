@@ -8,7 +8,14 @@ type Schedule =
   | { mode: 'custom'; preset: CustomTaskSchedule; days: readonly number[] }
   | { mode: 'interval'; interval: TaskInterval };
 
-export const localTaskDate = (value: string): Date => new Date(`${value}T12:00:00`);
+export const localTaskDate = (value: string): Date => new Date(`${value.slice(0, 10)}T12:00:00`);
+
+export const taskDateKey = (value: string): string | undefined => {
+  if (!/^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(value)) return undefined;
+  const date = localTaskDate(value);
+  const key = value.slice(0, 10);
+  if (Number.isFinite(date.getTime()) && formatDate(date) === key) return key;
+};
 
 export const addTaskDays = (date: Date, days: number): Date =>
   new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12);

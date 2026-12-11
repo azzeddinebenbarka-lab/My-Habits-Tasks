@@ -127,6 +127,8 @@ export const translations = {
     tasks: {
       noOccurrences: 'Aucune occurrence dans les dates sélectionnées.',
       reminderSchedulingFailed: 'La tâche est enregistrée. Un ou plusieurs rappels n’ont pas pu être programmés.',
+      reminderUpdateFailed: 'La tâche est enregistrée. Le rappel n’a pas pu être mis à jour.',
+      noTime: 'Sans heure',
       reminderCancellationFailed: 'Les tâches ont été supprimées. Certains rappels n’ont pas pu être annulés.',
       taskNotFound: 'Tâche introuvable',
       editScope: 'Modifier la tâche récurrente',
@@ -817,6 +819,8 @@ export const translations = {
     tasks: {
       noOccurrences: 'No occurrences within the selected dates.',
       reminderSchedulingFailed: 'The task was saved. One or more reminders could not be scheduled.',
+      reminderUpdateFailed: 'The task was saved. Its reminder could not be updated.',
+      noTime: 'No time set',
       reminderCancellationFailed: 'The tasks were deleted. Some reminders could not be cancelled.',
       taskNotFound: 'Task not found',
       editScope: 'Edit recurring task',

@@ -17,7 +17,8 @@ import { Task, Category } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
-import { syncTaskReminder } from '../services/taskReminders';
+import { getTaskReminderDate, syncTaskReminder } from '../services/taskReminders';
+import { localTaskDate } from '../utils/taskSchedule';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'TaskDetails'>;
 type RouteProps = RouteProp<RootStackParamList, 'TaskDetails'>;
@@ -101,6 +102,8 @@ export default function TaskDetailsScreen() {
     );
   }
 
+  const reminderDate = getTaskReminderDate(task);
+
   return (
     <SafeAreaView style={dynamicStyles.container}>
       {/* Header */}
@@ -163,7 +166,7 @@ export default function TaskDetailsScreen() {
           <View style={dynamicStyles.infoContent}>
             <Text style={dynamicStyles.infoLabel}>Date</Text>
             <Text style={dynamicStyles.infoValue}>
-              {new Date(task.due_date).toLocaleDateString(t('common.locale'), {
+              {localTaskDate(task.due_date).toLocaleDateString(t('common.locale'), {
                 weekday: 'long',
                 year: 'numeric',
                 month: 'long',
@@ -182,6 +185,22 @@ export default function TaskDetailsScreen() {
             <View style={dynamicStyles.infoContent}>
               <Text style={dynamicStyles.infoLabel}>Heure</Text>
               <Text style={dynamicStyles.infoValue}>{task.due_time}</Text>
+            </View>
+          </View>
+        )}
+
+        {reminderDate && (
+          <View style={dynamicStyles.infoRow}>
+            <View style={dynamicStyles.infoIcon}>
+              <Ionicons name="notifications-outline" size={24} color={theme.textSecondary} />
+            </View>
+            <View style={dynamicStyles.infoContent}>
+              <Text style={dynamicStyles.infoLabel}>{t('tasks.reminder')}</Text>
+              <Text style={dynamicStyles.infoValue}>
+                {reminderDate.toLocaleString(t('common.locale'), {
+                  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+                })}
+              </Text>
             </View>
           </View>
         )}

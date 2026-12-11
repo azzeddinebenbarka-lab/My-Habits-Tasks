@@ -13,6 +13,7 @@ import {
 } from '../database/queries';
 import { getAllNotes, createNote, createMeal, getDb } from '../database';
 import { generateId } from '../utils/helpers';
+import { taskDateKey } from '../utils/taskSchedule';
 import type { GoalMilestone, GoalProgressEntry } from '../types';
 import type { WeeklyCarryover, WeeklyGoalFocus } from './weeklyReview';
 
@@ -142,7 +143,10 @@ const parseBackup = (fileContent: string): CompleteExportData => {
         .some(date => typeof date !== 'string' || !dateKey.test(date))))) {
     throw new Error('Invalid weekly task carryovers');
   }
-  if (data.tasks.some((task: { due_date?: string; dueDate?: string }) => !dateKey.test(task.due_date ?? task.dueDate ?? ''))
+  if (data.tasks.some((task: { due_date?: unknown; dueDate?: unknown }) => {
+    const due = task.due_date ?? task.dueDate;
+    return typeof due !== 'string' || !taskDateKey(due);
+  })
     || data.meals.some((meal: { week_start_date?: string; weekStart?: string }) => !dateKey.test(meal.week_start_date ?? meal.weekStart ?? ''))
     || data.habitLogs.some((log: { date: string; status?: string }) => !dateKey.test(log.date)
       || (log.status != null && log.status !== 'done' && log.status !== 'skipped'))) {
@@ -316,7 +320,7 @@ const restoreCoreData = (data: CompleteExportData): void => {
       id: task.id,
       title: task.title,
       description: task.description,
-      due_date: task.due_date ?? task.dueDate,
+      due_date: taskDateKey(task.due_date ?? task.dueDate)!,
       due_time: task.due_time ?? task.dueTime,
       duration: task.duration,
       repeat: task.repeat,

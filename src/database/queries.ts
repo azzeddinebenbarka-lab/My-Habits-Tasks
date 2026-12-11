@@ -1,5 +1,6 @@
 import { getDb } from './database';
 import { habitOccursOn } from '../utils/habitSchedule';
+import { addTaskDays, localTaskDate, taskDateKey } from '../utils/taskSchedule';
 import { Category, Task, Habit, HabitLog, Meal, UserProfile, GoalMilestone, GoalProgressEntry, YearlyGoal } from '../types';
 import { formatDate, generateId } from '../utils';
 
@@ -100,9 +101,14 @@ export const getSavedTaskTitles = (): string[] => {
 
 export const getTasksInDateRange = (start: string, end: string): Task[] => {
   try {
+    const first = taskDateKey(start);
+    const last = taskDateKey(end);
+    if (!first || !last || first > last) return [];
     const db = getDb();
+    const endExclusive = formatDate(addTaskDays(localTaskDate(last), 1));
     const tasks = db.getAllSync(
-      'SELECT * FROM tasks WHERE due_date BETWEEN ? AND ? ORDER BY due_date, due_time', [start, end]
+      'SELECT * FROM tasks WHERE due_date >= ? AND due_date < ? ORDER BY substr(due_date, 1, 10), due_time',
+      [first, endExclusive]
     ) as any[];
     return tasks.map(task => ({
       ...task,
@@ -183,7 +189,7 @@ export const updateTask = (id: string, updates: Partial<Task>): void => {
         updatedTask.duration || null,
         updatedTask.priority,
         updatedTask.status,
-        updatedTask.category_id,
+        updatedTask.category_id ?? null,
         updatedTask.repeat || 'none',
         updatedTask.repeat_days ? JSON.stringify(updatedTask.repeat_days) : null,
         updatedTask.reminder_enabled ? 1 : 0,
@@ -216,7 +222,7 @@ export const toggleTaskStatus = (id: string): void => {
   const db = getDb();
   writeWithProgress(() => {
     const task = db.getFirstSync<Pick<Task, 'status'>>('SELECT status FROM tasks WHERE id = ?', [id]);
-    if (!task) return;
+    if (!task || task.status === 'cancelled') return;
     const completed = task.status !== 'completed';
     db.runSync('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?', [
       completed ? 'completed' : 'pending', new Date().toISOString(), id,

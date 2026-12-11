@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -22,6 +22,8 @@ import { formatDate, formatTime, generateId } from '../utils';
 import { RootStackParamList } from '../navigation';
 import { Category } from '../types';
 import { getTaskReminderDate, syncTaskReminder } from '../services/taskReminders';
+import { localTaskDate } from '../utils/taskSchedule';
+import { notificationService } from '../services/notificationService';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 
@@ -38,8 +40,8 @@ export default function EditTaskScreen() {
 
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(new Date());
-  const [time, setTime] = useState(new Date());
-  const [duration, setDuration] = useState(30);
+  const [time, setTime] = useState<Date | null>(null);
+  const [duration, setDuration] = useState<number | undefined>();
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -49,6 +51,7 @@ export default function EditTaskScreen() {
   const [reminderDayOffset, setReminderDayOffset] = useState(0);
   const [showReminderPicker, setShowReminderPicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [newCategoryIcon, setNewCategoryIcon] = useState('📁');
@@ -71,15 +74,15 @@ export default function EditTaskScreen() {
     const task = getTaskById(route.params.taskId);
     if (task) {
       setTitle(task.title);
-      setDate(new Date(`${task.due_date.slice(0, 10)}T12:00:00`));
+      setDate(localTaskDate(task.due_date));
       if (task.due_time) {
         const [hours, minutes] = task.due_time.split(':');
         const timeDate = new Date();
         timeDate.setHours(parseInt(hours), parseInt(minutes));
         setTime(timeDate);
       }
-      setDuration(task.duration || 30);
-      setSelectedCategory(task.category_id);
+      setDuration(task.duration ?? undefined);
+      setSelectedCategory(task.category_id || '');
       const savedReminder = task.reminder_time ?? task.due_time;
       if (savedReminder) {
         const [hours, minutes] = savedReminder.split(':').map(Number);
@@ -125,40 +128,42 @@ export default function EditTaskScreen() {
   };
 
   const handleSave = () => {
-    if (saving) return;
+    if (savingRef.current) return;
     if (!title.trim()) {
       Alert.alert(t('common.error'), t('tasks.enterTitle'));
-      return;
-    }
-
-    if (!selectedCategory) {
-      Alert.alert(t('common.error'), t('tasks.selectCategory'));
       return;
     }
 
     const taskData = {
       title: title.trim(),
       due_date: formatDate(date),
-      due_time: formatTime(time),
+      due_time: time ? formatTime(time) : undefined,
       duration,
-      category_id: selectedCategory,
+      category_id: selectedCategory || undefined,
       reminder_enabled: reminderEnabled,
       reminder_time: reminderEnabled ? formatTime(reminderTime) : undefined,
       reminder_day_offset: reminderEnabled ? reminderDayOffset : 0,
     };
 
     const save = async (wholeSeries: boolean) => {
+      if (savingRef.current) return;
+      savingRef.current = true;
       setSaving(true);
-      const updated: NonNullable<ReturnType<typeof getTaskById>>[] = [];
+      const updated: Parameters<typeof syncTaskReminder>[0][] = [];
       try {
         getDb().withTransactionSync(() => {
           const task = getTaskById(route.params.taskId);
           if (!task) throw new Error(t('tasks.taskNotFound'));
           const dateKey = (value: string) => Date.parse(`${value.slice(0, 10)}T00:00:00Z`);
           const shift = dateKey(taskData.due_date) - dateKey(task.due_date);
+          const baseline = { ...task, reminder_enabled: Boolean(task.reminder_enabled), reminder_day_offset: task.reminder_day_offset ?? 0 };
+          const seriesChanges = Object.fromEntries(
+            Object.entries(taskData).filter(([key, value]) =>
+              key !== 'due_date' && (value ?? null) !== (baseline[key as keyof typeof baseline] ?? null)),
+          );
           for (const occurrence of getTaskScope(task, wholeSeries)) {
             const changes = occurrence.id === task.id ? taskData : {
-              ...taskData,
+              ...seriesChanges,
               due_date: shift === 0 ? occurrence.due_date :
                 new Date(dateKey(occurrence.due_date) + shift).toISOString().slice(0, 10),
             };
@@ -168,6 +173,7 @@ export default function EditTaskScreen() {
         });
       } catch (error) {
         Alert.alert(t('common.error'), String(error));
+        savingRef.current = false;
         setSaving(false);
         return;
       }
@@ -176,7 +182,8 @@ export default function EditTaskScreen() {
         try {
           const reminder = getTaskReminderDate(task);
           const scheduled = await syncTaskReminder(task);
-          if (!scheduled && reminder && reminder.getTime() > Date.now()) reminderFailed = true;
+          if (!scheduled && reminder && reminder.getTime() > Date.now()
+            && notificationService.areRemindersEnabled()) reminderFailed = true;
         } catch {
           reminderFailed = true;
         }
@@ -202,7 +209,7 @@ export default function EditTaskScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity disabled={saving} onPress={() => navigation.goBack()}>
           <Text style={dynamicStyles.cancelButton}>{t('common.cancel')}</Text>
         </TouchableOpacity>
         <Text style={dynamicStyles.headerTitle}>Modifier la tâche</Text>
@@ -246,7 +253,7 @@ export default function EditTaskScreen() {
               onPress={() => setShowTimePicker(true)}
             >
               <Ionicons name="time-outline" size={20} color={theme.primary} />
-              <Text style={dynamicStyles.dateTimeText}>{formatTime(time)}</Text>
+              <Text style={dynamicStyles.dateTimeText}>{time ? formatTime(time) : t('tasks.noTime')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -413,6 +420,15 @@ export default function EditTaskScreen() {
             />
           </View>
         </View>
+        {reminderEnabled && (
+          <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: reminderDayOffset === -1 }}
+            onPress={() => setReminderDayOffset(offset => offset === -1 ? 0 : -1)}
+            style={dynamicStyles.section}>
+            <Text style={dynamicStyles.reminderSubtext}>
+              {reminderDayOffset === -1 ? '☑' : '☐'} {t('tasks.previousDay')}
+            </Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
 
       {showReminderPicker && reminderEnabled && (
@@ -443,7 +459,7 @@ export default function EditTaskScreen() {
       {/* Time Picker */}
       {showTimePicker && (
         <DateTimePicker
-          value={time}
+          value={time ?? new Date()}
           mode="time"
           is24Hour={true}
           display={Platform.OS === 'ios' ? 'spinner' : 'default'}

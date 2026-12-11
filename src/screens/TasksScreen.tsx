@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
+  Alert,
   View,
   Text,
   StyleSheet,
@@ -12,9 +13,10 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { SimpleCalendar } from '../components/SimpleCalendar';
 import { colors, typography } from '../theme';
-import { getAllTasks, getTasksByDate, getAllCategories, getTaskById, toggleTaskStatus } from '../database';
-import { syncTaskReminder } from '../services/taskReminders';
-import { formatDate, formatTime } from '../utils';
+import { getTasksByDate, getAllCategories, getTaskById, toggleTaskStatus } from '../database';
+import { notificationService } from '../services/notificationService';
+import { getTaskReminderDate, syncTaskReminder } from '../services/taskReminders';
+import { formatDate } from '../utils';
 import { Task, Category } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
@@ -23,71 +25,49 @@ import { useTheme } from '../contexts/ThemeContext';
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 export default function TasksScreen() {
-  console.log('📋 TasksScreen: Component rendering');
   const navigation = useNavigation<NavigationProp>();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { theme } = useTheme();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedDate, setSelectedDate] = useState(formatDate(new Date()));
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadData();
-    }, [selectedDate, selectedCategoryFilter])
-  );
+  const loadData = useCallback(() => {
+    const allCategories = getAllCategories();
+    setCategories(allCategories);
+    const activeFilter = allCategories.some(category => category.id === selectedCategoryFilter) ? selectedCategoryFilter : null;
+    if (activeFilter !== selectedCategoryFilter) setSelectedCategoryFilter(null);
+    const dayTasks = getTasksByDate(selectedDate);
+    setTasks(activeFilter ? dayTasks.filter(task => task.category_id === activeFilter) : dayTasks);
+  }, [selectedDate, selectedCategoryFilter]);
 
-  const loadData = () => {
-    const cats = getAllCategories();
-    setCategories(cats);
+  useFocusEffect(loadData);
 
-    let dayTasks = getTasksByDate(selectedDate);
-    
-    // Filtrer par catégorie si un filtre est sélectionné
-    if (selectedCategoryFilter) {
-      dayTasks = dayTasks.filter(task => task.category_id === selectedCategoryFilter);
+  const handleToggleTask = async (taskId: string) => {
+    try {
+      toggleTaskStatus(taskId);
+    } catch {
+      Alert.alert(t('common.error'), t('forms.saveFailed'));
+      return;
     }
-    
-    setTasks(dayTasks);
-  };
-
-  const handleToggleTask = (taskId: string) => {
-    toggleTaskStatus(taskId);
     loadData();
     const task = getTaskById(taskId);
-    if (task) void syncTaskReminder(task).catch(error => console.error('Task reminder update failed:', error));
+    if (!task) return;
+    try {
+      const date = getTaskReminderDate(task);
+      const scheduled = await syncTaskReminder(task);
+      if (!scheduled && date && date.getTime() > Date.now() && notificationService.areRemindersEnabled()) {
+        Alert.alert(t('tasks.reminder'), t('tasks.reminderSchedulingFailed'));
+      }
+    } catch {
+      Alert.alert(t('tasks.reminder'), t('tasks.reminderUpdateFailed'));
+    }
   };
 
   const getCategoryById = (categoryId: string): Category | undefined => {
     return categories.find(c => c.id === categoryId);
   };
-
-  const markedDates = React.useMemo(() => {
-    const allTasks = getAllTasks();
-    const marked: Record<string, any> = {};
-
-    allTasks.forEach(task => {
-      if (!marked[task.due_date]) {
-        marked[task.due_date] = { marked: Boolean(true), dotcolor: theme.primary };
-      }
-    });
-
-    if (marked[selectedDate]) {
-      marked[selectedDate] = {
-        ...marked[selectedDate],
-        selected: Boolean(true),
-        selectedcolor: theme.primary,
-      };
-    } else {
-      marked[selectedDate] = {
-        selected: Boolean(true),
-        selectedcolor: theme.primary,
-      };
-    }
-
-    return marked;
-  }, [selectedDate]);
 
   const dynamicStyles = styles(theme);
 
@@ -97,7 +77,7 @@ export default function TasksScreen() {
         <View style={dynamicStyles.header}>
           <View>
             <Text style={dynamicStyles.title}>{t('tasks.title')}</Text>
-            <Text style={dynamicStyles.subtitle}>{new Date().toLocaleDateString(t('common.cancel') === 'Cancel' ? 'en-US' : 'fr-FR', { month: 'long', year: 'numeric' })}</Text>
+            <Text style={dynamicStyles.subtitle}>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(language, { month: 'long', year: 'numeric' })}</Text>
           </View>
           <TouchableOpacity
             style={dynamicStyles.addButton}
@@ -174,26 +154,30 @@ export default function TasksScreen() {
               const category = getCategoryById(task.category_id);
               const isCompleted = task.status === 'completed';
 
-              const dynamicStyles = styles(theme);
-
-  return (
+              const cancelled = task.status === 'cancelled';
+              return (
                 <View key={task.id} style={dynamicStyles.taskRow}>
                   {/* Time */}
                   <View style={dynamicStyles.timeContainer}>
-                    <Text style={dynamicStyles.timeText}>{task.due_time || '00:00'}</Text>
-                    <Text style={dynamicStyles.durationText}>{task.duration || 30}m</Text>
+                    <Text style={dynamicStyles.timeText}>{task.due_time || '\u2014'}</Text>
+                    {task.duration != null && <Text style={dynamicStyles.durationText}>{task.duration}m</Text>}
                   </View>
 
                   {/* Timeline Line */}
                   <View style={dynamicStyles.timelineContainer}>
                     <TouchableOpacity
-                      onPress={() => handleToggleTask(task.id)}
+                      accessibilityRole="checkbox"
+                      accessibilityLabel={task.title}
+                      accessibilityState={{ checked: isCompleted, disabled: cancelled }}
+                      disabled={cancelled}
+                      onPress={() => void handleToggleTask(task.id)}
                       style={[
                         dynamicStyles.timelineDot,
                         isCompleted && dynamicStyles.timelineDotCompleted,
                       ]}
                     >
                       {isCompleted && <Ionicons name="checkmark" size={16} color={theme.text} />}
+                      {cancelled && <Ionicons name="close" size={16} color={theme.textSecondary} />}
                     </TouchableOpacity>
                     {index < tasks.length - 1 && <View style={dynamicStyles.timelineLine} />}
                   </View>

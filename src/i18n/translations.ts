@@ -178,6 +178,21 @@ export const translations = {
       saveError: 'Impossible d’enregistrer le jalon.',
     },
 
+    weeklyReview: {
+      title: 'Bilan hebdomadaire',
+      previous: 'Semaine précédente',
+      next: 'Semaine suivante',
+      completedVsPlanned: 'Terminés / Prévus',
+      day: 'Jour',
+      total: 'Total',
+      remainingTasks: 'Tâches à faire ou reportées',
+      carry: 'Reporter au lundi prochain',
+      carried: 'Reportée',
+      currentGoals: 'Objectifs de la semaine',
+      nextGoals: 'Objectifs à travailler la semaine prochaine',
+      noGoals: 'Aucun objectif à sélectionner pour cette semaine.',
+    },
+
     goalHistory: {
       title: 'Historique de progression',
       empty: 'Aucune progression enregistrée depuis cette mise à jour.',
@@ -755,6 +770,21 @@ export const translations = {
       edit: 'Edit milestone',
       delete: 'Delete milestone',
       saveError: 'Could not save the milestone.',
+    },
+
+    weeklyReview: {
+      title: 'Weekly review',
+      previous: 'Previous week',
+      next: 'Next week',
+      completedVsPlanned: 'Completed / Planned',
+      day: 'Day',
+      total: 'Total',
+      remainingTasks: 'Pending or postponed tasks',
+      carry: 'Move to next Monday',
+      carried: 'Postponed',
+      currentGoals: 'Goals for this week',
+      nextGoals: 'Goals to work on next week',
+      noGoals: 'No goals available for this week.',
     },
 
     goalHistory: {

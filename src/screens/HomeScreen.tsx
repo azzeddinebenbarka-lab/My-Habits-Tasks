@@ -300,6 +300,7 @@ export default function HomeScreen() {
           onOpenTask={taskId => navigation.navigate('TaskDetails', { taskId })}
           onOpenHabit={habitId => navigation.navigate('HabitDetails', { habitId })}
           onOpenFocus={() => navigation.navigate('MainTabs', { screen: 'Focus' })}
+          onOpenWeeklyReview={() => navigation.navigate('WeeklyReview')}
           onOpenNotifications={() => navigation.navigate('Notifications')}
         />
 

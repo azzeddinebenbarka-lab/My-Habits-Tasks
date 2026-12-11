@@ -17,6 +17,7 @@ export type RootStackParamList = {
   MealPlan: undefined;
   Goals: undefined;
   WeeklyChallenges: undefined;
+  WeeklyReview: undefined;
 };
 
 export type TabParamList = {

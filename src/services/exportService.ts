@@ -14,6 +14,7 @@ import {
 import { getAllNotes, createNote, createMeal, getDb } from '../database';
 import { generateId } from '../utils/helpers';
 import type { GoalMilestone, GoalProgressEntry } from '../types';
+import type { WeeklyCarryover, WeeklyGoalFocus } from './weeklyReview';
 
 interface CompleteExportData {
   version: string;
@@ -36,6 +37,8 @@ interface CompleteExportData {
   goals?: any[];
   goalProgressHistory?: GoalProgressEntry[];
   goalMilestones?: GoalMilestone[];
+  weeklyGoalFocus?: WeeklyGoalFocus[];
+  weeklyCarryovers?: WeeklyCarryover[];
 }
 
 const parseBackup = (fileContent: string): CompleteExportData => {
@@ -120,6 +123,17 @@ const parseBackup = (fileContent: string): CompleteExportData => {
   }
 
   const dateKey = /^\d{4}-\d{2}-\d{2}$/;
+  if (data.weeklyGoalFocus !== undefined && (!Array.isArray(data.weeklyGoalFocus)
+    || data.weeklyGoalFocus.some((row: WeeklyGoalFocus) => !row || !goalIds.has(row.goal_id)
+      || typeof row.week_start !== 'string' || !dateKey.test(row.week_start)))) {
+    throw new Error('Invalid weekly goal focus');
+  }
+  if (data.weeklyCarryovers !== undefined && (!Array.isArray(data.weeklyCarryovers)
+    || data.weeklyCarryovers.some((row: WeeklyCarryover) => !row || typeof row.task_id !== 'string'
+      || typeof row.title !== 'string' || [row.week_start, row.original_date, row.next_date]
+        .some(date => typeof date !== 'string' || !dateKey.test(date))))) {
+    throw new Error('Invalid weekly task carryovers');
+  }
   if (data.tasks.some((task: { due_date?: string; dueDate?: string }) => !dateKey.test(task.due_date ?? task.dueDate ?? ''))
     || data.meals.some((meal: { week_start_date?: string; weekStart?: string }) => !dateKey.test(meal.week_start_date ?? meal.weekStart ?? ''))
     || data.habitLogs.some((log: { date: string; status?: string }) => !dateKey.test(log.date)
@@ -157,6 +171,8 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
     'SELECT * FROM goal_progress_history ORDER BY id'
   );
   const goalMilestones = getDb().getAllSync<GoalMilestone>('SELECT * FROM goal_milestones ORDER BY id');
+  const weeklyGoalFocus = getDb().getAllSync<WeeklyGoalFocus>('SELECT * FROM weekly_goal_focus');
+  const weeklyCarryovers = getDb().getAllSync<WeeklyCarryover>('SELECT * FROM weekly_task_carryovers');
   const meals = getDb().getAllSync('SELECT * FROM meals');
   const mealTemplates = getDb().getAllSync('SELECT * FROM meal_templates');
   const mealIngredients = getDb().getAllSync(
@@ -189,6 +205,8 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
     goals,
     goalProgressHistory,
     goalMilestones,
+    weeklyGoalFocus,
+    weeklyCarryovers,
   };
 };
 
@@ -415,6 +433,18 @@ const restoreCoreData = (data: CompleteExportData): void => {
     if (goalId === undefined) throw new Error('Goal milestone references an unknown goal');
     db.runSync(`INSERT INTO goal_milestones (goal_id, title, created_at, completed_at) VALUES (?, ?, ?, ?)`,
       [goalId, milestone.title, milestone.created_at, milestone.completed_at]);
+  }
+  for (const entry of data.weeklyGoalFocus ?? []) {
+    const goalId = goalIds.get(entry.goal_id);
+    if (goalId === undefined) throw new Error('Weekly focus references an unknown goal');
+    db.runSync('INSERT INTO weekly_goal_focus (week_start, goal_id) VALUES (?, ?)', [entry.week_start, goalId]);
+  }
+  if (data.weeklyCarryovers) {
+    db.runSync('DELETE FROM weekly_task_carryovers');
+    for (const entry of data.weeklyCarryovers) {
+      db.runSync(`INSERT INTO weekly_task_carryovers (week_start, task_id, title, original_date, next_date)
+        VALUES (?, ?, ?, ?, ?)`, [entry.week_start, entry.task_id, entry.title, entry.original_date, entry.next_date]);
+    }
   }
 };
 

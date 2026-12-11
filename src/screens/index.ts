@@ -19,5 +19,6 @@ export { default as EditTaskScreen } from './EditTaskScreen';
 export { default as MealPlanScreen } from './MealPlanScreen';
 export { default as GoalsScreen } from './GoalsScreen';
 export { default as WeeklyChallengesScreen } from './WeeklyChallengesScreen';
+export { default as WeeklyReviewScreen } from './WeeklyReviewScreen';
 export { default as MonthlyCalendarScreen } from './MonthlyCalendarScreen';
 

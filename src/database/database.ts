@@ -337,6 +337,19 @@ export const initDatabase = async () => {
       recorded_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS goal_progress_by_goal ON goal_progress_history (goal_id, id DESC);
+    CREATE TABLE IF NOT EXISTS weekly_goal_focus (
+      week_start TEXT NOT NULL,
+      goal_id INTEGER NOT NULL REFERENCES yearly_goals(id) ON DELETE CASCADE,
+      PRIMARY KEY (week_start, goal_id)
+    );
+    CREATE TABLE IF NOT EXISTS weekly_task_carryovers (
+      week_start TEXT NOT NULL,
+      task_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      original_date TEXT NOT NULL,
+      next_date TEXT NOT NULL,
+      PRIMARY KEY (week_start, task_id)
+    );
     CREATE TABLE IF NOT EXISTS goal_milestones (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       goal_id INTEGER NOT NULL REFERENCES yearly_goals(id) ON DELETE CASCADE,
@@ -360,6 +373,10 @@ export const initDatabase = async () => {
     CREATE TRIGGER IF NOT EXISTS remove_goal_milestones AFTER DELETE ON yearly_goals
     BEGIN
       DELETE FROM goal_milestones WHERE goal_id = OLD.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS remove_weekly_goal_focus AFTER DELETE ON yearly_goals
+    BEGIN
+      DELETE FROM weekly_goal_focus WHERE goal_id = OLD.id;
     END;
     CREATE INDEX IF NOT EXISTS tasks_due_date_time ON tasks (due_date, due_time);
     CREATE INDEX IF NOT EXISTS habit_logs_date ON habit_logs (date);

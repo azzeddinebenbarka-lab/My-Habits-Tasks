@@ -17,12 +17,13 @@ interface Props {
   onOpenTask: (id: string) => void;
   onOpenHabit: (id: string) => void;
   onOpenFocus: () => void;
+  onOpenWeeklyReview: () => void;
   onOpenNotifications: () => void;
 }
 
 export const DailyAgenda = ({
   today, tasks, habits, completedHabits, nextReminder, onToggleTask, onToggleHabit,
-  onPostponeTask, onOpenTask, onOpenHabit, onOpenFocus, onOpenNotifications,
+  onPostponeTask, onOpenTask, onOpenHabit, onOpenFocus, onOpenWeeklyReview, onOpenNotifications,
 }: Props) => {
   const { theme } = useTheme();
   const { t, language } = useTranslation();
@@ -113,6 +114,10 @@ export const DailyAgenda = ({
           </Text>
         </TouchableOpacity>
       )}
+      <TouchableOpacity accessibilityRole="button" onPress={onOpenWeeklyReview} style={styles.link}>
+        <Ionicons name="stats-chart-outline" size={18} color={theme.primary} />
+        <Text style={{ color: theme.primary }}>{t('weeklyReview.title')}</Text>
+      </TouchableOpacity>
     </View>
   );
 };

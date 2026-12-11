@@ -25,6 +25,7 @@ import {
   ProfileScreen,
   GoalsScreen,
   WeeklyChallengesScreen,
+  WeeklyReviewScreen,
 } from '../screens';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -121,6 +122,7 @@ function NavigationContent() {
         component={WeeklyChallengesScreen}
         options={{ headerShown: false }}
       />
+      <Stack.Screen name="WeeklyReview" component={WeeklyReviewScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
 }

@@ -17,7 +17,7 @@ export interface Task {
   priority: number;
   status: 'pending' | 'completed' | 'cancelled';
   category_id: string;
-  repeat?: 'none' | 'daily' | 'weekly' | 'monthly';
+  repeat?: 'none' | 'daily' | 'weekly' | 'monthly' | 'fifteenDays' | 'threeMonths';
   repeat_days?: string[]; // ['Mon', 'Tue', 'Wed']
   reminder_enabled?: boolean;
   reminder_time?: string;

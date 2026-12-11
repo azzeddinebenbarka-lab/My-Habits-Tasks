@@ -13,6 +13,7 @@ import {
 } from '../database/queries';
 import { getAllNotes, createNote, createMeal, getDb } from '../database';
 import { generateId } from '../utils/helpers';
+import type { GoalProgressEntry } from '../types';
 
 interface CompleteExportData {
   version: string;
@@ -33,6 +34,7 @@ interface CompleteExportData {
   mealTemplates?: any[];
   mealIngredients?: any[];
   goals?: any[];
+  goalProgressHistory?: GoalProgressEntry[];
 }
 
 const parseBackup = (fileContent: string): CompleteExportData => {
@@ -85,6 +87,15 @@ const parseBackup = (fileContent: string): CompleteExportData => {
   }
 
   const listIds = new Set(data.shoppingLists.map((list: ShoppingDB.ShoppingList) => list.id));
+  if (data.goalProgressHistory !== undefined) {
+    const goalIds = new Set(data.goals.map((goal: { id: number }) => goal.id));
+    if (!Array.isArray(data.goalProgressHistory) || data.goalProgressHistory.some((entry: GoalProgressEntry) =>
+      !entry || !goalIds.has(entry.goal_id) || !Number.isInteger(entry.progress) || entry.progress < 0 || entry.progress > 100
+      || (entry.is_completed !== 0 && entry.is_completed !== 1) || !Number.isFinite(Date.parse(entry.recorded_at))
+      || (entry.current_value != null && typeof entry.current_value !== 'string')
+      || (entry.unit != null && typeof entry.unit !== 'string')
+    )) throw new Error('Invalid goal progress history');
+  }
   if (data.shoppingItems.some((item: ShoppingDB.ShoppingItem) => !listIds.has(item.listId))) {
     throw new Error('A backup shopping item references an unknown list');
   }
@@ -133,6 +144,9 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
   const categories = getTaskCategories();
   const notes = getAllNotes();
   const goals = getDb().getAllSync('SELECT * FROM yearly_goals');
+  const goalProgressHistory = getDb().getAllSync<GoalProgressEntry>(
+    'SELECT * FROM goal_progress_history ORDER BY id'
+  );
   const meals = getDb().getAllSync('SELECT * FROM meals');
   const mealTemplates = getDb().getAllSync('SELECT * FROM meal_templates');
   const mealIngredients = getDb().getAllSync(
@@ -163,6 +177,7 @@ const gatherBackupData = async (): Promise<CompleteExportData> => {
     mealTemplates,
     mealIngredients,
     goals,
+    goalProgressHistory,
   };
 };
 
@@ -363,10 +378,9 @@ const restoreCoreData = (data: CompleteExportData): void => {
     console.log('✅ Meals imported:', successCount, '/', data.meals.length);
   }
 
-  // 11. Import Goals
-  if (data.goals) {
-    for (const goal of data.goals) {
-      db.runSync(`INSERT INTO yearly_goals (
+  const goalIds = new Map<number, number>();
+  for (const goal of data.goals ?? []) {
+    const inserted = db.runSync(`INSERT INTO yearly_goals (
         category, title, description, target_value, current_value, unit, icon, color, year,
         is_completed, progress, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
@@ -376,7 +390,14 @@ const restoreCoreData = (data: CompleteExportData): void => {
         Number(goal.is_completed ?? 0), goal.progress ?? 0,
         goal.created_at ?? data.exportDate, goal.updated_at ?? data.exportDate,
       ]);
-    }
+    goalIds.set(goal.id, inserted.lastInsertRowId);
+  }
+  for (const entry of data.goalProgressHistory ?? []) {
+    const goalId = goalIds.get(entry.goal_id);
+    if (goalId === undefined) throw new Error('Goal progress references an unknown goal');
+    db.runSync(`INSERT INTO goal_progress_history (goal_id, current_value, unit, progress, is_completed, recorded_at)
+      VALUES (?, ?, ?, ?, ?, ?)`, [goalId, entry.current_value ?? null, entry.unit ?? null, entry.progress,
+      entry.is_completed, entry.recorded_at]);
   }
 };
 

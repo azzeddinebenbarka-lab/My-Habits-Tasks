@@ -160,6 +160,15 @@ export const translations = {
       reset: 'Réinitialiser',
       dataReset: 'Données de profil réinitialisées',
     },
+    goalHistory: {
+      title: 'Historique de progression',
+      empty: 'Aucune progression enregistrée depuis cette mise à jour.',
+      completed: 'Terminé',
+      inProgress: 'En cours',
+      close: 'Fermer',
+      invalidProgress: 'Saisis une valeur positive ou nulle et un objectif supérieur à zéro.',
+    },
+
     notes: {
       search: 'Rechercher dans les notes',
       noResults: 'Aucune note correspondante',
@@ -712,6 +721,15 @@ export const translations = {
       days: 'days',
       enterName: 'Please enter a habit name',
     },
+    goalHistory: {
+      title: 'Progress history',
+      empty: 'No progress recorded since this update.',
+      completed: 'Completed',
+      inProgress: 'In progress',
+      close: 'Close',
+      invalidProgress: 'Enter a non-negative value and a target greater than zero.',
+    },
+
     notes: {
       search: 'Search notes',
       noResults: 'No matching notes',

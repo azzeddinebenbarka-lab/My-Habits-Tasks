@@ -327,6 +327,28 @@ export const initDatabase = async () => {
 
   // Créer des catégories par défaut si elles n'existent pas
   db.execSync(`
+    CREATE TABLE IF NOT EXISTS goal_progress_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id INTEGER NOT NULL REFERENCES yearly_goals(id) ON DELETE CASCADE,
+      current_value TEXT,
+      unit TEXT,
+      progress INTEGER NOT NULL,
+      is_completed INTEGER NOT NULL,
+      recorded_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS goal_progress_by_goal ON goal_progress_history (goal_id, id DESC);
+    CREATE TRIGGER IF NOT EXISTS record_goal_progress AFTER UPDATE OF current_value, progress, is_completed ON yearly_goals
+    WHEN OLD.current_value IS NOT NEW.current_value OR OLD.progress IS NOT NEW.progress
+      OR OLD.is_completed IS NOT NEW.is_completed
+    BEGIN
+      INSERT INTO goal_progress_history (goal_id, current_value, unit, progress, is_completed, recorded_at)
+      VALUES (NEW.id, NEW.current_value, NEW.unit, COALESCE(NEW.progress, 0),
+        COALESCE(NEW.is_completed, 0), NEW.updated_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS remove_goal_progress AFTER DELETE ON yearly_goals
+    BEGIN
+      DELETE FROM goal_progress_history WHERE goal_id = OLD.id;
+    END;
     CREATE INDEX IF NOT EXISTS tasks_due_date_time ON tasks (due_date, due_time);
     CREATE INDEX IF NOT EXISTS habit_logs_date ON habit_logs (date);
     CREATE INDEX IF NOT EXISTS meals_week_day ON meals (week_start_date, day_of_week);

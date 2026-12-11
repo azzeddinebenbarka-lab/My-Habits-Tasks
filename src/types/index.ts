@@ -88,6 +88,16 @@ export interface Note {
   updated_at: string;
 }
 
+export interface GoalProgressEntry {
+  id: number;
+  goal_id: number;
+  current_value: string | null;
+  unit: string | null;
+  progress: number;
+  is_completed: number;
+  recorded_at: string;
+}
+
 export interface YearlyGoal {
   id: number;
   category: string;

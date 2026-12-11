@@ -11,13 +11,17 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
-import { YearlyGoal, GoalCategory } from '../types';
+import { YearlyGoal, GoalCategory, GoalProgressEntry } from '../types';
+import { useTranslation } from '../i18n';
 import {
   createYearlyGoal,
   getYearlyGoals,
   updateYearlyGoal,
   deleteYearlyGoal,
   updateGoalProgress,
+  calculateGoalProgress,
+  getGoalProgressHistory,
+  toggleGoalCompletion,
 } from '../database/queries';
 
 const GOAL_CATEGORIES = [
@@ -42,6 +46,7 @@ const GOAL_ICONS = [
 
 export default function GoalsScreen() {
   const { theme } = useTheme();
+  const { t, language } = useTranslation();
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
   const [goals, setGoals] = useState<YearlyGoal[]>([]);
@@ -49,6 +54,7 @@ export default function GoalsScreen() {
   const [editingGoal, setEditingGoal] = useState<YearlyGoal | null>(null);
   const [showProgressModal, setShowProgressModal] = useState(false);
   const [selectedGoalForProgress, setSelectedGoalForProgress] = useState<YearlyGoal | null>(null);
+  const [history, setHistory] = useState<{ title: string; entries: GoalProgressEntry[] } | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [goalToCopy, setGoalToCopy] = useState<YearlyGoal | null>(null);
   const [copyToYear, setCopyToYear] = useState(new Date().getFullYear() + 1);
@@ -170,23 +176,37 @@ export default function GoalsScreen() {
     // Store description items as JSON string
     const descriptionData = descriptionItems.length > 0 ? JSON.stringify(descriptionItems) : '';
 
+    const target = formTargetValue.trim();
+    const shouldRecalculate = editingGoal && (
+      target !== (editingGoal.target_value ?? '') || formCurrentValue !== (editingGoal.current_value ?? '0')
+    );
+    const progress = target ? calculateGoalProgress(formCurrentValue, target) : 0;
+    if ((!editingGoal || shouldRecalculate) && progress === null) {
+      Alert.alert(t('common.error'), t('goalHistory.invalidProgress'));
+      return;
+    }
+
     if (editingGoal) {
       updateYearlyGoal(editingGoal.id, {
         category: formCategory,
         title: formTitle,
         description: descriptionData,
-        target_value: formTargetValue,
+        target_value: target,
         current_value: formCurrentValue,
         unit: formUnit,
         icon: formIcon,
         color: categoryData?.color,
+        ...(shouldRecalculate && {
+          progress: target ? progress ?? 0 : editingGoal.is_completed ? 100 : 0,
+          is_completed: target ? Number(progress === 100) : editingGoal.is_completed,
+        }),
       });
     } else {
       createYearlyGoal({
         category: formCategory,
         title: formTitle,
         description: descriptionData,
-        target_value: formTargetValue,
+        target_value: target,
         current_value: formCurrentValue,
         unit: formUnit,
         icon: formIcon,
@@ -225,18 +245,17 @@ export default function GoalsScreen() {
 
   const handleUpdateProgress = () => {
     if (selectedGoalForProgress) {
-      updateGoalProgress(selectedGoalForProgress.id, formCurrentValue);
+      if (!updateGoalProgress(selectedGoalForProgress.id, formCurrentValue)) {
+        Alert.alert(t('common.error'), t('goalHistory.invalidProgress'));
+        return;
+      }
       loadGoals();
       setShowProgressModal(false);
     }
   };
 
   const handleToggleComplete = (goal: YearlyGoal) => {
-    const newCompleted = goal.is_completed === 1 ? 0 : 1;
-    updateYearlyGoal(goal.id, { 
-      is_completed: newCompleted,
-      progress: newCompleted === 1 ? 100 : goal.progress 
-    });
+    toggleGoalCompletion(goal.id, goal.is_completed !== 1);
     loadGoals();
   };
 
@@ -919,6 +938,15 @@ export default function GoalsScreen() {
                   </View>
                 </View>
 
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={dynamicStyles.targetInfo}
+                  onPress={() => setHistory({ title: goal.title, entries: getGoalProgressHistory(goal.id) })}
+                >
+                  <Ionicons name="time-outline" size={17} color={theme.primary} />
+                  <Text style={[dynamicStyles.targetText, { marginLeft: 8 }]}>{t('goalHistory.title')}</Text>
+                </TouchableOpacity>
+
                 {goal.target_value && (
                   <>
                     <View style={dynamicStyles.progressContainer}>
@@ -1154,6 +1182,36 @@ export default function GoalsScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={history !== null} transparent animationType="fade" onRequestClose={() => setHistory(null)}>
+        <View style={dynamicStyles.modalOverlay}>
+          <View style={[dynamicStyles.modalContainer, { padding: 24 }]}>
+            <Text style={dynamicStyles.modalTitle}>{t('goalHistory.title')}</Text>
+            <Text style={dynamicStyles.goalTitle}>{history?.title}</Text>
+            <ScrollView style={{ maxHeight: 320 }}>
+              {history?.entries.length ? history.entries.map(entry => (
+                <View key={entry.id} style={{ paddingVertical: 10 }}>
+                  <Text style={dynamicStyles.goalTitle}>
+                    {entry.current_value != null
+                      ? `${[entry.current_value, entry.unit].filter(Boolean).join(' ')} · `
+                      : ''}{entry.progress}%
+                  </Text>
+                  <Text style={dynamicStyles.progressText}>
+                    {new Date(entry.recorded_at).toLocaleString(language)} · {t(entry.is_completed ? 'goalHistory.completed' : 'goalHistory.inProgress')}
+                  </Text>
+                </View>
+              )) : <Text style={dynamicStyles.progressText}>{t('goalHistory.empty')}</Text>}
+            </ScrollView>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={[dynamicStyles.modalButton, dynamicStyles.saveButton, { marginTop: 16 }]}
+              onPress={() => setHistory(null)}
+            >
+              <Text style={dynamicStyles.buttonText}>{t('goalHistory.close')}</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>

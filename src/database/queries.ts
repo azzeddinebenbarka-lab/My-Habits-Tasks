@@ -1,6 +1,6 @@
 import { getDb } from './database';
 import { habitOccursOn } from '../utils/habitSchedule';
-import { Category, Task, Habit, HabitLog, Meal, UserProfile } from '../types';
+import { Category, Task, Habit, HabitLog, Meal, UserProfile, GoalProgressEntry, YearlyGoal } from '../types';
 import { generateId } from '../utils';
 
 // ============ CATEGORIES ============
@@ -1034,28 +1034,34 @@ export const deleteYearlyGoal = (id: number): void => {
   db.runSync('DELETE FROM yearly_goals WHERE id = ?', [id]);
 };
 
-export const updateGoalProgress = (id: number, currentValue: string): void => {
-  const db = getDb();
-  const goal = db.getFirstSync('SELECT target_value FROM yearly_goals WHERE id = ?', [id]) as any;
-  
-  if (goal && goal.target_value) {
-    const current = parseFloat(currentValue) || 0;
-    const target = parseFloat(goal.target_value) || 1;
-    const progress = Math.min(100, Math.round((current / target) * 100));
-    const isCompleted = progress >= 100 ? 1 : 0;
-    
-    db.runSync(
-      'UPDATE yearly_goals SET current_value = ?, progress = ?, is_completed = ?, updated_at = ? WHERE id = ?',
-      [currentValue, progress, isCompleted, new Date().toISOString(), id]
-    );
-  }
+export const getGoalProgressHistory = (id: number): GoalProgressEntry[] =>
+  getDb().getAllSync<GoalProgressEntry>(
+    'SELECT * FROM goal_progress_history WHERE goal_id = ? ORDER BY recorded_at DESC, id DESC', [id]
+  );
+
+const parseGoalValue = (value: string) => {
+  const plain = value.trim().replace(/\s/g, '').replace(',', '.');
+  return /^\d+(?:\.\d+)?$/.test(plain) ? Number(plain) : NaN;
+};
+
+export const calculateGoalProgress = (currentValue: string, targetValue: string): number | null => {
+  const current = parseGoalValue(currentValue);
+  const target = parseGoalValue(targetValue);
+  if (!Number.isFinite(current) || !Number.isFinite(target) || target <= 0) return null;
+  return current >= target ? 100 : Math.min(99, Math.round((current / target) * 100));
+};
+
+export const updateGoalProgress = (id: number, currentValue: string): boolean => {
+  const goal = getDb().getFirstSync<Pick<YearlyGoal, 'target_value'>>('SELECT target_value FROM yearly_goals WHERE id = ?', [id]);
+  const progress = calculateGoalProgress(currentValue, goal?.target_value ?? '');
+  if (progress === null) return false;
+  updateYearlyGoal(id, { current_value: currentValue.trim(), progress, is_completed: progress === 100 ? 1 : 0 });
+  return true;
 };
 
 export const toggleGoalCompletion = (id: number, isCompleted: boolean): void => {
-  const db = getDb();
-  const progress = isCompleted ? 100 : 0;
-  db.runSync(
-    'UPDATE yearly_goals SET is_completed = ?, progress = ?, updated_at = ? WHERE id = ?',
-    [isCompleted ? 1 : 0, progress, new Date().toISOString(), id]
-  );
+  const goal = getDb().getFirstSync<YearlyGoal>('SELECT * FROM yearly_goals WHERE id = ?', [id]);
+  if (!goal) return;
+  const progress = calculateGoalProgress(goal.current_value ?? '', goal.target_value ?? '') ?? 0;
+  updateYearlyGoal(id, { is_completed: isCompleted ? 1 : 0, progress: isCompleted ? 100 : progress });
 };

@@ -392,6 +392,8 @@ export const translations = {
     },
     calendar: {
       title: 'Calendrier Mensuel',
+      openMenu: 'Ouvrir le menu',
+      openToday: 'Afficher les détails d’aujourd’hui',
       tasks: 'Tâches',
       habits: 'Habitudes',
       meals: 'Repas',
@@ -1048,6 +1050,8 @@ export const translations = {
     },
     calendar: {
       title: 'Monthly Calendar',
+      openMenu: 'Open menu',
+      openToday: 'Show today’s details',
       tasks: 'Tasks',
       habits: 'Habits',
       meals: 'Meals',

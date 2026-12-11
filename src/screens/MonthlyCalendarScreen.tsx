@@ -18,6 +18,7 @@ import { getTasksInDateRange, getHabitLogsInDateRange, getMealsInWeekRange, getA
 import { Task, Habit, HabitLog, Meal } from '../types';
 import { formatDate } from '../utils';
 import { habitOccursOn } from '../utils/habitSchedule';
+import { DrawerMenu } from '../components/DrawerMenu';
 
 interface DayData {
   date: Date;
@@ -253,9 +254,9 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
   const { theme } = useTheme();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [dayData, setDayData] = useState<DayData | null>(null);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
   const [monthData, setMonthData] = useState<Map<string, DayData>>(new Map());
+  const dayData = selectedDate ? monthData.get(formatDate(selectedDate)) ?? null : null;
 
   const loadMonthData = useCallback(() => {
     const year = currentDate.getFullYear();
@@ -330,23 +331,18 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
     return days;
   };
 
-  const handleDayPress = (date: Date) => {
-    const dateStr = formatDate(date);
-    const data = monthData.get(dateStr);
-
-    if (data) {
-      setSelectedDate(date);
-      setDayData(data);
-      setShowDetailsModal(true);
-    }
-  };
-
   const moveMonth = (offset: number) => {
     setCurrentDate(date => new Date(date.getFullYear(), date.getMonth() + offset, 1));
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date());
+    const today = new Date();
+    setCurrentDate(date => (
+      date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth()
+        ? date
+        : new Date(today.getFullYear(), today.getMonth(), 1)
+    ));
+    setSelectedDate(today);
   };
 
   const getDayIndicators = (date: Date) => {
@@ -412,13 +408,16 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <TouchableOpacity onPress={() => navigation.openDrawer()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('calendar.openMenu')}
+          accessibilityState={{ expanded: drawerVisible }} style={styles.headerButton}
+          onPress={() => setDrawerVisible(true)}>
           <Ionicons name="menu" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>
+        <Text accessibilityRole="header" style={[styles.headerTitle, { color: theme.text }]}>
           {t('calendar.title')}
         </Text>
-        <TouchableOpacity onPress={handleToday}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('calendar.openToday')}
+          style={styles.headerButton} onPress={handleToday}>
           <Ionicons name="today" size={24} color={theme.primary} />
         </TouchableOpacity>
       </View>
@@ -476,7 +475,7 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
                   today && styles.todayCell,
                   { borderColor: theme.border },
                 ]}
-                onPress={() => handleDayPress(date)}
+                onPress={() => setSelectedDate(date)}
                 disabled={!currentMonth}
               >
                 <Text
@@ -524,12 +523,13 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
       </ScrollView>
 
       <DayDetailsModal
-        visible={showDetailsModal}
+        visible={dayData !== null}
         date={selectedDate}
         data={dayData}
-        onClose={() => setShowDetailsModal(false)}
+        onClose={() => setSelectedDate(null)}
         onNavigate={handleNavigate}
       />
+      <DrawerMenu visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
     </SafeAreaView>
   );
 }
@@ -547,9 +547,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerTitle: {
+    flex: 1,
+    textAlign: 'center',
     fontSize: 20,
     fontWeight: '700' as const,
   },
+  headerButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   monthSelector: {
     flexDirection: 'row',
     alignItems: 'center',

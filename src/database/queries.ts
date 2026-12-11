@@ -86,6 +86,12 @@ export const getAllTasks = ({ throwOnError = false } = {}): Task[] => {
   }
 };
 
+export const getSavedTaskTitles = (): string[] => {
+  return getDb().getAllSync<{ title: string }>(
+    "SELECT DISTINCT TRIM(title) AS title FROM tasks WHERE TRIM(title) <> ''",
+  ).map(row => row.title);
+};
+
 export const getTasksInDateRange = (start: string, end: string): Task[] => {
   try {
     const db = getDb();

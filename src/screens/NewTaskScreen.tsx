@@ -4,12 +4,14 @@ import {
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   TouchableOpacity,
   TextInput,
   Alert,
   Platform,
   Switch,
   Modal,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation, RouteProp, useFocusEffect } from '@react-navigation/native';
@@ -17,7 +19,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors, typography } from '../theme';
-import { createTask, getDb, getAllCategories, createCategory, updateCategory, deleteCategory } from '../database';
+import { createTask, getDb, getAllCategories, getSavedTaskTitles, createCategory, updateCategory, deleteCategory } from '../database';
 import { generateId, formatDate, formatTime } from '../utils';
 import { RootStackParamList } from '../navigation';
 import { Category } from '../types';
@@ -33,7 +35,7 @@ const DURATIONS = [15, 30, 45, 60, 90, 120];
 export default function NewTaskScreen() {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavigationProp>();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { theme } = useTheme();
   const WEEK_DAYS = [
     t('weekDaysShort.mon'),
@@ -47,6 +49,9 @@ export default function NewTaskScreen() {
   const initialDate = route.params?.date || formatDate(new Date());
 
   const [title, setTitle] = useState('');
+  const [showSavedTitles, setShowSavedTitles] = useState(false);
+  const [savedTitles, setSavedTitles] = useState<string[]>([]);
+  const [titleSearch, setTitleSearch] = useState('');
   const [date, setDate] = useState(new Date(initialDate));
   const [time, setTime] = useState(new Date());
   const [duration, setDuration] = useState(45);
@@ -107,6 +112,18 @@ export default function NewTaskScreen() {
       setCategories(getAllCategories());
     }
   }, [showManageCategoriesModal]);
+
+  const openSavedTitles = () => {
+    try {
+      const titles = getSavedTaskTitles();
+      setSavedTitles(titles.sort((a, b) => a.localeCompare(b, language)));
+      setTitleSearch('');
+      Keyboard.dismiss();
+      setShowSavedTitles(true);
+    } catch {
+      Alert.alert(t('common.error'), t('newTask.savedTitlesError'));
+    }
+  };
 
   const handleCreateCategory = () => {
     if (!newCategoryName.trim()) {
@@ -428,10 +445,12 @@ export default function NewTaskScreen() {
               onChangeText={setTitle}
             />
           </View>
-          <View style={dynamicStyles.aiSuggest}>
-            <Ionicons name="bulb" size={16} color={theme.primary} />
-            <Text style={dynamicStyles.aiSuggestText}>{t('newTask.aiSuggests')}</Text>
-          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showSavedTitles }}
+            style={dynamicStyles.savedTitlesButton} onPress={openSavedTitles}>
+            <Ionicons name="list-outline" size={20} color={theme.primary} />
+            <Text style={dynamicStyles.savedTitlesLabel}>{t('newTask.savedTitles')}</Text>
+            <Ionicons name="chevron-down" size={18} color={theme.primary} />
+          </TouchableOpacity>
         </View>
 
         {/* When Section */}
@@ -1034,6 +1053,37 @@ export default function NewTaskScreen() {
           )}
         </View>
       </ScrollView>
+      <Modal visible={showSavedTitles} transparent animationType="slide"
+        onRequestClose={() => setShowSavedTitles(false)}>
+        <View style={dynamicStyles.modalOverlay}>
+          <View accessibilityViewIsModal style={[dynamicStyles.modalContent, dynamicStyles.savedTitlesModal]}>
+            <Text accessibilityRole="header" style={dynamicStyles.modalTitle}>{t('newTask.savedTitles')}</Text>
+            <TextInput value={titleSearch} onChangeText={setTitleSearch}
+              accessibilityLabel={t('newTask.searchSavedTitles')} placeholder={t('newTask.searchSavedTitles')}
+              placeholderTextColor={theme.textSecondary} autoCorrect={false} style={dynamicStyles.titleInput} />
+            <FlatList
+              data={savedTitles.filter(value => value.toLocaleLowerCase(language).includes(titleSearch.trim().toLocaleLowerCase(language)))}
+              keyExtractor={value => value}
+              keyboardShouldPersistTaps="handled"
+              ListEmptyComponent={<Text style={dynamicStyles.savedTitlesEmpty}>
+                {t(savedTitles.length ? 'newTask.noMatchingTitles' : 'newTask.noSavedTitles')}
+              </Text>}
+              renderItem={({ item }) => (
+                <TouchableOpacity accessibilityRole="button" style={dynamicStyles.savedTitleRow} onPress={() => {
+                  setTitle(item);
+                  setShowSavedTitles(false);
+                }}>
+                  <Text style={dynamicStyles.pickerText}>{item}</Text>
+                </TouchableOpacity>
+              )}
+            />
+            <TouchableOpacity accessibilityRole="button" style={dynamicStyles.savedTitlesButton}
+              onPress={() => setShowSavedTitles(false)}>
+              <Text style={dynamicStyles.savedTitlesLabel}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1111,16 +1161,25 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.text,
   },
-  aiSuggest: {
+  savedTitlesButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 10,
-    gap: 5,
+    minHeight: 44,
+    gap: 8,
   },
-  aiSuggestText: {
-    ...typography.caption,
+  savedTitlesLabel: {
+    ...typography.body,
     color: theme.primary,
   },
+  savedTitlesModal: { height: '75%', gap: 8 },
+  savedTitleRow: {
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: theme.border,
+  },
+  savedTitlesEmpty: { color: theme.textSecondary, paddingVertical: 16 },
   pickerButton: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,5 +1,7 @@
 import type { Task } from '../types';
 import { notificationService } from './notificationService';
+import { getTaskById, updateTask } from '../database/queries';
+import { formatDate } from '../utils/helpers';
 
 type ReminderTask = Pick<Task, 'id' | 'title' | 'status' | 'due_date' | 'reminder_enabled'
   | 'reminder_time' | 'reminder_day_offset'>;
@@ -33,4 +35,14 @@ export const syncTaskReminder = (task: ReminderTask): Promise<boolean> => {
   return next.finally(() => {
     if (pending.get(task.id) === next) pending.delete(task.id);
   });
+};
+
+export const postponeTaskUntilTomorrow = (id: string, now = new Date()): Task | null => {
+  const task = getTaskById(id);
+  if (!task || task.status !== 'pending' || task.due_date.slice(0, 10) > formatDate(now)) return null;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const due_date = formatDate(tomorrow);
+  updateTask(id, { due_date });
+  return { ...task, due_date };
 };

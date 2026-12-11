@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback, useSyncExternalStore } from 'react';
-import { View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Image, RefreshControl } from 'react-native';
+import React, { useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import { Alert, AppState, View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -8,7 +8,7 @@ import Svg, { Circle } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { colors, typography } from '../theme';
-import { getUserProfile, getAllHabits, getAllTasks, getHabitLogs, getAllNotes } from '../database';
+import { getUserProfile, getAllHabits, getAllTasks, getHabitLogs, getAllNotes, getTaskById, toggleTaskStatus, toggleHabitLog } from '../database';
 import { calculateCurrentStreak, formatDate } from '../utils';
 import { habitOccursOn } from '../utils/habitSchedule';
 import { UserProfile, Stats } from '../types';
@@ -17,8 +17,12 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { authService } from '../services/authService';
 import { focusTimerService } from '../services/focusTimerService';
+import { getNextAgendaReminder } from '../services/nextReminder';
+import { getTaskReminderDate, postponeTaskUntilTomorrow, syncTaskReminder } from '../services/taskReminders';
+import { getAgendaTasks } from '../utils/dailyAgenda';
 import { getChallengeWeek, loadCustomChallenges, resolveChallenge, type CustomChallenge } from '../services/weeklyChallenges';
 import { DrawerMenu } from '../components/DrawerMenu';
+import { DailyAgenda } from '../components/DailyAgenda';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -35,6 +39,8 @@ export default function HomeScreen() {
   const [progressView, setProgressView] = useState<'today' | 'weekly' | 'overall'>('today');
   const [customChallenges, setCustomChallenges] = useState<CustomChallenge[]>([]);
   const [notificationCount, setNotificationCount] = useState(0);
+  const [nextReminder, setNextReminder] = useState<Awaited<ReturnType<typeof getNextAgendaReminder>>>(null);
+  const reminderLoad = useRef(0);
   const [stats, setStats] = useState<Omit<Stats, 'focus_sessions'>>({
     tasks_done: 0,
     habits_done: 0,
@@ -48,6 +54,10 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadData();
+      const subscription = AppState.addEventListener('change', state => {
+        if (state === 'active') loadData();
+      });
+      return () => subscription.remove();
     }, [])
   );
 
@@ -124,12 +134,19 @@ export default function HomeScreen() {
   };
 
   const loadNotificationCount = async () => {
+    const request = ++reminderLoad.current;
     try {
       const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      if (request !== reminderLoad.current) return;
       setNotificationCount(scheduled.length);
+      const next = await getNextAgendaReminder(scheduled);
+      if (request === reminderLoad.current) setNextReminder(next);
     } catch (error) {
       console.error('Error loading notification count:', error);
-      setNotificationCount(0);
+      if (request === reminderLoad.current) {
+        setNotificationCount(0);
+        setNextReminder(null);
+      }
     }
   };
 
@@ -146,8 +163,48 @@ export default function HomeScreen() {
     new Set(habitLogs.get(habit.id)?.filter(log => log.status === 'done').map(log => log.date)),
   ]));
   const habitsToday = habits.filter(habit => habitOccursOn(habit, today));
-  const completedToday = habitsToday.filter(habit => completedDates.get(habit.id)?.has(today)).length;
-  const tasksToday = getAllTasks().filter(task => task.due_date.startsWith(today));
+  const completedHabitIds = new Set(habitsToday.filter(habit => completedDates.get(habit.id)?.has(today)).map(habit => habit.id));
+  const completedToday = completedHabitIds.size;
+  const allTasks = getAllTasks();
+  const tasksToday = allTasks.filter(task => task.due_date.startsWith(today));
+  const agendaTasks = getAgendaTasks(allTasks, today);
+
+  const changeAgendaTask = async (change: () => ReturnType<typeof getTaskById>) => {
+    try {
+      const task = change();
+      if (!task) return;
+      void loadData();
+      const reminder = getTaskReminderDate(task);
+      const scheduled = await syncTaskReminder(task);
+      if (!scheduled && reminder && reminder.getTime() > Date.now()) {
+        Alert.alert(t('tasks.reminder'), t('tasks.reminderSchedulingFailed'));
+      }
+      await loadNotificationCount();
+    } catch (error) {
+      console.error('Error updating agenda task:', error);
+      Alert.alert(t('common.error'), t('home.agendaActionError'));
+    }
+  };
+
+  const postponeTask = (id: string) => {
+    Alert.alert(t('home.agendaTomorrow'), undefined, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('home.agendaPostpone'), onPress: () => void changeAgendaTask(() => postponeTaskUntilTomorrow(id)) },
+    ]);
+  };
+
+  const logAgendaHabit = (id: string) => {
+    const date = formatDate(new Date());
+    const habit = habits.find(item => item.id === id);
+    if (!habit || !habitOccursOn(habit, date)) return;
+    try {
+      toggleHabitLog(id, date);
+      void loadData();
+    } catch (error) {
+      console.error('Error logging agenda habit:', error);
+      Alert.alert(t('common.error'), t('home.agendaActionError'));
+    }
+  };
   let expected = habitsToday.length;
   let completed = completedToday;
 
@@ -227,6 +284,24 @@ export default function HomeScreen() {
             </View>
           </View>
         </View>
+
+        <DailyAgenda
+          today={today}
+          tasks={agendaTasks}
+          habits={habitsToday}
+          completedHabits={completedHabitIds}
+          nextReminder={nextReminder}
+          onToggleTask={id => void changeAgendaTask(() => {
+            toggleTaskStatus(id);
+            return getTaskById(id);
+          })}
+          onToggleHabit={logAgendaHabit}
+          onPostponeTask={postponeTask}
+          onOpenTask={taskId => navigation.navigate('TaskDetails', { taskId })}
+          onOpenHabit={habitId => navigation.navigate('HabitDetails', { habitId })}
+          onOpenFocus={() => navigation.navigate('MainTabs', { screen: 'Focus' })}
+          onOpenNotifications={() => navigation.navigate('Notifications')}
+        />
 
         {/* Profile Card */}
         <TouchableOpacity 

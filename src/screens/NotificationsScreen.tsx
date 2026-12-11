@@ -8,6 +8,7 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
 import { syncAllNotifications } from '../services/syncNotifications';
+import { getNextScheduledDate } from '../services/nextReminder';
 import * as Notifications from 'expo-notifications';
 
 interface NotificationItem {
@@ -54,23 +55,11 @@ export default function NotificationsScreen() {
       const items: NotificationItem[] = [
         // Add upcoming scheduled notifications
         ...await Promise.all(scheduled.map(async notif => {
-          const trigger = notif.trigger;
-          let next: number | null = null;
-          if (trigger && 'type' in trigger && (trigger.type === 'daily' || trigger.type === 'weekly')) {
-            const clock = { hour: trigger.hour, minute: trigger.minute };
-            next = await Notifications.getNextTriggerDateAsync(trigger.type === 'weekly'
-              ? { ...clock, type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: trigger.weekday }
-              : { ...clock, type: Notifications.SchedulableTriggerInputTypes.DAILY }).catch(() => null);
-          } else if (trigger && 'value' in trigger && typeof trigger.value === 'number') {
-            next = trigger.value;
-          } else if (trigger && 'date' in trigger) {
-            next = new Date(trigger.date as string | number).getTime();
-          }
           return {
             id: notif.identifier,
             title: notif.content.title || t('notifications.reminder'),
             body: notif.content.body || '',
-            date: next !== null && Number.isFinite(next) ? new Date(next) : null,
+            date: await getNextScheduledDate(notif.trigger),
             read: false,
             type: 'upcoming' as const,
           };

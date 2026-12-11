@@ -105,7 +105,7 @@ export default function FocusScreen() {
     if (navigation.canGoBack()) navigation.goBack();
     else navigation.navigate('Home');
   };
-  const paused = !isRunning && timer.remaining < timer.duration;
+  const paused = !isRunning && (timer.pausedMs !== undefined || timer.remaining < timer.duration);
   const canStart = isRunning || timeLeft > 0;
   const actionLabel = t(isRunning ? 'focus.pauseTimer' : paused ? 'focus.resumeTimer' : 'focus.startTimer');
 
@@ -161,7 +161,7 @@ export default function FocusScreen() {
         </View>
 
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !canStart }} disabled={!canStart}
-          onPress={() => update(focusTimerService.toggle())}
+          onPress={() => update(isRunning ? focusTimerService.pause() : focusTimerService.start())}
           style={[styles.action, { backgroundColor: theme.primary, opacity: canStart ? 1 : 0.5 }]}>
           <Ionicons name={isRunning ? 'pause' : 'play'} color="#FFF" size={20} />
           <Text style={styles.actionText}>{actionLabel}</Text>

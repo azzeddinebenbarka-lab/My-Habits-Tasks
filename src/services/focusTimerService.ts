@@ -18,6 +18,8 @@ interface FocusTimer {
   duration: number;
   remaining: number;
   endsAt: number | null;
+  pausedMs?: number;
+  focusDuration?: number;
   sessions: number;
   focusedSeconds: number;
 }
@@ -33,12 +35,15 @@ export const focusSecondsRemaining = (timer: FocusTimer, now: number): number =>
 );
 
 const setMode = (timer: FocusTimer, mode: FocusMode, duration = FOCUS_DURATIONS[mode]): FocusTimer => ({
-  ...timer, mode, duration, remaining: duration, endsAt: null,
+  ...timer, mode, duration, remaining: duration, endsAt: null, pausedMs: undefined,
+  focusDuration: mode === 'focus'
+    ? duration
+    : timer.focusDuration ?? (timer.mode === 'focus' ? timer.duration : FOCUS_DURATIONS.focus),
 });
 
 const finishElapsed = (timer: FocusTimer, now: number): FocusTimer => {
   if (timer.endsAt === null || timer.endsAt > now) return timer;
-  if (timer.mode !== 'focus') return setMode(timer, 'focus');
+  if (timer.mode !== 'focus') return setMode(timer, 'focus', timer.focusDuration ?? FOCUS_DURATIONS.focus);
   const sessions = timer.sessions + 1;
   return setMode({
     ...timer, sessions, focusedSeconds: timer.focusedSeconds + timer.duration,
@@ -52,6 +57,10 @@ const isTimer = (value: unknown): value is FocusTimer => {
     && [timer.duration, timer.remaining, timer.sessions, timer.focusedSeconds].every(number =>
       Number.isSafeInteger(number) && number >= 0)
     && timer.duration <= MAX_DURATION && timer.remaining <= timer.duration
+    && (timer.focusDuration === undefined || (Number.isSafeInteger(timer.focusDuration)
+      && timer.focusDuration >= 0 && timer.focusDuration <= MAX_DURATION))
+    && (timer.pausedMs === undefined || (timer.endsAt === null && Number.isSafeInteger(timer.pausedMs)
+      && timer.pausedMs > 0 && Math.ceil(timer.pausedMs / 1000) === timer.remaining))
     && (timer.endsAt === null || (timer.duration > 0 && Number.isSafeInteger(timer.endsAt)));
 };
 
@@ -101,12 +110,19 @@ class FocusTimerService {
 
   refresh = (): Promise<void> => this.update(timer => timer);
 
-  toggle = (): Promise<void> => this.update((timer, now) => {
-    if (timer.endsAt !== null) return { ...timer, remaining: focusSecondsRemaining(timer, now), endsAt: null };
-    return timer.remaining > 0 ? { ...timer, endsAt: now + timer.remaining * 1000 } : timer;
+  start = (): Promise<void> => this.update((timer, now) => (
+    timer.endsAt === null && timer.remaining > 0
+      ? { ...timer, endsAt: now + (timer.pausedMs ?? timer.remaining * 1000), pausedMs: undefined }
+      : timer
+  ));
+
+  pause = (): Promise<void> => this.update((timer, now) => {
+    if (timer.endsAt === null) return timer;
+    const pausedMs = Math.min(timer.remaining * 1000, timer.endsAt - now);
+    return { ...timer, remaining: Math.ceil(pausedMs / 1000), endsAt: null, pausedMs };
   });
 
-  reset = (): Promise<void> => this.update(timer => setMode(timer, timer.mode));
+  reset = (): Promise<void> => this.update(timer => setMode(timer, timer.mode, timer.duration));
 
   changeDuration = (seconds: number): Promise<void> => this.update(timer => (
     timer.endsAt === null && Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= MAX_DURATION

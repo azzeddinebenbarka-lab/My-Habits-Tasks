@@ -112,7 +112,9 @@ export default function HomeScreen() {
     }
   };
 
-  const xpPercentage = user ? (user.xp / 200) * 100 : 0;
+  const xp = user?.xp ?? 0;
+  const xpPerLevel = 200;
+  const xpPercentage = Math.max(0, Math.min(100, (xp / xpPerLevel) * 100));
 
   const now = new Date();
   const { week: currentWeek } = getChallengeWeek(now);
@@ -293,63 +295,47 @@ export default function HomeScreen() {
           onOpenNotifications={() => navigation.navigate('Notifications')}
         />
 
-        {/* Profile Card */}
-        <TouchableOpacity 
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityHint={t('drawer.profile')}
           style={dynamicStyles.profileCard}
           onPress={() => navigation.navigate('Profile')}
-          activeOpacity={0.7}
+          activeOpacity={0.85}
         >
           <View style={dynamicStyles.profileHeader}>
             <View style={dynamicStyles.avatarContainer}>
               {avatarUri ? (
-                <Image
-                  source={{ uri: avatarUri }}
-                  style={dynamicStyles.avatarImage}
-                />
+                <Image source={{ uri: avatarUri }} style={dynamicStyles.avatarImage} />
               ) : (
-                <Image
-                  source={require('../../assets/icon.png')}
-                  style={dynamicStyles.avatarImage}
-                  resizeMode="cover"
-                />
+                <Ionicons name="person-outline" size={21} color={theme.primary} />
               )}
             </View>
             <View style={dynamicStyles.profileInfo}>
-              <Text style={dynamicStyles.userName}>{currentUser?.name || user?.name || 'User'}</Text>
+              <Text style={dynamicStyles.userName} numberOfLines={1}>{currentUser?.name || user?.name || 'User'}</Text>
               <Text style={dynamicStyles.userLevel}>{t('home.level')} {user?.level || 1}</Text>
             </View>
-            <View style={dynamicStyles.levelBadge}>
-              <Ionicons name="trophy" size={24} color={theme.warning} />
-            </View>
+            <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
           </View>
 
-          {/* XP Progress */}
           <View style={dynamicStyles.xpContainer}>
-            <View style={dynamicStyles.xpHeader}>
-              <Text style={dynamicStyles.xpText}>{t('profile.xp')}</Text>
-              <Text style={dynamicStyles.xpValue}>{user?.xp || 0} / 200</Text>
-            </View>
             <View style={dynamicStyles.xpBar}>
               <View style={[dynamicStyles.xpFill, { width: `${xpPercentage}%` }]} />
             </View>
+            <Text style={dynamicStyles.xpValue}>{xp} / {xpPerLevel} {t('profile.xp')}</Text>
           </View>
 
-          {/* Mini Stats */}
           <View style={dynamicStyles.miniStats}>
-            <View style={dynamicStyles.miniStatItem}>
-              <Text style={dynamicStyles.miniStatValue}>{stats.tasks_done}</Text>
-              <Text style={dynamicStyles.miniStatLabel}>{t('home.tasks')}</Text>
-            </View>
-            <View style={dynamicStyles.miniStatDivider} />
-            <View style={dynamicStyles.miniStatItem}>
-              <Text style={dynamicStyles.miniStatValue}>{stats.habits_done}</Text>
-              <Text style={dynamicStyles.miniStatLabel}>{t('home.habits')}</Text>
-            </View>
-            <View style={dynamicStyles.miniStatDivider} />
-            <View style={dynamicStyles.miniStatItem}>
-              <Text style={dynamicStyles.miniStatValue}>{focusSessions}</Text>
-              <Text style={dynamicStyles.miniStatLabel}>{t('home.focus')}</Text>
-            </View>
+            {([
+              { label: 'home.tasks', icon: 'checkbox-outline', value: stats.tasks_done },
+              { label: 'home.habits', icon: 'repeat-outline', value: stats.habits_done },
+              { label: 'home.focus', icon: 'timer-outline', value: focusSessions },
+            ] as const).map(({ label, icon, value }) => (
+              <View key={label} style={dynamicStyles.miniStatItem}>
+                <Ionicons name={icon} size={16} color={theme.textSecondary} />
+                <Text style={dynamicStyles.miniStatValue}>{value}</Text>
+                <Text style={dynamicStyles.miniStatLabel}>{t(label)}</Text>
+              </View>
+            ))}
           </View>
         </TouchableOpacity>
 
@@ -701,115 +687,89 @@ const styles = (theme: any) => StyleSheet.create({
     marginHorizontal: 20,
     marginTop: 20,
     borderRadius: 20,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 5,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: theme.border,
   },
   profileHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 20,
+    gap: 12,
   },
   avatarContainer: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: theme.primary,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: theme.primary + '18',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: theme.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
     overflow: 'hidden',
   },
   avatarImage: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: '100%',
+    height: '100%',
   },
   profileInfo: {
     flex: 1,
-    marginLeft: 15,
+    minWidth: 0,
   },
   userName: {
     ...typography.body,
     color: theme.text,
-    fontWeight: '600',
-    fontSize: 16,
+    fontWeight: '700',
+    fontSize: 17,
   },
   userLevel: {
     ...typography.caption,
-    color: theme.primary,
+    color: theme.textSecondary,
     marginTop: 2,
     fontWeight: '500',
     fontSize: 12,
   },
-  levelBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: theme.warning + '20',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   xpContainer: {
-    marginBottom: 20,
-  },
-  xpHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  xpText: {
-    ...typography.body,
-    color: theme.text,
+    alignItems: 'center',
+    gap: 12,
+    marginVertical: 14,
   },
   xpValue: {
-    ...typography.bodyBold,
-    color: theme.primary,
+    ...typography.caption,
+    color: theme.textSecondary,
+    fontVariant: ['tabular-nums'],
   },
   xpBar: {
-    height: 12,
+    flex: 1,
+    height: 5,
     backgroundColor: theme.border,
-    borderRadius: 6,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   xpFill: {
     height: '100%',
     backgroundColor: theme.primary,
-    borderRadius: 6,
-    shadowColor: theme.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 4,
+    borderRadius: 3,
   },
   miniStats: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingTop: 16,
+    gap: 8,
+    paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: theme.border,
   },
   miniStatItem: {
+    flex: 1,
     alignItems: 'center',
+    gap: 3,
   },
   miniStatValue: {
     ...typography.h3,
     color: theme.text,
+    fontVariant: ['tabular-nums'],
   },
   miniStatLabel: {
     ...typography.caption,
     color: theme.textSecondary,
-    marginTop: 4,
-  },
-  miniStatDivider: {
-    width: 1,
-    backgroundColor: theme.border,
+    textAlign: 'center',
   },
   progressTabs: {
     flexDirection: 'row',

@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 import { RootStackParamList } from './types';
 import { useNotificationHandler } from '../services/notificationHandler';
+import { useTheme } from '../contexts/ThemeContext';
 
 // Navigators
 import TabNavigator from './TabNavigator';
@@ -34,6 +35,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 function NavigationContent() {
   useNotificationHandler();
   const { t } = useTranslation();
+  const { theme } = useTheme();
   
   return (
     <Stack.Navigator
@@ -112,6 +114,8 @@ function NavigationContent() {
         options={{
           title: t('settings.title'),
           headerBackTitle: t('common.back'),
+          headerStyle: { backgroundColor: theme.background },
+          headerTintColor: theme.text,
         }}
       />
       <Stack.Screen

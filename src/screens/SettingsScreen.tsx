@@ -13,7 +13,6 @@ import type { Language } from '../i18n/translations';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
 import { syncAllNotifications } from '../services/syncNotifications';
-import { diagnoseNotifications, createTestNotification, guideExactAlarmSetup } from '../services/notificationDebug';
 import { authService } from '../services/authService';
 import { exportAllData, importData, createAutoBackup, getBackupFiles, importFromBackup, deleteBackupFile } from '../services/exportService';
 
@@ -315,101 +314,6 @@ export default function SettingsScreen() {
     );
   };
 
-  const handleTestNotification = async () => {
-    await notificationService.sendImmediateNotification(
-      `🔔 ${t('settings.testNotifTitle')}`,
-      t('settings.testNotifMsg')
-    );
-  };
-
-  const handleDiagnoseNotifications = async () => {
-    Alert.alert(
-      t('settings.diagnoseNotifications'),
-      t('settings.diagnosticsIntro'),
-      [
-        {
-          text: t('settings.androidSettings'),
-          onPress: () => guideExactAlarmSetup(),
-        },
-        {
-          text: t('settings.runDiagnostics'),
-          onPress: async () => {
-            const result = await diagnoseNotifications();
-            await checkNotificationStatus(); // Rafraîchir le compteur
-            
-            Alert.alert(
-              t('settings.diagnosticsDone'),
-              t('settings.diagnosticsResult', {
-                status: t(`notifications.permission_${result.permissionStatus}`),
-                before: result.scheduledCount,
-                after: result.scheduledAfterTest,
-              })
-            );
-          },
-        },
-      ]
-    );
-  };
-
-  const handleCreateTestNotification = async () => {
-    Alert.alert(
-      t('settings.testNotification'),
-      t('settings.chooseTest'),
-      [
-        {
-          text: t('common.cancel'),
-          style: 'cancel',
-        },
-        {
-          text: t('settings.testImmediate'),
-          onPress: async () => {
-            try {
-              // Test ultra simple avec timeInterval
-              const id = await Notifications.scheduleNotificationAsync({
-                content: {
-                  title: t('settings.testImmediateTitle'),
-                  body: t('settings.testImmediateBody'),
-                  sound: true,
-                },
-                trigger: {
-                  type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-                  seconds: 10,
-                },
-              });
-              
-              await checkNotificationStatus();
-              console.log('🧪 Test notification créée:', id);
-              
-              Alert.alert(
-                t('common.success'),
-                t('settings.testScheduled', { id })
-              );
-            } catch (error) {
-              console.error('Erreur test:', error);
-              Alert.alert(t('common.error'), String(error));
-            }
-          },
-        },
-        {
-          text: '1 minute',
-          onPress: async () => {
-            await createTestNotification(1);
-            await checkNotificationStatus();
-            Alert.alert(t('common.success'), t('settings.testInOneMinute'));
-          },
-        },
-        {
-          text: '2 minutes',
-          onPress: async () => {
-            await createTestNotification(2);
-            await checkNotificationStatus();
-            Alert.alert(t('common.success'), t('settings.testInTwoMinutes'));
-          },
-        },
-      ]
-    );
-  };
-
   const handleImmersiveModeToggle = async (value: boolean) => {
     if (Platform.OS === 'android') {
       try {
@@ -480,23 +384,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleRestartApp = async () => {
-    Alert.alert(
-      t('settings.restartApp'),
-      t('settings.restartAppMsg'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('settings.restart'),
-          style: 'destructive',
-          onPress: async () => {
-            await Updates.reloadAsync();
-          }
-        }
-      ]
-    );
-  };
-
   const handleLogout = () => {
     Alert.alert(
       t('auth.logout'),
@@ -523,15 +410,6 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={dynamicStyles.container}>
-      <View style={dynamicStyles.headerContainer}>
-        <View style={dynamicStyles.header}>
-          <View>
-            <Text style={dynamicStyles.welcomeText}>{t('settings.preferences')}</Text>
-            <Text style={dynamicStyles.title}>{t('settings.title')}</Text>
-          </View>
-        </View>
-      </View>
-
       <ScrollView style={dynamicStyles.content}>
         {/* User Info */}
         {currentUser && (
@@ -622,13 +500,6 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         </View>
 
-        <View style={dynamicStyles.infoCard}>
-          <Ionicons name="information-circle" size={20} color={theme.info} />
-          <Text style={dynamicStyles.infoText}>
-            {t('settings.infoRestart')}
-          </Text>
-        </View>
-
         {/* Immersive Mode Section - Android only */}
         {Platform.OS === 'android' && (
           <View style={dynamicStyles.section}>
@@ -687,35 +558,6 @@ export default function SettingsScreen() {
             </View>
           )}
 
-          <TouchableOpacity
-            style={dynamicStyles.testButton}
-            onPress={handleTestNotification}
-          >
-            <Ionicons name="paper-plane" size={20} color={theme.primary} />
-            <Text style={dynamicStyles.testButtonText}>
-              {t('settings.testNotifications')}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[dynamicStyles.testButton, { backgroundColor: theme.warning + '20', marginTop: 8 }]}
-            onPress={handleDiagnoseNotifications}
-          >
-            <Ionicons name="bug" size={20} color={theme.warning} />
-            <Text style={[dynamicStyles.testButtonText, { color: theme.warning }]}>
-              {t('settings.fullDiagnostics')}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[dynamicStyles.testButton, { backgroundColor: theme.success + '20', marginTop: 8 }]}
-            onPress={handleCreateTestNotification}
-          >
-            <Ionicons name="time" size={20} color={theme.success} />
-            <Text style={[dynamicStyles.testButtonText, { color: theme.success }]}>
-              {t('settings.scheduleTest')}
-            </Text>
-          </TouchableOpacity>
         </View>
 
         {/* Data Management */}
@@ -725,19 +567,9 @@ export default function SettingsScreen() {
           </Text>
 
           {backupFiles.length > 0 && (
-            <View style={dynamicStyles.infoCard}>
-              <Ionicons name="archive" size={20} color={theme.info} />
-              <Text style={dynamicStyles.infoText}>
-                {backupFiles.length} {t('settings.backupsAvailable')}
-              </Text>
-            </View>
-          )}
-
-          {/* Liste des sauvegardes */}
-          {backupFiles.length > 0 && (
             <View style={dynamicStyles.backupsList}>
               <Text style={dynamicStyles.backupsListTitle}>
-                {t('settings.availableBackups')}
+                {t('settings.availableBackups')} ({backupFiles.length})
               </Text>
               {backupFiles.map(fileName => {
                 const timestamp = formatBackupName(fileName, t('common.locale'));
@@ -830,17 +662,6 @@ export default function SettingsScreen() {
             </Text>
             <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>
-
-          <TouchableOpacity
-            style={dynamicStyles.dataButton}
-            onPress={handleRestartApp}
-          >
-            <Ionicons name="refresh-outline" size={24} color={theme.warning} />
-            <Text style={dynamicStyles.dataButtonText}>
-              {t('settings.restartApp')}
-            </Text>
-            <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
-          </TouchableOpacity>
         </View>
 
         {/* Logout */}
@@ -864,29 +685,6 @@ const styles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background,
-  },
-  headerContainer: {
-    paddingTop: 10,
-    paddingBottom: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border + '20',
-  },
-  header: {
-    paddingHorizontal: 20,
-  },
-  welcomeText: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    fontSize: 14,
-    marginBottom: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  title: {
-    ...typography.h1,
-    color: theme.text,
-    fontSize: 28,
-    fontWeight: '700',
   },
   content: {
     flex: 1,
@@ -913,10 +711,6 @@ const styles = (theme: any) => StyleSheet.create({
   },
   languageOptionActive: {
     borderColor: theme.primary,
-  },
-  languageInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
   },
   themeInfo: {
     flexDirection: 'row',
@@ -963,21 +757,6 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.caption,
     color: theme.textSecondary,
     marginTop: 4,
-  },
-  testButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.primary + '20',
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 12,
-  },
-  testButtonText: {
-    ...typography.body,
-    color: theme.primary,
-    fontWeight: '600',
-    marginStart: 8,
   },
   userCard: {
     flexDirection: 'row',

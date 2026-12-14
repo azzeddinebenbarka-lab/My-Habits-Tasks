@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
   View,
@@ -232,7 +233,7 @@ export default function ProfileScreen() {
             style={dynamicStyles.backButton}
             onPress={() => navigation.goBack()}
           >
-            <Ionicons name="arrow-back" size={24} color={theme.text} />
+            <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
           <View style={dynamicStyles.headerCenter}>
             <Text style={dynamicStyles.welcomeText}>{t('profile.myProfile')}</Text>

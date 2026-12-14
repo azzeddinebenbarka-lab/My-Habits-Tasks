@@ -1,5 +1,7 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -199,7 +201,7 @@ export default function ShoppingListScreen() {
         <TouchableOpacity accessibilityRole="button" style={dynamicStyles.templatesButton} onPress={openTemplates}>
           <Ionicons name="bookmark-outline" size={19} color={theme.primary} />
           <Text style={dynamicStyles.templatesButtonLabel}>{t('shopping.chooseTemplate')}</Text>
-          <Ionicons name="chevron-forward" size={18} color={theme.primary} />
+          <DirectionalIcon name="chevron-forward" size={18} color={theme.primary} />
         </TouchableOpacity>
         {isAdding && (
           <View style={dynamicStyles.newListCard}>
@@ -228,7 +230,7 @@ export default function ShoppingListScreen() {
             <View style={dynamicStyles.listContent}>
               <View style={dynamicStyles.listHeader}>
                 <Text style={dynamicStyles.listName}>{list.name}</Text>
-                <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+                <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
               </View>
               <View style={dynamicStyles.listStats}>
                 <View style={dynamicStyles.statItem}>
@@ -263,7 +265,7 @@ export default function ShoppingListScreen() {
           </View>
         )}
       </ScrollView>
-      <Modal visible={templates !== null} transparent animationType="slide" onRequestClose={() => setTemplates(null)}>
+      <LocalizedModal visible={templates !== null} transparent animationType="slide" onRequestClose={() => setTemplates(null)}>
         <View style={dynamicStyles.templateOverlay}>
           <SafeAreaView edges={['bottom']} style={dynamicStyles.templateSheet}>
             <View style={dynamicStyles.templateHeader}>
@@ -280,13 +282,13 @@ export default function ShoppingListScreen() {
                   <Text style={dynamicStyles.templateRowIcon}>{template.icon}</Text>
                   <Text style={dynamicStyles.templateRowName}>{shoppingTemplateLabel(template)}</Text>
                   <Text style={dynamicStyles.templateRowCount}>{template.itemsCount}</Text>
-                  <Ionicons name="chevron-forward" size={18} color={theme.primary} />
+                  <DirectionalIcon name="chevron-forward" size={18} color={theme.primary} />
                 </TouchableOpacity>
               )) : <Text style={dynamicStyles.emptySubtext}>{t('shopping.noTemplates')}</Text>}
             </ScrollView>
           </SafeAreaView>
         </View>
-      </Modal>
+      </LocalizedModal>
     </SafeAreaView>
   );
 }
@@ -382,7 +384,7 @@ const styles = (theme: any) => StyleSheet.create({
     backgroundColor: theme.cardBackground,
     borderRadius: 16,
     padding: 16,
-    marginRight: 12,
+    marginEnd: 12,
     width: 140,
     alignItems: 'center',
     borderWidth: 2,

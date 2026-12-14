@@ -1,3 +1,4 @@
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -9,7 +10,7 @@ import {
   Alert,
   Platform,
   Switch,
-  Modal,
+
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation, RouteProp } from '@react-navigation/native';
@@ -324,7 +325,7 @@ export default function EditTaskScreen() {
         </View>
 
         {/* Quick Add Category Modal */}
-        <Modal
+        <LocalizedModal
           visible={showCategoryModal}
           transparent
           animationType="fade"
@@ -397,7 +398,7 @@ export default function EditTaskScreen() {
               </View>
             </View>
           </View>
-        </Modal>
+        </LocalizedModal>
 
         {/* Reminder */}
         <View style={dynamicStyles.section}>
@@ -535,7 +536,7 @@ const styles = (theme: any) => StyleSheet.create({
     paddingHorizontal: 15,
   },
   inputIcon: {
-    marginRight: 10,
+    marginEnd: 10,
   },
   inputField: {
     ...typography.body,
@@ -605,7 +606,7 @@ const styles = (theme: any) => StyleSheet.create({
     borderColor: theme.primary,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginEnd: 8,
     marginBottom: 8,
   },
   modalOverlay: {

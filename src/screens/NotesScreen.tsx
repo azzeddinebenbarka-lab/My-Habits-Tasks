@@ -575,7 +575,7 @@ const styles = (theme: any) => StyleSheet.create({
     marginBottom: 12,
   },
   inputIcon: {
-    marginRight: 8,
+    marginEnd: 8,
   },
   inputField: {
     flex: 1,
@@ -699,7 +699,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   deleteAction: { position: 'absolute', top: 4, right: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   noteTitle: {
-    paddingRight: 30,
+    paddingEnd: 30,
     ...typography.h4,
     fontSize: 16,
     fontWeight: '600',

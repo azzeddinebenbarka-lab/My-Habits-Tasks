@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { translations, Language } from './translations';
 
@@ -11,8 +11,11 @@ export const i18n = {
   async init() {
     try {
       const savedLanguage = await AsyncStorage.getItem(LANGUAGE_KEY);
-      if (savedLanguage === 'en' || savedLanguage === 'fr') {
-        currentLanguage = savedLanguage;
+      if (savedLanguage === 'en' || savedLanguage === 'fr' || savedLanguage === 'ar') {
+        if (currentLanguage !== savedLanguage) {
+          currentLanguage = savedLanguage;
+          listeners.forEach(listener => listener(savedLanguage));
+        }
       }
     } catch (error) {
       console.error('Error loading language:', error);
@@ -21,8 +24,8 @@ export const i18n = {
 
   async setLanguage(lang: Language) {
     try {
-      currentLanguage = lang;
       await AsyncStorage.setItem(LANGUAGE_KEY, lang);
+      currentLanguage = lang;
       listeners.forEach(listener => listener(lang));
     } catch (error) {
       console.error('Error saving language:', error);
@@ -35,14 +38,14 @@ export const i18n = {
 
   t(key: string, params?: Record<string, string | number>): string {
     const keys = key.split('.');
-    let value: any = translations[currentLanguage];
+    let value: unknown = translations[currentLanguage];
     
     for (const k of keys) {
-      value = value?.[k];
-      if (value === undefined) return key;
+      if (!value || typeof value !== 'object' || !Object.hasOwn(value, k)) return key;
+      value = (value as Record<string, unknown>)[k];
     }
     
-    let result = value || key;
+    let result = typeof value === 'string' ? value : key;
     
     // Replace parameters like {name} with actual values
     if (params) {
@@ -63,17 +66,12 @@ export const i18n = {
 };
 
 export const useTranslation = () => {
-  const [, forceUpdate] = useState({});
-
-  useEffect(() => {
-    return i18n.subscribe(() => {
-      forceUpdate({});
-    });
-  }, []);
+  const language = useSyncExternalStore(i18n.subscribe, i18n.getLanguage, i18n.getLanguage);
 
   return {
     t: i18n.t,
-    language: i18n.getLanguage(),
+    language,
+    direction: language === 'ar' ? 'rtl' as const : 'ltr' as const,
     setLanguage: i18n.setLanguage,
   };
 };

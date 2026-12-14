@@ -1,9 +1,11 @@
+import { DirectionalIcon } from './DirectionalIcon';
+import { LocalizedModal } from './LocalizedModal';
 import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
+
   TouchableOpacity,
   ScrollView,
   TextInput,
@@ -269,7 +271,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
   if (!mealTemplate) return null;
 
   return (
-    <Modal
+    <LocalizedModal
       visible={visible}
       animationType="slide"
       transparent={false}
@@ -279,7 +281,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
         {/* Header */}
         <View style={dynamicStyles.header}>
           <TouchableOpacity onPress={onClose}>
-            <Ionicons name="arrow-back" size={24} color={theme.text} />
+            <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
           <Text style={dynamicStyles.headerTitle}>{mealTemplate.name}</Text>
           <View style={{ width: 24 }} />
@@ -583,7 +585,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           )}
         </ScrollView>
       </View>
-    </Modal>
+    </LocalizedModal>
   );
 };
 
@@ -737,7 +739,7 @@ const styles = (theme: any) => StyleSheet.create({
     borderColor: theme.border,
   },
   inputIcon: {
-    marginRight: 8,
+    marginEnd: 8,
   },
   inputField: {
     flex: 1,

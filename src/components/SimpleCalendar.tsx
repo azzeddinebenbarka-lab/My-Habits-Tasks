@@ -12,7 +12,7 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const WEEK_WIDTH = SCREEN_WIDTH - 40; // padding horizontal
 
 export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, selectedDate }) => {
-  const { t } = useTranslation();
+  const { t, direction } = useTranslation();
   const scrollViewRef = useRef<ScrollView>(null);
 
   function getWeekStart(date: Date): Date {
@@ -84,6 +84,7 @@ export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, sele
     <View style={styles.container}>
       <ScrollView
         ref={scrollViewRef}
+        style={styles.weekScroller}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
@@ -92,7 +93,7 @@ export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, sele
         contentContainerStyle={styles.scrollContent}
       >
         {weeks.map((week, weekIndex) => (
-          <View key={weekIndex} style={[styles.weekRow, { width: WEEK_WIDTH }]}>
+          <View key={weekIndex} style={[styles.weekRow, { width: WEEK_WIDTH, direction }]}>
             {week.map((date, dayIndex) => {
               const dateString = formatDate(date);
               const isSelected = dateString === selectedDate;
@@ -132,6 +133,7 @@ export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, sele
 };
 
 const styles = StyleSheet.create({
+  weekScroller: { direction: 'ltr' },
   container: {
     paddingVertical: 16,
     backgroundColor: colors.background,

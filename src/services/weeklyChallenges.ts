@@ -28,16 +28,20 @@ export const resolveChallenge = (weekNumber: number, language: Language, custom:
   if (chosen) return chosen;
   if (weekNumber < 1 || weekNumber > 53) return null;
   if (weekNumber === 53) {
+    const ar = 'اختيار عادة لمواصلة العام القادم';
     return {
       weekNumber,
-      ar: 'اختيار عادة لمواصلة العام القادم',
-      text: language === 'fr' ? 'Choisir une habitude à poursuivre l’an prochain' : 'Choose a habit to keep next year',
-      category: language === 'fr' ? 'Bilan de l’année' : 'Year in review',
+      ar,
+      text: language === 'ar' ? ar : language === 'fr' ? 'Choisir une habitude à poursuivre l’an prochain' : 'Choose a habit to keep next year',
+      category: language === 'ar' ? 'مراجعة السنة' : language === 'fr' ? 'Bilan de l’année' : 'Year in review',
     };
   }
   const key = weekNumber as keyof typeof translations.fr.weeklyChallenges.challenges;
   const french = translations.fr.weeklyChallenges.challenges[key];
   const english = translations.en.weeklyChallenges.challenges[key];
+  if (language === 'ar') {
+    return { weekNumber, ar: french.ar, text: french.ar, category: french.category.split(' | ')[0] };
+  }
   return { weekNumber, ar: french.ar, text: language === 'fr' ? french.fr : english.en,
     category: language === 'fr' ? french.category : english.category };
 };

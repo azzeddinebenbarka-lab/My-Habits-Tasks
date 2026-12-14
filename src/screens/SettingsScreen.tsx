@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, ActivityIndicator, Platform, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,6 +9,7 @@ import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
 import { colors, typography } from '../theme';
 import { useTranslation } from '../i18n';
+import type { Language } from '../i18n/translations';
 import { useTheme } from '../contexts/ThemeContext';
 import { notificationService } from '../services/notificationService';
 import { syncAllNotifications } from '../services/syncNotifications';
@@ -19,6 +21,12 @@ const formatBackupName = (fileName: string, locale: string): string => {
   const name = fileName.replace(/^(auto_backup_|shopping_backup_)/, '').replace(/\.json$/, '');
   return fileName.startsWith('auto_backup_') ? new Date(Number(name)).toLocaleString(locale) : name;
 };
+
+const languageOptions = [
+  { value: 'fr', name: 'Français' },
+  { value: 'en', name: 'English' },
+  { value: 'ar', name: 'العربية' },
+] as const;
 
 export default function SettingsScreen() {
   const { t, language, setLanguage } = useTranslation();
@@ -263,7 +271,7 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleLanguageChange = async (lang: 'fr' | 'en') => {
+  const handleLanguageChange = async (lang: Language) => {
     if (lang === language) return;
     await setLanguage(lang);
     await refreshRestoredReminders();
@@ -553,31 +561,21 @@ export default function SettingsScreen() {
         <View style={dynamicStyles.section}>
           <Text style={dynamicStyles.sectionTitle}>{t('settings.language')}</Text>
           
-          <TouchableOpacity
-            style={[dynamicStyles.languageOption, language === 'fr' && dynamicStyles.languageOptionActive]}
-            onPress={() => handleLanguageChange('fr')}
-          >
-            <View style={dynamicStyles.languageInfo}>
-              <Text style={dynamicStyles.languageFlag}>🇫🇷</Text>
-              <Text style={dynamicStyles.languageName}>Français</Text>
-            </View>
-            {language === 'fr' && (
-              <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[dynamicStyles.languageOption, language === 'en' && dynamicStyles.languageOptionActive]}
-            onPress={() => handleLanguageChange('en')}
-          >
-            <View style={dynamicStyles.languageInfo}>
-              <Text style={dynamicStyles.languageFlag}>🇬🇧</Text>
-              <Text style={dynamicStyles.languageName}>English</Text>
-            </View>
-            {language === 'en' && (
-              <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
-            )}
-          </TouchableOpacity>
+          {languageOptions.map(({ value, name }) => (
+            <TouchableOpacity
+              key={value}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: language === value }}
+              accessibilityLanguage={value}
+              style={[dynamicStyles.languageOption, language === value && dynamicStyles.languageOptionActive]}
+              onPress={() => handleLanguageChange(value)}
+            >
+              <Text style={dynamicStyles.languageName}>{name}</Text>
+              {language === value && (
+                <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+              )}
+            </TouchableOpacity>
+          ))}
         </View>
 
         {/* Theme Section */}
@@ -641,7 +639,7 @@ export default function SettingsScreen() {
             <View style={dynamicStyles.settingRow}>
               <View style={dynamicStyles.settingInfo}>
                 <Ionicons name="expand" size={24} color={theme.primary} />
-                <View style={{ marginLeft: 16, flex: 1 }}>
+                <View style={{ marginStart: 16, flex: 1 }}>
                   <Text style={dynamicStyles.settingLabel}>
                     {t('settings.immersiveMode')}
                   </Text>
@@ -785,7 +783,7 @@ export default function SettingsScreen() {
             <Text style={dynamicStyles.dataButtonText}>
               {t('settings.exportAllData')}
             </Text>
-            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+            <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -801,7 +799,7 @@ export default function SettingsScreen() {
             <Text style={dynamicStyles.dataButtonText}>
               {t('settings.importData')}
             </Text>
-            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+            <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -812,7 +810,7 @@ export default function SettingsScreen() {
             <Text style={dynamicStyles.dataButtonText}>
               {t('settings.createBackup')}
             </Text>
-            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+            <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>
         </View>
 
@@ -830,7 +828,7 @@ export default function SettingsScreen() {
             <Text style={dynamicStyles.dataButtonText}>
               {t('settings.checkUpdates')}
             </Text>
-            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+            <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -841,7 +839,7 @@ export default function SettingsScreen() {
             <Text style={dynamicStyles.dataButtonText}>
               {t('settings.restartApp')}
             </Text>
-            <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+            <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>
         </View>
 
@@ -925,10 +923,6 @@ const styles = (theme: any) => StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  languageFlag: {
-    fontSize: 32,
-    marginRight: 16,
-  },
   languageName: {
     ...typography.h3,
     color: theme.text,
@@ -944,7 +938,7 @@ const styles = (theme: any) => StyleSheet.create({
   infoText: {
     ...typography.body,
     color: theme.text,
-    marginLeft: 12,
+    marginStart: 12,
     flex: 1,
   },
   settingRow: {
@@ -983,7 +977,7 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.primary,
     fontWeight: '600',
-    marginLeft: 8,
+    marginStart: 8,
   },
   userCard: {
     flexDirection: 'row',
@@ -1006,7 +1000,7 @@ const styles = (theme: any) => StyleSheet.create({
     height: 60,
   },
   userInfo: {
-    marginLeft: 16,
+    marginStart: 16,
     flex: 1,
   },
   userName: {
@@ -1032,7 +1026,7 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.error,
     fontWeight: '600',
-    marginLeft: 8,
+    marginStart: 8,
   },
   dataButton: {
     flexDirection: 'row',
@@ -1046,7 +1040,7 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.text,
     fontWeight: '600',
-    marginLeft: 16,
+    marginStart: 16,
     flex: 1,
   },
   backupsList: {
@@ -1062,8 +1056,8 @@ const styles = (theme: any) => StyleSheet.create({
     alignItems: 'center',
     backgroundColor: theme.cardBackground,
     borderRadius: 12,
-    paddingLeft: 16,
-    paddingRight: 4,
+    paddingStart: 16,
+    paddingEnd: 4,
     paddingVertical: 6,
     marginBottom: 8,
   },

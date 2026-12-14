@@ -1,3 +1,5 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
@@ -6,7 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Modal,
+
   Alert,
   Switch,
 } from 'react-native';
@@ -247,7 +249,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
               style={dynamicStyles.weekNavButton}
               onPress={() => setCurrentWeekOffset(currentWeekOffset - 1)}
             >
-              <Ionicons name="chevron-back" size={24} color={theme.primary} />
+              <DirectionalIcon name="chevron-back" size={24} color={theme.primary} />
             </TouchableOpacity>
             <View style={dynamicStyles.weekInfo}>
               <Text style={dynamicStyles.subtitle}>{t('mealPlan.weekOf', { date: formatWeekDate(weekStartDate) })}</Text>
@@ -256,7 +258,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
               style={dynamicStyles.weekNavButton}
               onPress={() => setCurrentWeekOffset(currentWeekOffset + 1)}
             >
-              <Ionicons name="chevron-forward" size={24} color={theme.primary} />
+              <DirectionalIcon name="chevron-forward" size={24} color={theme.primary} />
             </TouchableOpacity>
           </View>
         </View>
@@ -350,7 +352,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
       </ScrollView>
 
       {/* Add/Edit Meal Modal */}
-      <Modal
+      <LocalizedModal
         visible={showAddModal}
         transparent
         animationType="slide"
@@ -447,10 +449,10 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
       {/* Copy Week Modal */}
-      <Modal
+      <LocalizedModal
         visible={showCopyWeekModal}
         transparent
         animationType="slide"
@@ -546,7 +548,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
       {/* Meal Selection Modal */}
       <MealSelectionModal

@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { Alert, AppState, View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -314,7 +315,7 @@ export default function HomeScreen() {
               <Text style={dynamicStyles.userName} numberOfLines={1}>{currentUser?.name || user?.name || t('drawer.profile')}</Text>
               <Text style={dynamicStyles.userLevel}>{t('home.level')} {user?.level || 1}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+            <DirectionalIcon name="chevron-forward" size={18} color={theme.textSecondary} />
           </View>
 
           <View style={dynamicStyles.xpContainer}>
@@ -353,15 +354,17 @@ export default function HomeScreen() {
               <Text style={dynamicStyles.challengeTitle}>{t('weeklyChallenges.weeklyChallenge')}</Text>
               <Text style={dynamicStyles.challengeWeek}>{t('weeklyChallenges.week')} {currentWeek}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#fff" />
+            <DirectionalIcon name="chevron-forward" size={20} color="#fff" />
           </View>
           <View style={dynamicStyles.challengeContent}>
             <Text style={dynamicStyles.challengeText} numberOfLines={2}>
               {currentChallenge?.ar}
             </Text>
-            <Text style={dynamicStyles.challengeTextSecondary} numberOfLines={1}>
-              {currentChallenge?.text}
-            </Text>
+            {language !== 'ar' && (
+              <Text style={dynamicStyles.challengeTextSecondary} numberOfLines={1}>
+                {currentChallenge?.text}
+              </Text>
+            )}
           </View>
         </TouchableOpacity>
 
@@ -875,7 +878,7 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.h4,
     color: theme.text,
     marginBottom: 16,
-    paddingLeft: 4,
+    paddingStart: 4,
   },
   quickActionsGrid: {
     flexDirection: 'row',
@@ -935,7 +938,7 @@ const styles = (theme: any) => StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: theme.warning,
-    marginLeft: 4,
+    marginStart: 4,
   },
   weeklyChallengeCard: {
     backgroundColor: theme.primary,
@@ -1064,7 +1067,7 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.text,
     flex: 1,
-    marginLeft: 12,
+    marginStart: 12,
   },
   goalProgress: {
     backgroundColor: theme.primary + '15',

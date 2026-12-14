@@ -1,5 +1,7 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, Modal, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, AppState, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -155,7 +157,7 @@ export default function FocusScreen() {
       <View style={styles.header}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')}
           style={styles.iconButton} onPress={back}>
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
+          <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('focus.title')}</Text>
       </View>
@@ -188,7 +190,7 @@ export default function FocusScreen() {
           ))}
         </View>
       </ScrollView>
-      <Modal visible={draftDuration !== null} transparent animationType="fade" onRequestClose={() => setDraftDuration(null)}>
+      <LocalizedModal visible={draftDuration !== null} transparent animationType="fade" onRequestClose={() => setDraftDuration(null)}>
         <View style={styles.overlay}>
           <ScrollView contentContainerStyle={styles.editorContent} bounces={false}>
             <View accessibilityViewIsModal style={[styles.editor, { backgroundColor: theme.background }]}>
@@ -235,7 +237,7 @@ export default function FocusScreen() {
             </View>
           </ScrollView>
         </View>
-      </Modal>
+      </LocalizedModal>
     </SafeAreaView>
   );
 }

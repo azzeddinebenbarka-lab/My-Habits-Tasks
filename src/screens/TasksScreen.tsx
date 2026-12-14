@@ -187,7 +187,7 @@ export default function TasksScreen() {
                   <TouchableOpacity
                     style={[
                       dynamicStyles.taskCard,
-                      { borderLeftColor: category?.color || colors.primary },
+                      { borderStartColor: category?.color || colors.primary },
                       isCompleted && dynamicStyles.taskCardCompleted,
                     ]}
                     onPress={() => navigation.navigate('TaskDetails', { taskId: task.id })}
@@ -317,7 +317,7 @@ const styles = (theme: any) => StyleSheet.create({
     backgroundColor: theme.cardBackground,
     borderRadius: 12,
     padding: 16,
-    borderLeftWidth: 4,
+    borderStartWidth: 4,
   },
   taskCardCompleted: {
     opacity: 0.6,

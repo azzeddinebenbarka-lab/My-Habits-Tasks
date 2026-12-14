@@ -1,3 +1,4 @@
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -10,7 +11,7 @@ import {
   Alert,
   Platform,
   Switch,
-  Modal,
+
   Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -559,7 +560,7 @@ export default function NewTaskScreen() {
         </View>
 
         {/* Quick Add Category Modal */}
-        <Modal
+        <LocalizedModal
           visible={showCategoryModal}
           transparent
           animationType="fade"
@@ -648,10 +649,10 @@ export default function NewTaskScreen() {
               </View>
             </View>
           </View>
-        </Modal>
+        </LocalizedModal>
 
         {/* Manage Categories Modal */}
-        <Modal
+        <LocalizedModal
           visible={showManageCategoriesModal}
           transparent
           animationType="slide"
@@ -710,14 +711,14 @@ export default function NewTaskScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </Modal>
+        </LocalizedModal>
 
         {/* Reminder Section */}
         <View style={dynamicStyles.section}>
           <View style={dynamicStyles.reminderHeader}>
             <View style={dynamicStyles.reminderInfo}>
               <Ionicons name="notifications" size={24} color={theme.primary} />
-              <Text style={[dynamicStyles.sectionTitle, { marginLeft: 12 }]}>{t('tasks.reminder')}</Text>
+              <Text style={[dynamicStyles.sectionTitle, { marginStart: 12 }]}>{t('tasks.reminder')}</Text>
             </View>
             <Switch
               value={reminderEnabled}
@@ -786,7 +787,7 @@ export default function NewTaskScreen() {
           )}
         </View>
       </ScrollView>
-      <Modal visible={showSavedTitles} transparent animationType="slide"
+      <LocalizedModal visible={showSavedTitles} transparent animationType="slide"
         onRequestClose={() => setShowSavedTitles(false)}>
         <View style={dynamicStyles.modalOverlay}>
           <View accessibilityViewIsModal style={[dynamicStyles.modalContent, dynamicStyles.savedTitlesModal]}>
@@ -816,7 +817,7 @@ export default function NewTaskScreen() {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
     </SafeAreaView>
   );
 }
@@ -882,7 +883,7 @@ const styles = (theme: any) => StyleSheet.create({
     paddingHorizontal: 15,
   },
   titleInputIcon: {
-    marginRight: 10,
+    marginEnd: 10,
   },
   titleInputField: {
     flex: 1,
@@ -928,7 +929,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   durationScrollContainer: {
     gap: 10,
-    paddingRight: 20,
+    paddingEnd: 20,
   },
   durationButton: {
     paddingHorizontal: 20,
@@ -965,7 +966,7 @@ const styles = (theme: any) => StyleSheet.create({
     flexWrap: 'wrap',
     flexDirection: 'row',
     gap: 8,
-    paddingRight: 10,
+    paddingEnd: 10,
   },
   repeatOption: {
     minHeight: 44,
@@ -1104,7 +1105,7 @@ const styles = (theme: any) => StyleSheet.create({
     marginBottom: 20,
   },
   modalInputIcon: {
-    marginRight: 10,
+    marginEnd: 10,
   },
   modalInputField: {
     flex: 1,

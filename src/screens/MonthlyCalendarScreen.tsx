@@ -1,3 +1,5 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useCallback } from 'react';
 import {
   View,
@@ -5,7 +7,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Modal,
+
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -51,7 +53,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
   });
 
   return (
-    <Modal
+    <LocalizedModal
       visible={visible}
       animationType="slide"
       transparent={true}
@@ -94,7 +96,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
                 data.tasks.map((task) => (
                   <TouchableOpacity
                     key={task.id}
-                    style={[styles.itemCard, { backgroundColor: theme.cardBackground, borderLeftColor: task.status === 'completed' ? '#4caf50' : '#ff9800' }]}
+                    style={[styles.itemCard, { backgroundColor: theme.cardBackground, borderStartColor: task.status === 'completed' ? '#4caf50' : '#ff9800' }]}
                     onPress={() => {
                       onClose();
                       onNavigate('TaskDetails', { taskId: task.id });
@@ -149,7 +151,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
                   return (
                     <TouchableOpacity
                       key={habit.id}
-                      style={[styles.itemCard, { backgroundColor: theme.cardBackground, borderLeftColor: habit.color }]}
+                      style={[styles.itemCard, { backgroundColor: theme.cardBackground, borderStartColor: habit.color }]}
                       onPress={() => {
                         onClose();
                         onNavigate('HabitDetails', { habitId: habit.id });
@@ -197,7 +199,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
                 data.meals.map((meal) => (
                   <View
                     key={meal.id}
-                    style={[styles.itemCard, { backgroundColor: theme.cardBackground, borderLeftColor: '#ff6f00' }]}
+                    style={[styles.itemCard, { backgroundColor: theme.cardBackground, borderStartColor: '#ff6f00' }]}
                   >
                     <View style={styles.itemRow}>
                       <Ionicons name="restaurant" size={20} color="#ff6f00" />
@@ -239,7 +241,7 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </LocalizedModal>
   );
 };
 
@@ -426,13 +428,13 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
         {/* Sélecteur de mois */}
         <View style={styles.monthSelector}>
           <TouchableOpacity onPress={() => moveMonth(-1)} style={styles.monthButton}>
-            <Ionicons name="chevron-back" size={24} color={theme.primary} />
+            <DirectionalIcon name="chevron-back" size={24} color={theme.primary} />
           </TouchableOpacity>
           <Text style={[styles.monthText, { color: theme.text }]}>
             {currentDate.toLocaleDateString(t('common.locale'), { month: 'long', year: 'numeric' })}
           </Text>
           <TouchableOpacity onPress={() => moveMonth(1)} style={styles.monthButton}>
-            <Ionicons name="chevron-forward" size={24} color={theme.primary} />
+            <DirectionalIcon name="chevron-forward" size={24} color={theme.primary} />
           </TouchableOpacity>
         </View>
 
@@ -713,7 +715,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     marginBottom: 8,
-    borderLeftWidth: 3,
+    borderStartWidth: 3,
   },
   itemRow: {
     flexDirection: 'row',

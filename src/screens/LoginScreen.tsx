@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useRef } from 'react';
 import {
   View,
@@ -82,7 +83,7 @@ export default function LoginScreen() {
                   <Text style={dynamicStyles.profileName}>{profile.name}</Text>
                   {profile.email ? <Text style={dynamicStyles.subtitle}>{profile.email}</Text> : null}
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+                <DirectionalIcon name="chevron-forward" size={18} color={theme.textSecondary} />
               </TouchableOpacity>
             )) : (
               <>
@@ -170,7 +171,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   input: {
     flex: 1,
-    marginLeft: 12,
+    marginStart: 12,
     ...typography.body,
     color: theme.text,
   },

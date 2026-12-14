@@ -1,5 +1,7 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal, Animated, Keyboard, PanResponder } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Animated, Keyboard, PanResponder } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, useNavigation, RouteProp, useFocusEffect } from '@react-navigation/native';
@@ -506,7 +508,7 @@ export default function ShoppingListDetailsScreen() {
     <SafeAreaView style={dynamicStyles.container} edges={['top']}>
       <View style={dynamicStyles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+          <DirectionalIcon name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>
         <TouchableOpacity onPress={startEditingName} style={dynamicStyles.titleContainer}>
           <Text style={dynamicStyles.title}>{listName}</Text>
@@ -586,7 +588,7 @@ export default function ShoppingListDetailsScreen() {
       </TouchableOpacity>
 
       {/* Add Item Modal */}
-      <Modal
+      <LocalizedModal
         visible={showAddModal}
         animationType="slide"
         transparent={true}
@@ -738,10 +740,10 @@ export default function ShoppingListDetailsScreen() {
             </ScrollView>
           </View>
         </TouchableOpacity>
-      </Modal>
+      </LocalizedModal>
 
       {/* Edit List Name Modal */}
-      <Modal
+      <LocalizedModal
         visible={editingName}
         animationType="fade"
         transparent={true}
@@ -781,10 +783,10 @@ export default function ShoppingListDetailsScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
       {/* Edit Item Modal */}
-      <Modal
+      <LocalizedModal
         visible={editingItem !== null}
         animationType="fade"
         transparent={true}
@@ -824,10 +826,10 @@ export default function ShoppingListDetailsScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
       {/* Save as Template Modal */}
-      <Modal
+      <LocalizedModal
         visible={showSaveAsTemplateModal}
         animationType="slide"
         transparent={true}
@@ -901,7 +903,7 @@ export default function ShoppingListDetailsScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
     </SafeAreaView>
   );
 }
@@ -923,7 +925,7 @@ const styles = (theme: any) => StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginLeft: 16,
+    marginStart: 16,
     paddingVertical: 8,
   },
   title: {
@@ -932,7 +934,7 @@ const styles = (theme: any) => StyleSheet.create({
     color: '#FFFFFF',
   },
   editIcon: {
-    marginLeft: 8,
+    marginStart: 8,
   },
   headerActions: {
     flexDirection: 'row',
@@ -982,7 +984,7 @@ const styles = (theme: any) => StyleSheet.create({
     borderRadius: 2,
   },
   checkbox: {
-    marginRight: 12,
+    marginEnd: 12,
   },
   checkboxBox: {
     width: 24,
@@ -1091,7 +1093,7 @@ const styles = (theme: any) => StyleSheet.create({
     marginBottom: 16,
   },
   inputIcon: {
-    marginRight: 12,
+    marginEnd: 12,
   },
   modalInput: {
     flex: 1,
@@ -1203,7 +1205,7 @@ const styles = (theme: any) => StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 8,
-    marginLeft: 8,
+    marginStart: 8,
   },
   noSuggestionsText: {
     fontSize: 14,
@@ -1247,7 +1249,7 @@ const styles = (theme: any) => StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 20,
     backgroundColor: theme.cardBackground,
-    marginRight: 8,
+    marginEnd: 8,
     borderWidth: 1,
     borderColor: theme.border,
     minWidth: 50,
@@ -1346,7 +1348,7 @@ const styles = (theme: any) => StyleSheet.create({
     backgroundColor: theme.cardBackground,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginEnd: 8,
     borderWidth: 2,
     borderColor: 'transparent',
   },

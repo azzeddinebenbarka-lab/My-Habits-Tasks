@@ -1,3 +1,4 @@
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -5,8 +6,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  I18nManager,
-  Modal,
+
   TextInput,
   Alert,
 } from 'react-native';
@@ -142,7 +142,7 @@ export default function WeeklyChallengesScreen() {
     }
   };
 
-  const isRTL = I18nManager.isRTL;
+  const isRTL = language === 'ar';
 
   const dynamicStyles = StyleSheet.create({
     container: {
@@ -162,7 +162,7 @@ export default function WeeklyChallengesScreen() {
       textAlign: isRTL ? 'right' : 'left',
     },
     currentWeekBadge: {
-      flexDirection: isRTL ? 'row-reverse' : 'row',
+      flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: 'rgba(255,255,255,0.2)',
       borderRadius: 12,
@@ -186,8 +186,8 @@ export default function WeeklyChallengesScreen() {
       borderRadius: 12,
       padding: 15,
       marginBottom: 12,
-      borderLeftWidth: 4,
-      flexDirection: isRTL ? 'row-reverse' : 'row',
+      borderStartWidth: 4,
+      flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
       shadowColor: '#000',
@@ -199,7 +199,7 @@ export default function WeeklyChallengesScreen() {
     currentChallengeCard: {
       borderColor: theme.primary,
       borderWidth: 2,
-      borderLeftWidth: 4,
+      borderStartWidth: 4,
     },
     completedChallengeCard: {
       opacity: 0.7,
@@ -376,7 +376,7 @@ export default function WeeklyChallengesScreen() {
               </Text>
             </View>
           )}
-          <View style={{ flexDirection: isRTL ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
               <Text style={dynamicStyles.weekNumber}>
                 {t('weeklyChallenges.week')} {weekNumber}
@@ -385,14 +385,14 @@ export default function WeeklyChallengesScreen() {
                 dynamicStyles.challengeText,
                 isCompleted && dynamicStyles.challengeTextCompleted,
               ]}>
-                {challenge.ar} | {challenge.text}
+                {isRTL ? challenge.ar : `${challenge.ar} | ${challenge.text}`}
               </Text>
               <Text style={dynamicStyles.categoryText} numberOfLines={1}>
                 {challenge.category}
               </Text>
             </View>
             {customChallenge && (
-              <View style={{ flexDirection: 'row', gap: 8, marginLeft: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8, marginStart: 8 }}>
                 <TouchableOpacity 
                   onPress={() => handleOpenEditModal(customChallenge)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -451,7 +451,7 @@ export default function WeeklyChallengesScreen() {
       </TouchableOpacity>
 
       {/* Add/Edit Challenge Modal */}
-      <Modal visible={showAddModal} transparent animationType="fade">
+      <LocalizedModal visible={showAddModal} transparent animationType="fade">
         <View style={dynamicStyles.modalOverlay}>
           <View style={dynamicStyles.modalContainer}>
             <Text style={dynamicStyles.modalTitle}>
@@ -522,6 +522,6 @@ export default function WeeklyChallengesScreen() {
             </View>
           </View>
         </View>
-      </Modal>    </View>
+      </LocalizedModal>    </View>
   );
 }

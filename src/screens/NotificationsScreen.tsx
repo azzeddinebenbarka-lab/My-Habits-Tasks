@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -189,7 +190,7 @@ export default function NotificationsScreen() {
       <View style={dynamicStyles.header}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')}
           style={dynamicStyles.iconButton} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={23} color={theme.text} />
+          <DirectionalIcon name="arrow-back" size={23} color={theme.text} />
         </TouchableOpacity>
         <Text accessibilityRole="header" style={dynamicStyles.title}>{t('notifications.title')}</Text>
       </View>

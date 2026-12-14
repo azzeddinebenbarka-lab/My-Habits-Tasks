@@ -1,9 +1,11 @@
+import { DirectionalIcon } from './DirectionalIcon';
+import { LocalizedModal } from './LocalizedModal';
 import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
+
   TouchableOpacity,
   ScrollView,
   TextInput,
@@ -194,7 +196,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
   const dynamicStyles = styles(theme);
 
   return (
-    <Modal
+    <LocalizedModal
       visible={visible}
       animationType="slide"
       transparent={true}
@@ -409,7 +411,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                           )}
                         </View>
 
-                        <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+                        <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
                       </TouchableOpacity>
 
                       {/* Action Buttons */}
@@ -484,7 +486,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
           }}
         />
       )}
-    </Modal>
+    </LocalizedModal>
   );
 };
 
@@ -566,7 +568,7 @@ const styles = (theme: any) => StyleSheet.create({
     backgroundColor: theme.background,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginEnd: 12,
     overflow: 'hidden',
   },
   mealImage: {
@@ -602,7 +604,7 @@ const styles = (theme: any) => StyleSheet.create({
   mealActions: {
     flexDirection: 'row',
     gap: 8,
-    paddingRight: 8,
+    paddingEnd: 8,
   },
   actionButton: {
     padding: 8,
@@ -631,7 +633,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   suggestionCard: {
     width: 100,
-    marginRight: 12,
+    marginEnd: 12,
     alignItems: 'center',
   },
   suggestionImage: {
@@ -667,7 +669,7 @@ const styles = (theme: any) => StyleSheet.create({
     borderColor: theme.border,
   },
   searchIcon: {
-    marginRight: 8,
+    marginEnd: 8,
   },
   searchInput: {
     flex: 1,
@@ -775,7 +777,7 @@ const styles = (theme: any) => StyleSheet.create({
     borderColor: theme.border,
   },
   inputIcon: {
-    marginRight: 10,
+    marginEnd: 10,
   },
   inputField: {
     flex: 1,

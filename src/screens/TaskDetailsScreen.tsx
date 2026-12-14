@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useCallback } from 'react';
 import {
   View,
@@ -93,7 +94,7 @@ export default function TaskDetailsScreen() {
       <SafeAreaView style={dynamicStyles.container}>
         <View style={dynamicStyles.header}>
           <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={24} color={theme.text} />
+            <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
         </View>
         <View style={dynamicStyles.emptyState}>
@@ -113,7 +114,7 @@ export default function TaskDetailsScreen() {
           style={dynamicStyles.backButton}
           onPress={() => navigation.goBack()}
         >
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
+          <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={dynamicStyles.headerTitle}>{t('tasks.details')}</Text>
         <View style={dynamicStyles.headerButtons}>
@@ -257,7 +258,7 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.h4,
     color: theme.text,
     flex: 1,
-    marginLeft: 15,
+    marginStart: 15,
   },
   headerButtons: {
     flexDirection: 'row',
@@ -300,7 +301,7 @@ const styles = (theme: any) => StyleSheet.create({
   infoIcon: {
     width: 40,
     alignItems: 'center',
-    marginRight: 15,
+    marginEnd: 15,
   },
   infoContent: {
     flex: 1,

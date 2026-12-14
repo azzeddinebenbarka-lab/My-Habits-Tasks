@@ -1,6 +1,9 @@
-export type Language = 'fr' | 'en';
+import { arabic } from './ar';
+
+export type Language = 'fr' | 'en' | 'ar';
 
 export const translations = {
+  ar: arabic,
   fr: {
     goals: {
       confirmDelete: 'Supprimer « {title} » ?',

@@ -1,3 +1,5 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -6,7 +8,7 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Modal,
+
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -427,7 +429,7 @@ export default function GoalsScreen() {
     },
     categoryFilters: {
       paddingVertical: 15,
-      paddingLeft: 20,
+      paddingStart: 20,
       backgroundColor: theme.cardBackground,
       borderBottomWidth: 1,
       borderBottomColor: theme.border,
@@ -439,7 +441,7 @@ export default function GoalsScreen() {
       paddingHorizontal: 16,
       paddingVertical: 8,
       borderRadius: 20,
-      marginRight: 10,
+      marginEnd: 10,
       backgroundColor: theme.background,
       borderWidth: 1,
       borderColor: theme.border,
@@ -467,7 +469,7 @@ export default function GoalsScreen() {
       borderRadius: 12,
       padding: 16,
       marginBottom: 15,
-      borderLeftWidth: 4,
+      borderStartWidth: 4,
     },
     goalHeader: {
       flexDirection: 'row',
@@ -477,7 +479,7 @@ export default function GoalsScreen() {
     },
     goalInfo: {
       flex: 1,
-      marginRight: 10,
+      marginEnd: 10,
     },
     goalTitleRow: {
       flexDirection: 'row',
@@ -486,7 +488,7 @@ export default function GoalsScreen() {
     },
     goalIcon: {
       fontSize: 24,
-      marginRight: 8,
+      marginEnd: 8,
     },
     goalTitle: {
       fontSize: 18,
@@ -645,7 +647,7 @@ export default function GoalsScreen() {
       paddingHorizontal: 12,
     },
     inputIcon: {
-      marginRight: 8,
+      marginEnd: 8,
     },
     inputField: {
       flex: 1,
@@ -708,7 +710,7 @@ export default function GoalsScreen() {
     },
     categoryOptionIcon: {
       fontSize: 20,
-      marginRight: 6,
+      marginEnd: 6,
     },
     categoryOptionText: {
       fontSize: 14,
@@ -803,14 +805,14 @@ export default function GoalsScreen() {
             style={dynamicStyles.yearButton}
             onPress={() => setSelectedYear(selectedYear - 1)}
           >
-            <Ionicons name="chevron-back" size={24} color="#fff" />
+            <DirectionalIcon name="chevron-back" size={24} color="#fff" />
           </TouchableOpacity>
           <Text style={dynamicStyles.yearText}>{selectedYear}</Text>
           <TouchableOpacity
             style={dynamicStyles.yearButton}
             onPress={() => setSelectedYear(selectedYear + 1)}
           >
-            <Ionicons name="chevron-forward" size={24} color="#fff" />
+            <DirectionalIcon name="chevron-forward" size={24} color="#fff" />
           </TouchableOpacity>
         </View>
 
@@ -895,7 +897,7 @@ export default function GoalsScreen() {
                 key={goal.id}
                 style={[
                   dynamicStyles.goalCard,
-                  { borderLeftColor: goal.color || categoryData?.color || theme.primary },
+                  { borderStartColor: goal.color || categoryData?.color || theme.primary },
                 ]}
               >
                 <View style={dynamicStyles.goalHeader}>
@@ -996,7 +998,7 @@ export default function GoalsScreen() {
                   onPress={() => setHistory({ title: goal.title, entries: getGoalProgressHistory(goal.id) })}
                 >
                   <Ionicons name="time-outline" size={17} color={theme.primary} />
-                  <Text style={[dynamicStyles.targetText, { marginLeft: 8 }]}>{t('goalHistory.title')}</Text>
+                  <Text style={[dynamicStyles.targetText, { marginStart: 8 }]}>{t('goalHistory.title')}</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -1005,7 +1007,7 @@ export default function GoalsScreen() {
                   onPress={() => openMilestones(goal)}
                 >
                   <Ionicons name="flag-outline" size={17} color={theme.primary} />
-                  <Text style={[dynamicStyles.targetText, { marginLeft: 8 }]}>
+                  <Text style={[dynamicStyles.targetText, { marginStart: 8 }]}>
                     {t('milestones.title')}
                     {milestoneCounts[goal.id] ? ` · ${milestoneCounts[goal.id].completed}/${milestoneCounts[goal.id].total}` : ''}
                   </Text>
@@ -1037,7 +1039,7 @@ export default function GoalsScreen() {
                       <Text style={dynamicStyles.targetText}>
                         {goal.current_value} / {goal.target_value} {goal.unit}
                       </Text>
-                      <Ionicons name="create-outline" size={16} color={theme.primary} style={{ marginLeft: 8 }} />
+                      <Ionicons name="create-outline" size={16} color={theme.primary} style={{ marginStart: 8 }} />
                     </TouchableOpacity>
                   </>
                 )}
@@ -1053,7 +1055,7 @@ export default function GoalsScreen() {
       </TouchableOpacity>
 
       {/* Create/Edit Modal */}
-      <Modal visible={showModal} transparent animationType="fade">
+      <LocalizedModal visible={showModal} transparent animationType="fade">
         <View style={dynamicStyles.modalOverlay}>
           <View style={dynamicStyles.modalContainer}>
             <Text style={dynamicStyles.modalTitle}>
@@ -1113,7 +1115,7 @@ export default function GoalsScreen() {
                     returnKeyType="done"
                   />
                   {newDescriptionItem.trim() && (
-                    <TouchableOpacity onPress={handleAddDescriptionItem} style={{ marginLeft: 8 }}>
+                    <TouchableOpacity onPress={handleAddDescriptionItem} style={{ marginStart: 8 }}>
                       <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
                     </TouchableOpacity>
                   )}
@@ -1138,10 +1140,10 @@ export default function GoalsScreen() {
                                 placeholderTextColor={theme.textSecondary}
                               />
                             </View>
-                            <TouchableOpacity onPress={handleSaveEditItem} style={{ marginLeft: 8 }}>
+                            <TouchableOpacity onPress={handleSaveEditItem} style={{ marginStart: 8 }}>
                               <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
                             </TouchableOpacity>
-                            <TouchableOpacity onPress={handleCancelEditItem} style={{ marginLeft: 4 }}>
+                            <TouchableOpacity onPress={handleCancelEditItem} style={{ marginStart: 4 }}>
                               <Ionicons name="close-circle" size={24} color="#FF3B30" />
                             </TouchableOpacity>
                           </>
@@ -1248,9 +1250,9 @@ export default function GoalsScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
-      <Modal visible={milestoneGoal !== null} transparent animationType="fade" onRequestClose={() => setMilestoneGoal(null)}>
+      <LocalizedModal visible={milestoneGoal !== null} transparent animationType="fade" onRequestClose={() => setMilestoneGoal(null)}>
         <View style={dynamicStyles.modalOverlay}>
           <View style={[dynamicStyles.modalContainer, { padding: 24 }]}>
             <Text style={dynamicStyles.modalTitle}>{t('milestones.title')}</Text>
@@ -1317,9 +1319,9 @@ export default function GoalsScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
-      <Modal visible={history !== null} transparent animationType="fade" onRequestClose={() => setHistory(null)}>
+      <LocalizedModal visible={history !== null} transparent animationType="fade" onRequestClose={() => setHistory(null)}>
         <View style={dynamicStyles.modalOverlay}>
           <View style={[dynamicStyles.modalContainer, { padding: 24 }]}>
             <Text style={dynamicStyles.modalTitle}>{t('goalHistory.title')}</Text>
@@ -1347,10 +1349,10 @@ export default function GoalsScreen() {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
       {/* Progress Update Modal */}
-      <Modal visible={showProgressModal} transparent animationType="fade">
+      <LocalizedModal visible={showProgressModal} transparent animationType="fade">
         <View style={dynamicStyles.modalOverlay}>
           <View style={[dynamicStyles.modalContainer, { padding: 30 }]}>
             <Text style={dynamicStyles.modalTitle}>{t('goals.updateProgress')}</Text>
@@ -1396,10 +1398,10 @@ export default function GoalsScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
 
       {/* Copy to Year Modal */}
-      <Modal visible={showCopyModal} transparent animationType="fade">
+      <LocalizedModal visible={showCopyModal} transparent animationType="fade">
         <View style={dynamicStyles.modalOverlay}>
           <View style={[dynamicStyles.modalContainer, { padding: 30 }]}>
             <Text style={dynamicStyles.modalTitle}>{t('goals.copyToYear')}</Text>
@@ -1417,7 +1419,7 @@ export default function GoalsScreen() {
                       style={dynamicStyles.yearPickerButton}
                       onPress={() => setCopyToYear(copyToYear - 1)}
                     >
-                      <Ionicons name="chevron-back" size={24} color={theme.primary} />
+                      <DirectionalIcon name="chevron-back" size={24} color={theme.primary} />
                     </TouchableOpacity>
                     <View style={dynamicStyles.yearPickerDisplay}>
                       <Text style={dynamicStyles.yearPickerText}>{copyToYear}</Text>
@@ -1426,7 +1428,7 @@ export default function GoalsScreen() {
                       style={dynamicStyles.yearPickerButton}
                       onPress={() => setCopyToYear(copyToYear + 1)}
                     >
-                      <Ionicons name="chevron-forward" size={24} color={theme.primary} />
+                      <DirectionalIcon name="chevron-forward" size={24} color={theme.primary} />
                     </TouchableOpacity>
                   </View>
                   <Text style={[dynamicStyles.progressText, { marginTop: 8, textAlign: 'center' }]}>
@@ -1447,13 +1449,13 @@ export default function GoalsScreen() {
                 style={[dynamicStyles.modalButton, dynamicStyles.saveButton]}
                 onPress={handleCopyGoal}
               >
-                <Ionicons name="copy-outline" size={18} color="#fff" style={{ marginRight: 6 }} />
+                <Ionicons name="copy-outline" size={18} color="#fff" style={{ marginEnd: 6 }} />
                 <Text style={dynamicStyles.buttonText}>{t('goals.copy')}</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
     </View>
   );
 }

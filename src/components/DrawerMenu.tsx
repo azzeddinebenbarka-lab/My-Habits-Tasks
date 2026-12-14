@@ -1,10 +1,12 @@
+import { DirectionalIcon } from './DirectionalIcon';
+import { LocalizedModal } from './LocalizedModal';
 import React from 'react';
 import {
   View,
   Image,
   Text,
   StyleSheet,
-  Modal,
+
   TouchableOpacity,
   Animated,
   Dimensions,
@@ -40,16 +42,17 @@ interface MenuItem {
 export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
   const navigation = useNavigation<NavigationProp>();
   const { theme } = useTheme();
-  const { t } = useTranslation();
-  const translateX = React.useRef(new Animated.Value(-DRAWER_WIDTH)).current;
+  const { t, direction } = useTranslation();
+  const hiddenOffset = direction === 'rtl' ? DRAWER_WIDTH : -DRAWER_WIDTH;
+  const translateX = React.useRef(new Animated.Value(hiddenOffset)).current;
 
   React.useEffect(() => {
     Animated.timing(translateX, {
-      toValue: visible ? 0 : -DRAWER_WIDTH,
+      toValue: visible ? 0 : hiddenOffset,
       duration: 300,
       useNativeDriver: true,
     }).start();
-  }, [visible]);
+  }, [visible, hiddenOffset, translateX]);
 
   const menuItems: MenuItem[] = [
     { id: 'home', title: t('drawer.home'), icon: 'home', screen: 'MainTabs', tabScreen: 'Home' },
@@ -60,7 +63,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
     { id: 'shopping', title: t('drawer.shopping'), icon: 'cart', screen: 'MainTabs', tabScreen: 'Shopping' },
     { id: 'focus', title: t('drawer.focus'), icon: 'timer', screen: 'MainTabs', tabScreen: 'Focus' },
     { id: 'meals', title: t('drawer.meals'), icon: 'restaurant', screen: 'MainTabs', tabScreen: 'MealPlan' },
-    { id: 'goals', title: 'Objectifs', icon: 'trophy', screen: 'Goals' },
+    { id: 'goals', title: t('goals.goalCount'), icon: 'trophy', screen: 'Goals' },
     { id: 'challenges', title: t('weeklyChallenges.title'), icon: 'flash', screen: 'WeeklyChallenges' },
     { id: 'notifications', title: t('drawer.notifications'), icon: 'notifications', screen: 'Notifications' },
     { id: 'profile', title: t('drawer.profile'), icon: 'person', screen: 'Profile' },
@@ -81,7 +84,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
   const dynamicStyles = styles(theme);
 
   return (
-    <Modal
+    <LocalizedModal
       visible={visible}
       transparent
       animationType="none"
@@ -125,7 +128,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
                       <Ionicons name={item.icon} size={24} color={theme.primary} />
                     </View>
                     <Text style={dynamicStyles.menuText}>{item.title}</Text>
-                    <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+                    <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -138,7 +141,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
           </TouchableWithoutFeedback>
         </View>
       </TouchableWithoutFeedback>
-    </Modal>
+    </LocalizedModal>
   );
 };
 
@@ -149,7 +152,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   drawer: {
     position: 'absolute',
-    left: 0,
+    start: 0,
     top: 0,
     bottom: 0,
     width: DRAWER_WIDTH,

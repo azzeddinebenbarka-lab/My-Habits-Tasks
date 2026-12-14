@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -119,7 +120,7 @@ export default function WeeklyReviewScreen() {
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['bottom']}>
       <View style={styles.header}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => navigation.goBack()} style={styles.button}>
-          <Ionicons name="arrow-back" size={23} color={theme.text} />
+          <DirectionalIcon name="arrow-back" size={23} color={theme.text} />
         </TouchableOpacity>
         <Text accessibilityRole="header" style={[heading, styles.title]}>{t('weeklyReview.title')}</Text>
       </View>
@@ -127,7 +128,7 @@ export default function WeeklyReviewScreen() {
         <View style={[styles.week, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('weeklyReview.previous')} style={styles.button}
             onPress={() => setOffset(value => value - 1)}>
-            <Ionicons name="chevron-back" size={22} color={theme.primary} />
+            <DirectionalIcon name="chevron-back" size={22} color={theme.primary} />
           </TouchableOpacity>
           <Text style={[text, styles.period]}>
             {review ? `${dayLabel(review.week.days[0])} – ${dayLabel(review.week.days[6])}, ${review.week.days[6].getFullYear()}` : ''}
@@ -135,7 +136,7 @@ export default function WeeklyReviewScreen() {
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('weeklyReview.next')} style={styles.button}
             accessibilityState={{ disabled: offset === 0 }} disabled={offset === 0}
             onPress={() => setOffset(value => Math.min(0, value + 1))}>
-            <Ionicons name="chevron-forward" size={22} color={offset === 0 ? theme.textSecondary : theme.primary} />
+            <DirectionalIcon name="chevron-forward" size={22} color={offset === 0 ? theme.textSecondary : theme.primary} />
           </TouchableOpacity>
         </View>
 
@@ -188,7 +189,7 @@ export default function WeeklyReviewScreen() {
                   {offset === 0 && (
                     <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('weeklyReview.carry')}
                       style={styles.button} onPress={() => handleCarry(task)}>
-                      <Ionicons name="arrow-forward-circle-outline" size={24} color={theme.primary} />
+                      <DirectionalIcon name="arrow-forward-circle-outline" size={24} color={theme.primary} />
                     </TouchableOpacity>
                   )}
                 </View>

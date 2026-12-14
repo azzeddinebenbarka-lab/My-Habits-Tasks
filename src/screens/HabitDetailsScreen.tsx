@@ -1,3 +1,4 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useCallback, useState } from 'react';
 import {
   View,
@@ -182,7 +183,7 @@ export default function HabitDetailsScreen() {
         {/* Header */}
         <View style={dynamicStyles.header}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={dynamicStyles.backButton}>
-            <Ionicons name="chevron-back" size={28} color={theme.text} />
+            <DirectionalIcon name="chevron-back" size={28} color={theme.text} />
             <Text style={dynamicStyles.backText}>{t('common.back')}</Text>
           </TouchableOpacity>
           <View style={dynamicStyles.headerButtons}>
@@ -327,7 +328,7 @@ const styles = (theme: any) => StyleSheet.create({
   backText: {
     ...typography.body,
     color: theme.text,
-    marginLeft: 5,
+    marginStart: 5,
   },
   headerButtons: {
     flexDirection: 'row',
@@ -432,7 +433,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   dayLabels: {
     justifyContent: 'space-around',
-    paddingRight: 10,
+    paddingEnd: 10,
     height: 70,
   },
   dayLabel: {

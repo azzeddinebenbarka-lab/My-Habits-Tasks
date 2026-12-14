@@ -1,10 +1,11 @@
+import { LocalizedModal } from './LocalizedModal';
 import { useTranslation } from '../i18n';
 import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Modal,
+
   TouchableOpacity,
   ScrollView,
   Alert,
@@ -72,7 +73,7 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
   const dynamicStyles = styles(theme);
 
   return (
-    <Modal
+    <LocalizedModal
       visible={visible}
       animationType="slide"
       transparent={true}
@@ -161,7 +162,7 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
           )}
         </View>
       </View>
-    </Modal>
+    </LocalizedModal>
   );
 };
 

@@ -1,5 +1,7 @@
+import { DirectionalIcon } from '../components/DirectionalIcon';
+import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -120,7 +122,7 @@ export default function CategoriesScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={24} color={theme.text} />
+          <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
         <Text style={dynamicStyles.title}>{t('shopping.categories')}</Text>
         <TouchableOpacity style={dynamicStyles.addButton} onPress={startAddCategory}>
@@ -156,7 +158,7 @@ export default function CategoriesScreen() {
       </ScrollView>
 
       {/* Add/Edit Modal */}
-      <Modal
+      <LocalizedModal
         visible={showAddModal}
         animationType="slide"
         transparent={true}
@@ -231,7 +233,7 @@ export default function CategoriesScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </LocalizedModal>
     </SafeAreaView>
   );
 }
@@ -286,7 +288,7 @@ const styles = (theme: any) => StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginEnd: 12,
   },
   categoryIcon: {
     fontSize: 24,
@@ -349,7 +351,7 @@ const styles = (theme: any) => StyleSheet.create({
     backgroundColor: theme.cardBackground,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
+    marginEnd: 8,
     borderWidth: 2,
     borderColor: 'transparent',
   },

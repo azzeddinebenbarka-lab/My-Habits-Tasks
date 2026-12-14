@@ -261,7 +261,7 @@ const styles = (theme: any) => StyleSheet.create({
   },
   habitInfo: {
     flex: 1,
-    marginLeft: 15,
+    marginStart: 15,
   },
   habitTitle: {
     ...typography.h4,

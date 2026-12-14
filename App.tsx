@@ -8,7 +8,7 @@ import { RootNavigator } from './src/navigation';
 import { initDatabase } from './src/database';
 import { initDatabase as initShoppingDatabase } from './src/services/shoppingDatabase';
 import { colors } from './src/theme';
-import { i18n } from './src/i18n';
+import { i18n, useTranslation } from './src/i18n';
 import { notificationService } from './src/services/notificationService';
 import { authService } from './src/services/authService';
 import { LoginScreen } from './src/screens';
@@ -19,6 +19,7 @@ import { focusTimerService } from './src/services/focusTimerService';
 import { syncHabitReminders } from './src/services/syncNotifications';
 
 export default function App() {
+  const { direction } = useTranslation();
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [startupAttempt, setStartupAttempt] = useState(0);
@@ -144,13 +145,16 @@ export default function App() {
 
   return (
     <ThemeProvider>
-      {profile ? <RootNavigator key={profile.id} /> : <LoginScreen />}
-      <StatusBar style="auto" />
+      <View style={[styles.content, { direction }]}>
+        {profile ? <RootNavigator key={profile.id} /> : <LoginScreen />}
+        <StatusBar style="auto" />
+      </View>
     </ThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  content: { flex: 1 },
   loading: {
     flex: 1,
     backgroundColor: colors.background,

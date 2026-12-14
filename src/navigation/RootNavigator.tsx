@@ -130,10 +130,12 @@ function NavigationContent() {
 }
 
 export default function RootNavigator() {
+  const { direction } = useTranslation();
+
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <NavigationContainer>
+        <NavigationContainer direction={direction}>
           <NavigationContent />
         </NavigationContainer>
       </SafeAreaView>

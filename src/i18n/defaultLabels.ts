@@ -48,42 +48,44 @@ export function shoppingTemplateLabel(template: ShoppingTemplate): string {
   return key ? i18n.t(key) : template.name;
 }
 
-const englishGroceryItems: Record<string, string> = {
-  Pain: 'Bread',
-  Lait: 'Milk',
-  Œufs: 'Eggs',
-  'Fruits frais': 'Fresh fruit',
-  Légumes: 'Vegetables',
-  'Viande/Poisson': 'Meat / fish',
-  'Pâtes/Riz': 'Pasta / rice',
-  'Café/Thé': 'Coffee / tea',
-  Fromage: 'Cheese',
-  Yaourts: 'Yogurt',
-  Eau: 'Water',
-  'Huile/Condiments': 'Oil / condiments',
-  'Papier toilette': 'Toilet paper',
-  Savon: 'Soap',
-  Éponges: 'Sponges',
-  Chips: 'Chips',
-  Cacahuètes: 'Peanuts',
-  Sodas: 'Soft drinks',
-  'Jus de fruits': 'Fruit juice',
-  'Fromages variés': 'Assorted cheeses',
-  Charcuterie: 'Cured meats',
-  'Pain crackers': 'Crackers',
-  'Tomates cerises': 'Cherry tomatoes',
-  Olives: 'Olives',
-  'Gâteaux apéritif': 'Savory snacks',
-  'Pain/Viennoiseries': 'Bread / pastries',
-  Beurre: 'Butter',
-  Confiture: 'Jam',
-  Céréales: 'Cereal',
-  "Jus d'orange": 'Orange juice',
-  Café: 'Coffee',
+const groceryItems: Record<string, [english: string, key: string]> = {
+  Pain: ['Bread', 'bread'],
+  Lait: ['Milk', 'milk'],
+  Œufs: ['Eggs', 'eggs'],
+  'Fruits frais': ['Fresh fruit', 'freshFruits'],
+  Légumes: ['Vegetables', 'vegetables'],
+  'Viande/Poisson': ['Meat / fish', 'meatFish'],
+  'Pâtes/Riz': ['Pasta / rice', 'pastaRice'],
+  'Café/Thé': ['Coffee / tea', 'coffeeTea'],
+  Fromage: ['Cheese', 'cheese'],
+  Yaourts: ['Yogurt', 'yogurt'],
+  Eau: ['Water', 'water'],
+  'Huile/Condiments': ['Oil / condiments', 'oilCondiments'],
+  'Papier toilette': ['Toilet paper', 'toiletPaper'],
+  Savon: ['Soap', 'soap'],
+  Éponges: ['Sponges', 'sponges'],
+  Chips: ['Chips', 'chips'],
+  Cacahuètes: ['Peanuts', 'peanuts'],
+  Sodas: ['Soft drinks', 'sodas'],
+  'Jus de fruits': ['Fruit juice', 'fruitJuice'],
+  'Fromages variés': ['Assorted cheeses', 'assortedCheeses'],
+  Charcuterie: ['Cured meats', 'coldCuts'],
+  'Pain crackers': ['Crackers', 'crackers'],
+  'Tomates cerises': ['Cherry tomatoes', 'cherryTomatoes'],
+  Olives: ['Olives', 'olives'],
+  'Gâteaux apéritif': ['Savory snacks', 'partyCakes'],
+  'Pain/Viennoiseries': ['Bread / pastries', 'breadPastries'],
+  Beurre: ['Butter', 'butter'],
+  Confiture: ['Jam', 'jam'],
+  Céréales: ['Cereal', 'cereal'],
+  "Jus d'orange": ['Orange juice', 'orangeJuice'],
+  Café: ['Coffee', 'coffee'],
 };
 
 export function shoppingTemplateItemLabel(template: ShoppingTemplate, text: string): string {
-  return i18n.getLanguage() === 'en' && shoppingTemplateKey(template)
-    ? englishGroceryItems[text] ?? text
-    : text;
+  const language = i18n.getLanguage();
+  if (language === 'fr' || !shoppingTemplateKey(template) || !Object.hasOwn(groceryItems, text)) return text;
+
+  const [english, key] = groceryItems[text];
+  return language === 'ar' ? i18n.t('shopping.defaultItems.' + key) : english;
 }

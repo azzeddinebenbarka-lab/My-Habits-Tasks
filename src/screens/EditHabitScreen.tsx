@@ -463,8 +463,8 @@ const styles = (theme: any) => StyleSheet.create({
     padding: 12,
   },
   inputIcon: {
-    marginLeft: 60,
-    marginRight: 8,
+    marginStart: 60,
+    marginEnd: 8,
   },
   inputField: {
     flex: 1,
@@ -485,7 +485,7 @@ const styles = (theme: any) => StyleSheet.create({
     backgroundColor: theme.background,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginEnd: 12,
   },
   selectedEmoji: {
     fontSize: 24,

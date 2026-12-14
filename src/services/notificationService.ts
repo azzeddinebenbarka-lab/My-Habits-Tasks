@@ -1,3 +1,4 @@
+import { i18n } from '../i18n';
 import { getHabitWeekday } from '../utils/habitSchedule';
 import * as Notifications from 'expo-notifications';
 import { SchedulableTriggerInputTypes } from 'expo-notifications';
@@ -76,13 +77,13 @@ class NotificationService {
 
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
-        name: 'default',
+        name: i18n.t('notifications.channelDefault'),
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#FF231F7C',
       });
       await Notifications.setNotificationChannelAsync(HABIT_CHANNEL, {
-        name: 'Rappels des habitudes / Habit reminders',
+        name: i18n.t('notifications.channelHabits'),
         importance: Notifications.AndroidImportance.HIGH,
         sound: customHabitSound ? HABIT_SOUND : 'default',
         vibrationPattern: [0, 250, 250, 250],
@@ -212,7 +213,7 @@ class NotificationService {
     if (!plan) return false;
     return this.scheduleNotification({
       id: `habit_${habitId}_${plan.time}`,
-      title: 'Rappel d’habitude',
+      title: i18n.t('notifications.habitReminderTitle'),
       body: habitName,
       hour: plan.hour,
       minute: plan.minute,
@@ -226,7 +227,7 @@ class NotificationService {
   async testHabitReminder(): Promise<boolean> {
     if (!(await this.requestPermissions())) return false;
     await Notifications.scheduleNotificationAsync({
-      content: { title: 'Rappel d’habitude', body: 'Test', sound: customHabitSound ? HABIT_SOUND : true },
+      content: { title: i18n.t('notifications.habitReminderTitle'), body: 'Test', sound: customHabitSound ? HABIT_SOUND : true },
       trigger: { type: SchedulableTriggerInputTypes.TIME_INTERVAL, channelId: HABIT_CHANNEL, seconds: 5 },
     });
     return true;
@@ -254,7 +255,7 @@ class NotificationService {
       // Planifier une notification unique
       const notificationId = await Notifications.scheduleNotificationAsync({
         content: {
-          title: '📋 Rappel de tâche',
+          title: i18n.t('notifications.taskReminderTitle'),
           body: taskTitle,
           data: { type: 'task', taskId },
           sound: true,
@@ -287,8 +288,8 @@ class NotificationService {
     
     return await this.scheduleNotification({
       id: `focus_${time}`,
-      title: '🎯 Focus Time',
-      body: 'Time for a focus session!',
+      title: i18n.t('notifications.focusReminderTitle'),
+      body: i18n.t('notifications.focusReminderBody'),
       hour,
       minute,
       data: { type: 'focus' },

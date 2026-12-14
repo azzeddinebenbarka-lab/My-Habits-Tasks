@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { SchedulableTriggerInputTypes } from 'expo-notifications';
 import { notificationService } from './notificationService';
 import { Alert, Linking, Platform } from 'react-native';
+import { i18n } from '../i18n';
 
 /**
  * Vérifier si les alarmes exactes sont autorisées (Android 12+)
@@ -44,20 +45,15 @@ export const guideExactAlarmSetup = () => {
   }
 
   Alert.alert(
-    '⚙️ Configuration requise',
-    'Pour recevoir les notifications à l\'heure exacte:\n\n' +
-    '1. Ouvrir les Paramètres Android\n' +
-    '2. Apps → My Habits & Tasks\n' +
-    '3. Alarmes et rappels → Activer\n' +
-    '4. Batterie → Aucune restriction\n\n' +
-    'Voulez-vous ouvrir les paramètres?',
+    i18n.t('notifications.exactAlarmSetup'),
+    i18n.t('notifications.exactAlarmInstructions'),
     [
       {
-        text: 'Annuler',
+        text: i18n.t('common.cancel'),
         style: 'cancel',
       },
       {
-        text: 'Ouvrir les paramètres',
+        text: i18n.t('notifications.openSettings'),
         onPress: () => {
           Linking.openSettings();
         },
@@ -121,8 +117,8 @@ export const diagnoseNotifications = async () => {
   try {
     const testId = await Notifications.scheduleNotificationAsync({
       content: {
-        title: '🧪 Test Notification',
-        body: 'Si vous voyez ceci, les notifications fonctionnent!',
+        title: i18n.t('notifications.testImmediate'),
+        body: i18n.t('notifications.testImmediateBody'),
         sound: true,
       },
       trigger: {
@@ -141,8 +137,8 @@ export const diagnoseNotifications = async () => {
   try {
     const testId2 = await Notifications.scheduleNotificationAsync({
       content: {
-        title: '⏰ Test 30 secondes',
-        body: 'Cette notification prouve que les alarmes programmées fonctionnent',
+        title: i18n.t('notifications.testDelay'),
+        body: i18n.t('notifications.testDelayBody'),
         sound: true,
         vibrate: [0, 250, 250, 250],
       },
@@ -167,8 +163,8 @@ export const diagnoseNotifications = async () => {
     
     const recurringId = await Notifications.scheduleNotificationAsync({
       content: {
-        title: '🔄 Test Récurrent',
-        body: `Notification quotidienne à ${finalHour}:${finalMinute.toString().padStart(2, '0')}`,
+        title: i18n.t('notifications.testRecurring'),
+        body: i18n.t('notifications.testRecurringBody', { time: `${finalHour}:${String(finalMinute).padStart(2, '0')}` }),
         sound: true,
       },
       trigger: {
@@ -222,8 +218,8 @@ export const createTestNotification = async (minutes: number = 1) => {
     
     const id = await Notifications.scheduleNotificationAsync({
       content: {
-        title: '🎯 Notification Test',
-        body: `Test programmé pour ${testTime.toLocaleTimeString()}`,
+        title: i18n.t('notifications.testImmediate'),
+        body: i18n.t('notifications.testScheduled', { time: testTime.toLocaleTimeString(i18n.t('common.locale')) }),
         sound: true,
         vibrate: [0, 250, 250, 250],
         data: { test: true, scheduledFor: testTime.toISOString() },

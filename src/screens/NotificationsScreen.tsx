@@ -19,6 +19,15 @@ interface NotificationItem {
   type: 'task' | 'habit' | 'system' | 'upcoming';
 }
 
+function getReminderTitleKey(type: unknown): string | undefined {
+  switch (type) {
+    case 'task': return 'notifications.taskReminderTitle';
+    case 'habit': return 'notifications.habitReminderTitle';
+    case 'focus': return 'notifications.focusReminderTitle';
+    default: return undefined;
+  }
+}
+
 export default function NotificationsScreen() {
   const navigation = useNavigation();
   const { t, language } = useTranslation();
@@ -38,7 +47,7 @@ export default function NotificationsScreen() {
     });
     
     return () => subscription.remove();
-  }, []);
+  }, [language]);
 
   const loadNotifications = async () => {
     const request = ++requestId.current;
@@ -47,16 +56,20 @@ export default function NotificationsScreen() {
         Notifications.getAllScheduledNotificationsAsync(),
         Notifications.getPresentedNotificationsAsync(),
       ]);
+      const localizeTitle = (content: Notifications.NotificationContent) => {
+        const key = getReminderTitleKey(content.data?.type);
+        return key ? t(key) : content.title || t('notifications.reminder');
+      };
       const upcoming = await Promise.all(scheduled.map(async (notification): Promise<NotificationItem> => ({
         id: notification.identifier,
-        title: notification.content.title || t('notifications.reminder'),
+        title: localizeTitle(notification.content),
         body: notification.content.body || '',
         date: await getNextScheduledDate(notification.trigger).catch(() => null),
         type: 'upcoming',
       })));
       const received = presented.map((notification): NotificationItem => ({
         id: notification.request.identifier,
-        title: notification.request.content.title || '',
+        title: localizeTitle(notification.request.content),
         body: notification.request.content.body || '',
         date: new Date(notification.date),
         type: (notification.request.content.data?.type || 'system') as 'task' | 'habit' | 'system',

@@ -43,11 +43,12 @@ const DayDetailsModal: React.FC<DayDetailsModalProps> = ({ visible, date, data, 
 
   if (!date || !data) return null;
 
-  const formatDateHeader = (d: Date) => {
-    const days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
-    const months = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-    return `${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
-  };
+  const formatDateHeader = (d: Date) => d.toLocaleDateString(t('common.locale'), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
   return (
     <Modal
@@ -390,8 +391,7 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
     return date.getMonth() === currentDate.getMonth();
   };
 
-  const monthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-  const dayNames = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+  const dayNames = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(day => t(`weekDaysShort.${day}`));
 
   const days = getDaysInMonth(currentDate);
 
@@ -429,7 +429,7 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
             <Ionicons name="chevron-back" size={24} color={theme.primary} />
           </TouchableOpacity>
           <Text style={[styles.monthText, { color: theme.text }]}>
-            {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
+            {currentDate.toLocaleDateString(t('common.locale'), { month: 'long', year: 'numeric' })}
           </Text>
           <TouchableOpacity onPress={() => moveMonth(1)} style={styles.monthButton}>
             <Ionicons name="chevron-forward" size={24} color={theme.primary} />

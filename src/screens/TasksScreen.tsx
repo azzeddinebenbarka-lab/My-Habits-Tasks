@@ -21,6 +21,7 @@ import { Task, Category } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
+import { taskCategoryLabel } from '../i18n/defaultLabels';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -135,7 +136,7 @@ export default function TasksScreen() {
                   selectedCategoryFilter === category.id && dynamicStyles.categoryFilterTextActive,
                 ]}
               >
-                {category.name}
+                {taskCategoryLabel(category)}
               </Text>
             </TouchableOpacity>
           ))}
@@ -196,7 +197,7 @@ export default function TasksScreen() {
                     </Text>
                     {category && (
                       <View style={[dynamicStyles.categoryBadge, { backgroundColor: category.color }]}>
-                        <Text style={dynamicStyles.categoryText}>{category.name}</Text>
+                        <Text style={dynamicStyles.categoryText}>{taskCategoryLabel(category)}</Text>
                       </View>
                     )}
                   </TouchableOpacity>

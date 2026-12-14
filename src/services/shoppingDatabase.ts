@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { generateId } from '../utils/helpers';
 import type { ShoppingList as LegacyList, ShoppingItem as LegacyItem } from './shoppingListStorage';
+import { shoppingTemplateItemLabel, shoppingTemplateLabel } from '../i18n/defaultLabels';
 
 const DATABASE_NAME = 'shopping.db';
 
@@ -1301,8 +1302,8 @@ export const createListFromTemplate = async (templateId: string): Promise<Shoppi
     if (!template) throw new Error('Template not found');
     
     const items = await getTemplateItems(templateId);
-    return await insertListWithItems({ name: template.name, color: template.color }, items.map(item => ({
-      text: item.text,
+    return await insertListWithItems({ name: shoppingTemplateLabel(template), color: template.color }, items.map(item => ({
+      text: shoppingTemplateItemLabel(template, item.text),
       checked: 0,
       categoryId: item.categoryId,
       quantity: 1,

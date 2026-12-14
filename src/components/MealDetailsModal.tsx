@@ -107,7 +107,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
   // ===== INGREDIENTS =====
   const handleAddIngredient = () => {
     if (!newIngredientName.trim()) {
-      Alert.alert('Erreur', 'Veuillez entrer un nom d\'ingrédient');
+      Alert.alert(t('common.error'), t('mealPlan.ingredientRequired'));
       return;
     }
 
@@ -135,12 +135,12 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
 
   const handleDeleteIngredient = (id: string) => {
     Alert.alert(
-      'Supprimer l\'ingrédient',
-      'Êtes-vous sûr ?',
+      t('mealPlan.deleteIngredient'),
+      t('mealPlan.confirmDelete'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
             deleteIngredient(id);
@@ -183,7 +183,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
   const handlePickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission refusée', 'Nous avons besoin de la permission pour accéder à vos photos');
+      Alert.alert(t('mealPlan.permissionDenied'), t('mealPlan.photoPermission'));
       return;
     }
 
@@ -210,7 +210,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
   const handleTakePhoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission refusée', 'Nous avons besoin de la permission pour accéder à la caméra');
+      Alert.alert(t('mealPlan.permissionDenied'), t('mealPlan.cameraPermission'));
       return;
     }
 
@@ -235,12 +235,12 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
 
   const handleDeletePhoto = (id: string) => {
     Alert.alert(
-      'Supprimer la photo',
-      'Êtes-vous sûr ?',
+      t('mealPlan.deletePhoto'),
+      t('mealPlan.confirmDelete'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
             deleteMealPhoto(id);
@@ -292,7 +292,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
             onPress={() => setActiveTab('info')}
           >
             <Ionicons name="information-circle" size={20} color={activeTab === 'info' ? theme.primary : theme.textSecondary} />
-            <Text style={[dynamicStyles.tabText, activeTab === 'info' && dynamicStyles.tabTextActive]}>Info</Text>
+            <Text style={[dynamicStyles.tabText, activeTab === 'info' && dynamicStyles.tabTextActive]}>{t('common.info')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[dynamicStyles.tab, activeTab === 'ingredients' && dynamicStyles.tabActive]}
@@ -300,7 +300,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           >
             <Ionicons name="nutrition" size={20} color={activeTab === 'ingredients' ? theme.primary : theme.textSecondary} />
             <Text style={[dynamicStyles.tabText, activeTab === 'ingredients' && dynamicStyles.tabTextActive]}>
-              Ingrédients ({ingredients.length})
+              {t('mealPlan.ingredients')} ({ingredients.length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -309,7 +309,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           >
             <Ionicons name="list" size={20} color={activeTab === 'steps' ? theme.primary : theme.textSecondary} />
             <Text style={[dynamicStyles.tabText, activeTab === 'steps' && dynamicStyles.tabTextActive]}>
-              Étapes ({steps.length})
+              {t('mealPlan.steps')} ({steps.length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -318,7 +318,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           >
             <Ionicons name="camera" size={20} color={activeTab === 'photos' ? theme.primary : theme.textSecondary} />
             <Text style={[dynamicStyles.tabText, activeTab === 'photos' && dynamicStyles.tabTextActive]}>
-              Photos ({photos.length})
+              {t('mealPlan.photos')} ({photos.length})
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -326,7 +326,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
             onPress={() => setActiveTab('tags')}
           >
             <Ionicons name="pricetag" size={20} color={activeTab === 'tags' ? theme.primary : theme.textSecondary} />
-            <Text style={[dynamicStyles.tabText, activeTab === 'tags' && dynamicStyles.tabTextActive]}>Tags</Text>
+            <Text style={[dynamicStyles.tabText, activeTab === 'tags' && dynamicStyles.tabTextActive]}>{t('mealPlan.tags')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -335,7 +335,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           {/* INFO TAB */}
           {activeTab === 'info' && (
             <View style={dynamicStyles.section}>
-              <Text style={dynamicStyles.sectionTitle}>Informations générales</Text>
+              <Text style={dynamicStyles.sectionTitle}>{t('mealPlan.generalInfo')}</Text>
               {mealTemplate.description && (
                 <View style={dynamicStyles.infoRow}>
                   <Ionicons name="document-text" size={20} color={theme.textSecondary} />
@@ -351,7 +351,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
               {mealTemplate.prepTime && (
                 <View style={dynamicStyles.infoRow}>
                   <Text style={dynamicStyles.infoIcon}>⏱️</Text>
-                  <Text style={dynamicStyles.infoText}>{mealTemplate.prepTime} minutes de préparation</Text>
+                  <Text style={dynamicStyles.infoText}>{mealTemplate.prepTime} {t('mealPlan.prepMinutes')}</Text>
                 </View>
               )}
             </View>
@@ -360,7 +360,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           {/* INGREDIENTS TAB */}
           {activeTab === 'ingredients' && (
             <View style={dynamicStyles.section}>
-              <Text style={dynamicStyles.sectionTitle}>Liste des ingrédients</Text>
+              <Text style={dynamicStyles.sectionTitle}>{t('mealPlan.ingredientList')}</Text>
               {ingredients.map((ingredient) => (
                 <View key={ingredient.id} style={dynamicStyles.ingredientCard}>
                   <View style={dynamicStyles.ingredientInfo}>
@@ -383,7 +383,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
                     <Ionicons name="nutrition-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                     <TextInput
                       style={dynamicStyles.inputField}
-                      placeholder="Nom de l'ingrédient *"
+                      placeholder={t('mealPlan.ingredientName')}
                       placeholderTextColor={theme.textSecondary}
                       value={newIngredientName}
                       onChangeText={setNewIngredientName}
@@ -394,7 +394,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
                       <Ionicons name="calculator-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                       <TextInput
                         style={dynamicStyles.inputField}
-                        placeholder="Quantité"
+                        placeholder={t('mealPlan.quantity')}
                         placeholderTextColor={theme.textSecondary}
                         value={newIngredientQuantity}
                         onChangeText={setNewIngredientQuantity}
@@ -404,7 +404,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
                       <Ionicons name="scale-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                       <TextInput
                         style={dynamicStyles.inputField}
-                        placeholder="Unité (g, ml...)"
+                        placeholder={t('mealPlan.unitExample')}
                         placeholderTextColor={theme.textSecondary}
                         value={newIngredientUnit}
                         onChangeText={setNewIngredientUnit}
@@ -421,13 +421,13 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
                         setNewIngredientUnit('');
                       }}
                     >
-                      <Text style={dynamicStyles.buttonSecondaryText}>Annuler</Text>
+                      <Text style={dynamicStyles.buttonSecondaryText}>{t('common.cancel')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[dynamicStyles.button, dynamicStyles.buttonPrimary]}
                       onPress={handleAddIngredient}
                     >
-                      <Text style={dynamicStyles.buttonPrimaryText}>Ajouter</Text>
+                      <Text style={dynamicStyles.buttonPrimaryText}>{t('common.add')}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -437,7 +437,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
                   onPress={() => setShowIngredientForm(true)}
                 >
                   <Ionicons name="add-circle" size={20} color={theme.primary} />
-                  <Text style={dynamicStyles.addButtonText}>Ajouter un ingrédient</Text>
+                  <Text style={dynamicStyles.addButtonText}>{t('mealPlan.addIngredient')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -446,7 +446,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           {/* STEPS TAB */}
           {activeTab === 'steps' && (
             <View style={dynamicStyles.section}>
-              <Text style={dynamicStyles.sectionTitle}>Étapes de préparation</Text>
+              <Text style={dynamicStyles.sectionTitle}>{t('mealPlan.prepSteps')}</Text>
               {steps.map((step, index) => (
                 <View key={index} style={dynamicStyles.stepCard}>
                   <View style={dynamicStyles.stepNumber}>
@@ -474,7 +474,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
                   <Ionicons name="list-outline" size={20} color={theme.textSecondary} style={[dynamicStyles.inputIcon, { marginTop: 12 }]} />
                   <TextInput
                     style={[dynamicStyles.inputField, dynamicStyles.textArea]}
-                    placeholder={editingStepIndex !== null ? "Modifier l'étape" : "Nouvelle étape"}
+                    placeholder={editingStepIndex !== null ? t('mealPlan.editStep') : t('mealPlan.newStep')}
                     placeholderTextColor={theme.textSecondary}
                     value={newStep}
                     onChangeText={setNewStep}
@@ -491,14 +491,14 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
                         setEditingStepIndex(null);
                       }}
                     >
-                      <Text style={dynamicStyles.buttonSecondaryText}>Annuler</Text>
+                      <Text style={dynamicStyles.buttonSecondaryText}>{t('common.cancel')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[dynamicStyles.button, dynamicStyles.buttonPrimary]}
                       onPress={handleAddStep}
                     >
                       <Text style={dynamicStyles.buttonPrimaryText}>
-                        {editingStepIndex !== null ? 'Modifier' : 'Ajouter'}
+                        {t(editingStepIndex !== null ? 'common.edit' : 'common.add')}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -510,21 +510,21 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           {/* PHOTOS TAB */}
           {activeTab === 'photos' && (
             <View style={dynamicStyles.section}>
-              <Text style={dynamicStyles.sectionTitle}>Photos du repas</Text>
+              <Text style={dynamicStyles.sectionTitle}>{t('mealPlan.mealPhotos')}</Text>
               <View style={dynamicStyles.photoButtons}>
                 <TouchableOpacity
                   style={[dynamicStyles.button, dynamicStyles.buttonPrimary, { flex: 1 }]}
                   onPress={handleTakePhoto}
                 >
                   <Ionicons name="camera" size={20} color="#FFF" />
-                  <Text style={dynamicStyles.buttonPrimaryText}>Prendre une photo</Text>
+                  <Text style={dynamicStyles.buttonPrimaryText}>{t('mealPlan.takePhoto')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[dynamicStyles.button, dynamicStyles.buttonSecondary, { flex: 1 }]}
                   onPress={handlePickImage}
                 >
                   <Ionicons name="images" size={20} color={theme.text} />
-                  <Text style={dynamicStyles.buttonSecondaryText}>Galerie</Text>
+                  <Text style={dynamicStyles.buttonSecondaryText}>{t('mealPlan.gallery')}</Text>
                 </TouchableOpacity>
               </View>
 
@@ -545,8 +545,8 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
               {photos.length === 0 && (
                 <View style={dynamicStyles.emptyState}>
                   <Ionicons name="camera-outline" size={48} color={theme.textSecondary} />
-                  <Text style={dynamicStyles.emptyText}>Aucune photo</Text>
-                  <Text style={dynamicStyles.emptySubtext}>Ajoutez des photos de votre repas !</Text>
+                  <Text style={dynamicStyles.emptyText}>{t('mealPlan.noPhotos')}</Text>
+                  <Text style={dynamicStyles.emptySubtext}>{t('mealPlan.addPhotoPrompt')}</Text>
                 </View>
               )}
             </View>
@@ -555,7 +555,7 @@ export const MealDetailsModal: React.FC<MealDetailsModalProps> = ({
           {/* TAGS TAB */}
           {activeTab === 'tags' && (
             <View style={dynamicStyles.section}>
-              <Text style={dynamicStyles.sectionTitle}>Tags et catégories</Text>
+              <Text style={dynamicStyles.sectionTitle}>{t('mealPlan.tagsAndCategories')}</Text>
               <View style={dynamicStyles.tagsContainer}>
                 {allTags.map((tag) => {
                   const isSelected = selectedTags.some(t => t.id === tag.id);

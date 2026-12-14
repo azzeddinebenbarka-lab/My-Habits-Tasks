@@ -240,7 +240,7 @@ export default function EditHabitScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()} disabled={saving}>
           <Text style={dynamicStyles.cancelButton}>{t('common.cancel')}</Text>
         </TouchableOpacity>
-        <Text style={dynamicStyles.headerTitle}>Modifier l'habitude</Text>
+        <Text style={dynamicStyles.headerTitle}>{t('habits.editHabit')}</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ busy: saving, disabled: saving }}
           onPress={handleSave} disabled={saving}>
           <Text style={dynamicStyles.addButton}>{t('common.save')}</Text>

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -22,6 +23,7 @@ interface NutritionStatsProps {
 
 export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate }) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const [weeklyStats, setWeeklyStats] = useState<any>(null);
   const [statsByMealType, setStatsByMealType] = useState<any[]>([]);
   const [popularMeals, setPopularMeals] = useState<any[]>([]);
@@ -42,10 +44,10 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
   };
 
   const mealTypeLabels: Record<string, { label: string; icon: string; color: string }> = {
-    breakfast: { label: 'Petit-déjeuner', icon: '🌅', color: '#FF9800' },
-    lunch: { label: 'Déjeuner', icon: '🍽️', color: '#4CAF50' },
-    dinner: { label: 'Dîner', icon: '🌙', color: '#2196F3' },
-    snack: { label: 'Collation', icon: '🍎', color: '#9C27B0' },
+    breakfast: { label: t('mealPlan.breakfast'), icon: '🌅', color: '#FF9800' },
+    lunch: { label: t('mealPlan.lunch'), icon: '🍽️', color: '#4CAF50' },
+    dinner: { label: t('mealPlan.dinner'), icon: '🌙', color: '#2196F3' },
+    snack: { label: t('mealPlan.snack'), icon: '🍎', color: '#9C27B0' },
   };
 
   const dynamicStyles = styles(theme);
@@ -57,16 +59,16 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
     <ScrollView style={dynamicStyles.container} showsVerticalScrollIndicator={false}>
       {/* Weekly Overview */}
       <View style={dynamicStyles.section}>
-        <Text style={dynamicStyles.sectionTitle}>🗓️ Vue hebdomadaire</Text>
+        <Text style={dynamicStyles.sectionTitle}>{t('nutrition.weeklyOverview')}</Text>
         <View style={dynamicStyles.statsGrid}>
           <View style={dynamicStyles.statCard}>
             <View style={[dynamicStyles.statIcon, { backgroundColor: '#FF9800' + '20' }]}>
               <Text style={dynamicStyles.statEmoji}>🔥</Text>
             </View>
             <Text style={dynamicStyles.statValue}>
-              {weeklyStats?.total_calories ? Math.round(weeklyStats.total_calories).toLocaleString() : 0}
+              {weeklyStats?.total_calories ? Math.round(weeklyStats.total_calories).toLocaleString(t('common.locale')) : 0}
             </Text>
-            <Text style={dynamicStyles.statLabel}>kcal totales</Text>
+            <Text style={dynamicStyles.statLabel}>{t('nutrition.totalCalories')}</Text>
           </View>
 
           <View style={dynamicStyles.statCard}>
@@ -76,7 +78,7 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
             <Text style={dynamicStyles.statValue}>
               {weeklyStats?.total_prep_time ? Math.round(weeklyStats.total_prep_time) : 0}
             </Text>
-            <Text style={dynamicStyles.statLabel}>min préparation</Text>
+            <Text style={dynamicStyles.statLabel}>{t('nutrition.prepTime')}</Text>
           </View>
 
           <View style={dynamicStyles.statCard}>
@@ -86,7 +88,7 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
             <Text style={dynamicStyles.statValue}>
               {weeklyStats?.meal_count || 0}
             </Text>
-            <Text style={dynamicStyles.statLabel}>repas planifiés</Text>
+            <Text style={dynamicStyles.statLabel}>{t('nutrition.plannedMeals')}</Text>
           </View>
 
           <View style={dynamicStyles.statCard}>
@@ -96,14 +98,14 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
             <Text style={dynamicStyles.statValue}>
               {weeklyStats?.avg_calories ? Math.round(weeklyStats.avg_calories) : 0}
             </Text>
-            <Text style={dynamicStyles.statLabel}>kcal moyenne</Text>
+            <Text style={dynamicStyles.statLabel}>{t('nutrition.averageCalories')}</Text>
           </View>
         </View>
       </View>
 
       {/* Calories by Meal Type */}
       <View style={dynamicStyles.section}>
-        <Text style={dynamicStyles.sectionTitle}>📊 Répartition par type de repas</Text>
+        <Text style={dynamicStyles.sectionTitle}>{t('nutrition.breakdown')}</Text>
         {statsByMealType.length > 0 ? (
           statsByMealType.map((stat) => {
             const mealInfo = mealTypeLabels[stat.meal_type] || { label: stat.meal_type, icon: '🍴', color: '#999' };
@@ -131,7 +133,7 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
                 
                 <View style={dynamicStyles.mealTypeStats}>
                   <Text style={dynamicStyles.mealTypeCal}>
-                    🔥 {Math.round(stat.total_calories).toLocaleString()} kcal
+                    🔥 {Math.round(stat.total_calories).toLocaleString(t('common.locale'))} kcal
                   </Text>
                 </View>
               </View>
@@ -140,15 +142,15 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
         ) : (
           <View style={dynamicStyles.emptyState}>
             <Ionicons name="bar-chart-outline" size={48} color={theme.textSecondary} />
-            <Text style={dynamicStyles.emptyText}>Aucune donnée cette semaine</Text>
-            <Text style={dynamicStyles.emptySubtext}>Planifiez des repas pour voir les statistiques</Text>
+            <Text style={dynamicStyles.emptyText}>{t('nutrition.noData')}</Text>
+            <Text style={dynamicStyles.emptySubtext}>{t('nutrition.planForStats')}</Text>
           </View>
         )}
       </View>
 
       {/* Popular Meals */}
       <View style={dynamicStyles.section}>
-        <Text style={dynamicStyles.sectionTitle}>⭐ Vos repas favoris</Text>
+        <Text style={dynamicStyles.sectionTitle}>{t('nutrition.favorites')}</Text>
         {popularMeals.length > 0 ? (
           popularMeals.map((meal, index) => (
             <View key={meal.id} style={dynamicStyles.popularMealCard}>
@@ -158,7 +160,7 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
               <View style={dynamicStyles.popularMealInfo}>
                 <Text style={dynamicStyles.popularMealName}>{meal.name}</Text>
                 <Text style={dynamicStyles.popularMealCount}>
-                  Utilisé {meal.usage_count} fois
+                  {t('nutrition.timesUsed', { count: meal.usage_count })}
                 </Text>
               </View>
               {meal.calories && (
@@ -171,21 +173,21 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
         ) : (
           <View style={dynamicStyles.emptyState}>
             <Ionicons name="trending-up-outline" size={48} color={theme.textSecondary} />
-            <Text style={dynamicStyles.emptyText}>Aucun favori pour le moment</Text>
-            <Text style={dynamicStyles.emptySubtext}>Commencez à planifier vos repas !</Text>
+            <Text style={dynamicStyles.emptyText}>{t('nutrition.noFavorites')}</Text>
+            <Text style={dynamicStyles.emptySubtext}>{t('nutrition.startPlanning')}</Text>
           </View>
         )}
       </View>
 
       {/* Health Tips */}
       <View style={dynamicStyles.section}>
-        <Text style={dynamicStyles.sectionTitle}>💡 Conseils santé</Text>
+        <Text style={dynamicStyles.sectionTitle}>{t('nutrition.healthTips')}</Text>
         <View style={dynamicStyles.tipCard}>
           <Ionicons name="water" size={24} color="#2196F3" />
           <View style={dynamicStyles.tipContent}>
-            <Text style={dynamicStyles.tipTitle}>Hydratation</Text>
+            <Text style={dynamicStyles.tipTitle}>{t('nutrition.hydration')}</Text>
             <Text style={dynamicStyles.tipText}>
-              N'oubliez pas de boire au moins 1.5L d'eau par jour
+              {t('nutrition.hydrationTip')}
             </Text>
           </View>
         </View>
@@ -193,9 +195,9 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
         <View style={dynamicStyles.tipCard}>
           <Ionicons name="fitness" size={24} color="#4CAF50" />
           <View style={dynamicStyles.tipContent}>
-            <Text style={dynamicStyles.tipTitle}>Équilibre</Text>
+            <Text style={dynamicStyles.tipTitle}>{t('nutrition.balance')}</Text>
             <Text style={dynamicStyles.tipText}>
-              Variez vos repas pour obtenir tous les nutriments essentiels
+              {t('nutrition.balanceTip')}
             </Text>
           </View>
         </View>
@@ -203,9 +205,9 @@ export const NutritionStats: React.FC<NutritionStatsProps> = ({ weekStartDate })
         <View style={dynamicStyles.tipCard}>
           <Ionicons name="time" size={24} color="#FF9800" />
           <View style={dynamicStyles.tipContent}>
-            <Text style={dynamicStyles.tipTitle}>Régularité</Text>
+            <Text style={dynamicStyles.tipTitle}>{t('nutrition.regularity')}</Text>
             <Text style={dynamicStyles.tipText}>
-              Mangez à des heures régulières pour un meilleur métabolisme
+              {t('nutrition.regularityTip')}
             </Text>
           </View>
         </View>

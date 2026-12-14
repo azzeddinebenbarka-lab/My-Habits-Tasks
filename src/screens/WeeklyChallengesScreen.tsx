@@ -117,12 +117,12 @@ export default function WeeklyChallengesScreen() {
 
   const handleDeleteChallenge = (weekNumber: number) => {
     Alert.alert(
-      'Supprimer le défi',
-      'Voulez-vous supprimer ce défi personnalisé ?',
+      t('weeklyChallenges.deleteChallenge'),
+      t('weeklyChallenges.confirmDeleteChallenge'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: async () => {
             const updated = customChallenges.filter(c => c.weekNumber !== weekNumber);
@@ -455,7 +455,7 @@ export default function WeeklyChallengesScreen() {
         <View style={dynamicStyles.modalOverlay}>
           <View style={dynamicStyles.modalContainer}>
             <Text style={dynamicStyles.modalTitle}>
-              {editingChallenge ? 'Modifier le défi' : 'Ajouter un défi'}
+              {t(editingChallenge ? 'weeklyChallenges.editChallenge' : 'weeklyChallenges.addChallenge')}
             </Text>
 
             <View style={dynamicStyles.formGroup}>
@@ -464,7 +464,7 @@ export default function WeeklyChallengesScreen() {
                 style={dynamicStyles.input}
                 value={formWeek}
                 onChangeText={setFormWeek}
-                placeholder="Ex: 1"
+                placeholder={t('weeklyChallenges.weekExample')}
                 keyboardType="number-pad"
                 placeholderTextColor={theme.textSecondary}
                 editable={!editingChallenge}
@@ -472,7 +472,7 @@ export default function WeeklyChallengesScreen() {
             </View>
 
             <View style={dynamicStyles.formGroup}>
-              <Text style={dynamicStyles.label}>Texte en Arabe</Text>
+              <Text style={dynamicStyles.label}>{t('weeklyChallenges.arabicText')}</Text>
               <TextInput
                 style={dynamicStyles.input}
                 value={formArabic}
@@ -483,23 +483,23 @@ export default function WeeklyChallengesScreen() {
             </View>
 
             <View style={dynamicStyles.formGroup}>
-              <Text style={dynamicStyles.label}>Texte (FR/EN)</Text>
+              <Text style={dynamicStyles.label}>{t('weeklyChallenges.translationText')}</Text>
               <TextInput
                 style={dynamicStyles.input}
                 value={formText}
                 onChangeText={setFormText}
-                placeholder="Texte du défi"
+                placeholder={t('weeklyChallenges.challengeText')}
                 placeholderTextColor={theme.textSecondary}
               />
             </View>
 
             <View style={dynamicStyles.formGroup}>
-              <Text style={dynamicStyles.label}>Catégorie (optionnel)</Text>
+              <Text style={dynamicStyles.label}>{t('shopping.categoryOptional')}</Text>
               <TextInput
                 style={dynamicStyles.input}
                 value={formCategory}
                 onChangeText={setFormCategory}
-                placeholder="Ex: 🌱 Santé"
+                placeholder={t('weeklyChallenges.categoryExample')}
                 placeholderTextColor={theme.textSecondary}
               />
             </View>
@@ -509,14 +509,14 @@ export default function WeeklyChallengesScreen() {
                 style={[dynamicStyles.modalButton, dynamicStyles.cancelButton]}
                 onPress={() => setShowAddModal(false)}
               >
-                <Text style={dynamicStyles.buttonText}>Annuler</Text>
+                <Text style={dynamicStyles.buttonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[dynamicStyles.modalButton, dynamicStyles.saveButton]}
                 onPress={handleSaveChallenge}
               >
                 <Text style={dynamicStyles.buttonText}>
-                  {editingChallenge ? 'Modifier' : 'Ajouter'}
+                {t(editingChallenge ? 'common.edit' : 'common.add')}
                 </Text>
               </TouchableOpacity>
             </View>

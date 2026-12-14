@@ -207,7 +207,7 @@ export default function HabitDetailsScreen() {
             <Text style={dynamicStyles.habitEmoji}>{habit.emoji}</Text>
           </View>
           <Text style={dynamicStyles.habitTitle}>{habit.title}</Text>
-          <Text style={dynamicStyles.habitDate}>{t('habits.created')}: {new Date(habit.start_date).toLocaleDateString()}</Text>
+          <Text style={dynamicStyles.habitDate}>{t('habits.created')}: {new Date(habit.start_date + 'T12:00:00').toLocaleDateString(language)}</Text>
         </View>
 
         {/* Stats */}

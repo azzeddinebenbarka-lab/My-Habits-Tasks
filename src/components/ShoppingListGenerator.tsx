@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -26,6 +27,7 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
   onClose,
 }) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const [ingredients, setIngredients] = useState<ReturnType<typeof getShoppingListFromWeeklyMeals>>([]);
   const [checkedItems, setCheckedItems] = useState<Set<string>>(new Set());
 
@@ -61,9 +63,9 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
 
     if (!list) return;
     try {
-      await Share.share({ title: 'Liste de courses', message: list });
+      await Share.share({ title: t('mealPlan.shoppingList'), message: list });
     } catch {
-      Alert.alert('Liste de courses', 'Impossible d’ouvrir le partage.');
+      Alert.alert(t('mealPlan.shoppingList'), t('shopping.shareError'));
     }
   };
 
@@ -80,14 +82,14 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
         <View style={dynamicStyles.modalContainer}>
           {/* Header */}
           <View style={dynamicStyles.header}>
-            <Text style={dynamicStyles.title}>🛒 Liste de courses</Text>
+            <Text style={dynamicStyles.title}>{t('shopping.title')}</Text>
             <TouchableOpacity onPress={onClose}>
               <Ionicons name="close" size={24} color={theme.text} />
             </TouchableOpacity>
           </View>
 
           <Text style={dynamicStyles.subtitle}>
-            Générée depuis vos repas de la semaine
+            {t('mealPlan.shoppingGenerated')}
           </Text>
 
           {/* Ingredients List */}
@@ -131,9 +133,9 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
             ) : (
               <View style={dynamicStyles.emptyState}>
                 <Ionicons name="cart-outline" size={64} color={theme.textSecondary} />
-                <Text style={dynamicStyles.emptyText}>Liste vide</Text>
+                <Text style={dynamicStyles.emptyText}>{t('shopping.empty')}</Text>
                 <Text style={dynamicStyles.emptySubtext}>
-                  Planifiez des repas avec des ingrédients pour générer votre liste
+                  {t('mealPlan.shoppingEmptyHint')}
                 </Text>
               </View>
             )}
@@ -145,7 +147,7 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
               <View style={dynamicStyles.progress}>
                 <Ionicons name="checkmark-circle" size={20} color={theme.primary} />
                 <Text style={dynamicStyles.progressText}>
-                  {checkedItems.size} / {ingredients.length} articles cochés
+                  {t('mealPlan.shoppingChecked', { done: checkedItems.size, total: ingredients.length })}
                 </Text>
               </View>
               <TouchableOpacity
@@ -153,7 +155,7 @@ export const ShoppingListGenerator: React.FC<ShoppingListGeneratorProps> = ({
                 onPress={handleShare}
               >
                 <Ionicons name="share-outline" size={20} color="#FFF" />
-                <Text style={dynamicStyles.shareButtonText}>Partager</Text>
+                <Text style={dynamicStyles.shareButtonText}>{t('shopping.share')}</Text>
               </TouchableOpacity>
             </View>
           )}

@@ -1,3 +1,4 @@
+import { useTranslation } from '../i18n';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
@@ -32,6 +33,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function NavigationContent() {
   useNotificationHandler();
+  const { t } = useTranslation();
   
   return (
     <Stack.Navigator
@@ -55,8 +57,8 @@ function NavigationContent() {
         name="HabitDetails"
         component={HabitDetailsScreen}
         options={{
-          title: 'Habit Details',
-          headerBackTitle: 'Back',
+          title: t('habits.habitDetails'),
+          headerBackTitle: t('common.back'),
         }}
       />
       <Stack.Screen
@@ -108,8 +110,8 @@ function NavigationContent() {
         name="Settings"
         component={SettingsScreen}
         options={{
-          title: 'Settings',
-          headerBackTitle: 'Back',
+          title: t('settings.title'),
+          headerBackTitle: t('common.back'),
         }}
       />
       <Stack.Screen

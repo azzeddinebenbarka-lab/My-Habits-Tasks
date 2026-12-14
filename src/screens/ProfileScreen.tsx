@@ -114,7 +114,7 @@ export default function ProfileScreen() {
       if (status !== 'granted') {
         Alert.alert(
           t('profile.error'),
-          'Nous avons besoin de la permission pour accéder à vos photos'
+          t('mealPlan.photoPermission')
         );
         return;
       }
@@ -138,7 +138,7 @@ export default function ProfileScreen() {
       }
     } catch (error) {
       console.error('Error picking image:', error);
-      Alert.alert(t('profile.error'), 'Erreur lors de la sélection de l\'image');
+      Alert.alert(t('profile.error'), t('profile.avatarError'));
     }
   };
 

@@ -10,6 +10,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { RootStackParamList } from '../navigation/types';
 import * as ShoppingDB from '../services/shoppingDatabase';
 import { importList } from '../services/exportService';
+import { shoppingTemplateLabel } from '../i18n/defaultLabels';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -88,7 +89,7 @@ export default function ShoppingListScreen() {
               await loadLists();
             } catch (error) {
               console.error('Error deleting list:', error);
-              Alert.alert(t('common.error'), 'Failed to delete list');
+              Alert.alert(t('common.error'), t('shopping.deleteListError'));
             }
           },
         },
@@ -153,7 +154,7 @@ export default function ShoppingListScreen() {
               Alert.alert(t('common.success'), t('shopping.resetSuccess'));
             } catch (error) {
               console.error('Error resetting lists:', error);
-              Alert.alert(t('common.error'), 'Failed to reset lists');
+              Alert.alert(t('common.error'), t('shopping.resetListsError'));
             }
           },
         },
@@ -277,7 +278,7 @@ export default function ShoppingListScreen() {
                 <TouchableOpacity key={template.id} accessibilityRole="button" style={dynamicStyles.templateRow}
                   onPress={() => void useTemplate(template.id)}>
                   <Text style={dynamicStyles.templateRowIcon}>{template.icon}</Text>
-                  <Text style={dynamicStyles.templateRowName}>{template.name}</Text>
+                  <Text style={dynamicStyles.templateRowName}>{shoppingTemplateLabel(template)}</Text>
                   <Text style={dynamicStyles.templateRowCount}>{template.itemsCount}</Text>
                   <Ionicons name="chevron-forward" size={18} color={theme.primary} />
                 </TouchableOpacity>

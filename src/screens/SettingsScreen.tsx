@@ -15,9 +15,9 @@ import { diagnoseNotifications, createTestNotification, guideExactAlarmSetup } f
 import { authService } from '../services/authService';
 import { exportAllData, importData, createAutoBackup, getBackupFiles, importFromBackup, deleteBackupFile } from '../services/exportService';
 
-const formatBackupName = (fileName: string): string => {
+const formatBackupName = (fileName: string, locale: string): string => {
   const name = fileName.replace(/^(auto_backup_|shopping_backup_)/, '').replace(/\.json$/, '');
-  return fileName.startsWith('auto_backup_') ? new Date(Number(name)).toLocaleString() : name;
+  return fileName.startsWith('auto_backup_') ? new Date(Number(name)).toLocaleString(locale) : name;
 };
 
 export default function SettingsScreen() {
@@ -263,8 +263,10 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleLanguageChange = (lang: 'fr' | 'en') => {
-    setLanguage(lang);
+  const handleLanguageChange = async (lang: 'fr' | 'en') => {
+    if (lang === language) return;
+    await setLanguage(lang);
+    await refreshRestoredReminders();
   };
 
   const updateNotifications = async (enabled: boolean) => {
@@ -314,38 +316,26 @@ export default function SettingsScreen() {
 
   const handleDiagnoseNotifications = async () => {
     Alert.alert(
-      '🔍 Diagnostic des notifications',
-      'Le diagnostic va:\n\n' +
-      '1. Vérifier les permissions\n' +
-      '2. Lister les notifications programmées\n' +
-      '3. Créer des notifications de test\n\n' +
-      'IMPORTANT (Android 12+):\n' +
-      'Vous devez activer "Alarmes et rappels"\n' +
-      'dans les paramètres Android!\n\n' +
-      'Vérifiez les logs dans Metro Bundler.',
+      t('settings.diagnoseNotifications'),
+      t('settings.diagnosticsIntro'),
       [
         {
-          text: 'Paramètres Android',
+          text: t('settings.androidSettings'),
           onPress: () => guideExactAlarmSetup(),
         },
         {
-          text: 'Lancer le diagnostic',
+          text: t('settings.runDiagnostics'),
           onPress: async () => {
             const result = await diagnoseNotifications();
             await checkNotificationStatus(); // Rafraîchir le compteur
             
             Alert.alert(
-              '✅ Diagnostic terminé',
-              `Permissions: ${result.permissionStatus}\n` +
-              `Notifications avant: ${result.scheduledCount}\n` +
-              `Notifications après: ${result.scheduledAfterTest}\n\n` +
-              'Vous devriez recevoir:\n' +
-              '• Test dans 5 secondes\n' +
-              '• Test dans 30 secondes\n' +
-              '• Test récurrent quotidien\n\n' +
-              'Si rien n\'arrive:\n' +
-              '→ Vérifiez "Alarmes et rappels" dans paramètres Android\n\n' +
-              'Logs détaillés dans Metro Bundler.'
+              t('settings.diagnosticsDone'),
+              t('settings.diagnosticsResult', {
+                status: t(`notifications.permission_${result.permissionStatus}`),
+                before: result.scheduledCount,
+                after: result.scheduledAfterTest,
+              })
             );
           },
         },
@@ -355,22 +345,22 @@ export default function SettingsScreen() {
 
   const handleCreateTestNotification = async () => {
     Alert.alert(
-      '🧪 Notification de test',
-      'Choisissez le type de test:',
+      t('settings.testNotification'),
+      t('settings.chooseTest'),
       [
         {
-          text: 'Annuler',
+          text: t('common.cancel'),
           style: 'cancel',
         },
         {
-          text: 'Immédiat (10 sec)',
+          text: t('settings.testImmediate'),
           onPress: async () => {
             try {
               // Test ultra simple avec timeInterval
               const id = await Notifications.scheduleNotificationAsync({
                 content: {
-                  title: '⚡ Test Immédiat',
-                  body: 'Cette notification devrait arriver dans 10 secondes',
+                  title: t('settings.testImmediateTitle'),
+                  body: t('settings.testImmediateBody'),
                   sound: true,
                 },
                 trigger: {
@@ -383,12 +373,12 @@ export default function SettingsScreen() {
               console.log('🧪 Test notification créée:', id);
               
               Alert.alert(
-                '✅ Créée!',
-                `Notification programmée pour dans 10 secondes.\n\nID: ${id}\n\nRestez sur l'écran d'accueil pour voir la notification arriver.`
+                t('common.success'),
+                t('settings.testScheduled', { id })
               );
             } catch (error) {
               console.error('Erreur test:', error);
-              Alert.alert('❌ Erreur', String(error));
+              Alert.alert(t('common.error'), String(error));
             }
           },
         },
@@ -397,7 +387,7 @@ export default function SettingsScreen() {
           onPress: async () => {
             await createTestNotification(1);
             await checkNotificationStatus();
-            Alert.alert('✅ Créée', 'Notification programmée dans 1 minute');
+            Alert.alert(t('common.success'), t('settings.testInOneMinute'));
           },
         },
         {
@@ -405,7 +395,7 @@ export default function SettingsScreen() {
           onPress: async () => {
             await createTestNotification(2);
             await checkNotificationStatus();
-            Alert.alert('✅ Créée', 'Notification programmée dans 2 minutes');
+            Alert.alert(t('common.success'), t('settings.testInTwoMinutes'));
           },
         },
       ]
@@ -470,7 +460,7 @@ export default function SettingsScreen() {
       } else {
         Alert.alert(
           t('common.info'),
-          'OTA updates are only available in production builds.'
+          t('settings.otaUnavailable')
         );
       }
     } catch (error) {
@@ -561,7 +551,7 @@ export default function SettingsScreen() {
           </View>
         )}
         <View style={dynamicStyles.section}>
-          <Text style={dynamicStyles.sectionTitle}>{t('settings.language')} / Langue</Text>
+          <Text style={dynamicStyles.sectionTitle}>{t('settings.language')}</Text>
           
           <TouchableOpacity
             style={[dynamicStyles.languageOption, language === 'fr' && dynamicStyles.languageOptionActive]}
@@ -715,7 +705,7 @@ export default function SettingsScreen() {
           >
             <Ionicons name="bug" size={20} color={theme.warning} />
             <Text style={[dynamicStyles.testButtonText, { color: theme.warning }]}>
-              🔍 Diagnostic complet
+              {t('settings.fullDiagnostics')}
             </Text>
           </TouchableOpacity>
 
@@ -725,7 +715,7 @@ export default function SettingsScreen() {
           >
             <Ionicons name="time" size={20} color={theme.success} />
             <Text style={[dynamicStyles.testButtonText, { color: theme.success }]}>
-              🧪 Test dans X minutes
+              {t('settings.scheduleTest')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -752,7 +742,7 @@ export default function SettingsScreen() {
                 {t('settings.availableBackups')}
               </Text>
               {backupFiles.map(fileName => {
-                const timestamp = formatBackupName(fileName);
+                const timestamp = formatBackupName(fileName, t('common.locale'));
 
                 return (
                   <View key={fileName} style={dynamicStyles.backupItem}>

@@ -26,6 +26,7 @@ import { localTaskDate } from '../utils/taskSchedule';
 import { notificationService } from '../services/notificationService';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
+import { taskCategoryLabel } from '../i18n/defaultLabels';
 
 type RouteProps = RouteProp<RootStackParamList, 'EditTask'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'EditTask'>;
@@ -212,7 +213,7 @@ export default function EditTaskScreen() {
         <TouchableOpacity disabled={saving} onPress={() => navigation.goBack()}>
           <Text style={dynamicStyles.cancelButton}>{t('common.cancel')}</Text>
         </TouchableOpacity>
-        <Text style={dynamicStyles.headerTitle}>Modifier la tâche</Text>
+        <Text style={dynamicStyles.headerTitle}>{t('tasks.editTask')}</Text>
         <TouchableOpacity onPress={handleSave} disabled={saving}>
           <Text style={dynamicStyles.addButton}>{t('common.save')}</Text>
         </TouchableOpacity>
@@ -309,7 +310,7 @@ export default function EditTaskScreen() {
                     },
                   ]}
                 >
-                  {cat.name}
+                  {taskCategoryLabel(cat)}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -331,20 +332,20 @@ export default function EditTaskScreen() {
         >
           <View style={dynamicStyles.modalOverlay}>
             <View style={dynamicStyles.modalContent}>
-              <Text style={dynamicStyles.modalTitle}>Nouvelle catégorie</Text>
+              <Text style={dynamicStyles.modalTitle}>{t('tasks.newCategory')}</Text>
               
               <View style={dynamicStyles.modalInputContainer}>
                 <Ionicons name="folder-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                 <TextInput
                   style={dynamicStyles.modalInputField}
-                  placeholder="Nom de la catégorie"
+                  placeholder={t('tasks.categoryName')}
                   placeholderTextColor={theme.textSecondary}
                   value={newCategoryName}
                   onChangeText={setNewCategoryName}
                 />
               </View>
 
-              <Text style={dynamicStyles.modalLabel}>Icône</Text>
+              <Text style={dynamicStyles.modalLabel}>{t('habits.icon')}</Text>
               <ScrollView 
                 style={dynamicStyles.iconScrollView}
                 contentContainerStyle={dynamicStyles.iconGrid}
@@ -365,7 +366,7 @@ export default function EditTaskScreen() {
                 ))}
               </ScrollView>
 
-              <Text style={dynamicStyles.modalLabel}>Couleur</Text>
+              <Text style={dynamicStyles.modalLabel}>{t('habits.color')}</Text>
               <View style={dynamicStyles.colorGrid}>
                 {CATEGORY_COLORS.map(color => (
                   <TouchableOpacity

@@ -27,6 +27,7 @@ import { Category } from '../types';
 import { getTaskReminderDate, syncTaskReminder } from '../services/taskReminders';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
+import { taskCategoryLabel } from '../i18n/defaultLabels';
 
 type RouteProps = RouteProp<RootStackParamList, 'NewTask'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'NewTask'>;
@@ -544,7 +545,7 @@ export default function NewTaskScreen() {
                   onPress={() => setSelectedCategory(cat.id)}
                 >
                   <Text style={dynamicStyles.categoryIcon}>{cat.icon}</Text>
-                  <Text style={dynamicStyles.categoryName}>{cat.name}</Text>
+                  <Text style={dynamicStyles.categoryName}>{taskCategoryLabel(cat)}</Text>
                 </TouchableOpacity>
               ))}
               <TouchableOpacity
@@ -678,7 +679,7 @@ export default function NewTaskScreen() {
                         <Text style={{ fontSize: 24 }}>{cat.icon}</Text>
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={dynamicStyles.categoryListName}>{cat.name}</Text>
+                        <Text style={dynamicStyles.categoryListName}>{taskCategoryLabel(cat)}</Text>
                       </View>
                       <TouchableOpacity
                         onPress={() => handleEditCategory(cat)}

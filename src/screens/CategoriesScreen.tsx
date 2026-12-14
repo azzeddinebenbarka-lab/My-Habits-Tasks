@@ -7,6 +7,7 @@ import { typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import * as ShoppingDB from '../services/shoppingDatabase';
+import { shoppingCategoryLabel } from '../i18n/defaultLabels';
 
 const EMOJI_OPTIONS = ['🥬', '🍖', '🥛', '🍞', '🥫', '❄️', '🥤', '🧴', '🧹', '📦', '🍎', '🥕', '🧀', '🥚', '🍗', '🍅', '🌽', '🥔', '🍌', '🥐'];
 const COLOR_OPTIONS = ['#10B981', '#EF4444', '#3B82F6', '#F59E0B', '#8B5CF6', '#06B6D4', '#EC4899', '#14B8A6', '#6B7280', '#64748B'];
@@ -93,7 +94,7 @@ export default function CategoriesScreen() {
   const deleteCategory = (category: ShoppingDB.ShoppingCategory) => {
     Alert.alert(
       t('shopping.deleteCategory'),
-      t('shopping.deleteCategoryMessage', { name: category.name }),
+      t('shopping.deleteCategoryMessage', { name: shoppingCategoryLabel(category) }),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -134,7 +135,7 @@ export default function CategoriesScreen() {
               <View style={[dynamicStyles.categoryIconContainer, { backgroundColor: category.color + '20' }]}>
                 <Text style={dynamicStyles.categoryIcon}>{category.icon}</Text>
               </View>
-              <Text style={dynamicStyles.categoryName}>{category.name}</Text>
+              <Text style={dynamicStyles.categoryName}>{shoppingCategoryLabel(category)}</Text>
             </View>
             <View style={dynamicStyles.categoryActions}>
               <TouchableOpacity
@@ -172,7 +173,7 @@ export default function CategoriesScreen() {
               style={dynamicStyles.input}
               value={categoryName}
               onChangeText={setCategoryName}
-              placeholder="Ex: Fruits & Légumes"
+              placeholder={t('shopping.categoryExample')}
               placeholderTextColor={theme.textSecondary}
               autoFocus
             />

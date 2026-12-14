@@ -68,10 +68,10 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
   const [newMealImage, setNewMealImage] = useState('');
 
   const mealTypeLabels = {
-    breakfast: { label: 'Petit-déjeuner', icon: '🌅' },
-    lunch: { label: 'Déjeuner', icon: '🍽️' },
-    dinner: { label: 'Dîner', icon: '🌙' },
-    snack: { label: 'Collation', icon: '🍎' },
+    breakfast: { label: t('mealPlan.breakfast'), icon: '🌅' },
+    lunch: { label: t('mealPlan.lunch'), icon: '🍽️' },
+    dinner: { label: t('mealPlan.dinner'), icon: '🌙' },
+    snack: { label: t('mealPlan.snack'), icon: '🍎' },
   };
 
   useEffect(() => {
@@ -166,12 +166,12 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
 
   const handleDeleteMealTemplate = (meal: MealTemplate) => {
     Alert.alert(
-      'Supprimer définitivement',
-      `Voulez-vous supprimer "${meal.name}" de votre bibliothèque de repas ?\n\nCette action est irréversible.`,
+      t('mealPlan.deletePermanently'),
+      t('mealPlan.confirmDeleteTemplate', { name: meal.name }),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
             deleteMealTemplate(meal.id);
@@ -209,7 +209,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                 {mealTypeLabels[mealType].icon} {mealTypeLabels[mealType].label}
               </Text>
               <Text style={dynamicStyles.subtitle}>
-                {meals.length} repas disponible{meals.length > 1 ? 's' : ''}
+                {t('mealPlan.mealsAvailable', { count: meals.length })}
               </Text>
             </View>
             <TouchableOpacity
@@ -230,19 +230,19 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
           {showCreateForm ? (
             <ScrollView style={dynamicStyles.createForm}>
               <Text style={dynamicStyles.formTitle}>
-                Nouveau {mealTypeLabels[mealType].label}
+                {t('mealPlan.newMealType', { type: mealTypeLabels[mealType].label })}
               </Text>
               <View style={dynamicStyles.mealTypeIndicator}>
                 <Text style={dynamicStyles.mealTypeIcon}>{mealTypeLabels[mealType].icon}</Text>
                 <Text style={dynamicStyles.mealTypeText}>
-                  Ce repas sera disponible pour les {mealTypeLabels[mealType].label.toLowerCase()}
+                  {t('mealPlan.availableForType', { type: mealTypeLabels[mealType].label })}
                 </Text>
               </View>
               <View style={dynamicStyles.inputContainer}>
                 <Ionicons name="restaurant-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                 <TextInput
                   style={dynamicStyles.inputField}
-                  placeholder="Nom du repas *"
+                  placeholder={t('mealPlan.mealName')}
                   placeholderTextColor={theme.textSecondary}
                   value={newMealName}
                   onChangeText={setNewMealName}
@@ -252,7 +252,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                 <Ionicons name="document-text-outline" size={20} color={theme.textSecondary} style={[dynamicStyles.inputIcon, { marginTop: 16 }]} />
                 <TextInput
                   style={[dynamicStyles.inputField, dynamicStyles.textArea]}
-                  placeholder="Description (optionnel)"
+                  placeholder={t('mealPlan.description')}
                   placeholderTextColor={theme.textSecondary}
                   value={newMealDescription}
                   onChangeText={setNewMealDescription}
@@ -262,7 +262,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
               </View>
               <View style={dynamicStyles.formRow}>
                 <View style={dynamicStyles.formRowItem}>
-                  <Text style={dynamicStyles.formLabel}>🔥 Calories</Text>
+                  <Text style={dynamicStyles.formLabel}>{t('mealPlan.calories')}</Text>
                   <View style={dynamicStyles.inputContainer}>
                     <Ionicons name="flame-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                     <TextInput
@@ -276,7 +276,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                   </View>
                 </View>
                 <View style={dynamicStyles.formRowItem}>
-                  <Text style={dynamicStyles.formLabel}>⏱️ Temps (min)</Text>
+                  <Text style={dynamicStyles.formLabel}>{t('mealPlan.timeMinutes')}</Text>
                   <View style={dynamicStyles.inputContainer}>
                     <Ionicons name="time-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                     <TextInput
@@ -294,7 +294,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                 <Ionicons name="image-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                 <TextInput
                   style={dynamicStyles.inputField}
-                  placeholder="Emoji ou image URL (optionnel) ex: 🍕"
+                  placeholder={t('mealPlan.emojiOrImage')}
                   placeholderTextColor={theme.textSecondary}
                   value={newMealImage}
                   onChangeText={setNewMealImage}
@@ -312,13 +312,13 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                     setNewMealImage('');
                   }}
                 >
-                  <Text style={dynamicStyles.cancelButtonText}>Annuler</Text>
+                  <Text style={dynamicStyles.cancelButtonText}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[dynamicStyles.formButton, dynamicStyles.saveButton]}
                   onPress={handleCreateNewMeal}
                 >
-                  <Text style={dynamicStyles.saveButtonText}>Créer</Text>
+                  <Text style={dynamicStyles.saveButtonText}>{t('mealPlan.create')}</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -341,7 +341,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                   dynamicStyles.favoritesFilterText,
                   showFavoritesOnly && dynamicStyles.favoritesFilterTextActive
                 ]}>
-                  Favoris uniquement
+                  {t('mealPlan.favoritesOnly')}
                 </Text>
               </TouchableOpacity>
 
@@ -351,10 +351,10 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                   <View style={dynamicStyles.emptyState}>
                     <Ionicons name="restaurant-outline" size={64} color={theme.textSecondary} />
                     <Text style={dynamicStyles.emptyText}>
-                      Aucun repas de {mealTypeLabels[mealType].label.toLowerCase()}
+                      {t('mealPlan.noMealsForType', { type: mealTypeLabels[mealType].label })}
                     </Text>
                     <Text style={dynamicStyles.emptySubtext}>
-                      Créez votre premier repas !
+                      {t('mealPlan.createFirst')}
                     </Text>
                   </View>
                 ) : (
@@ -448,7 +448,7 @@ export const MealSelectionModal: React.FC<MealSelectionModalProps> = ({
                 onPress={() => setShowCreateForm(true)}
               >
                 <Ionicons name="add-circle" size={24} color="#FFF" />
-                <Text style={dynamicStyles.createButtonText}>Créer un nouveau repas</Text>
+                <Text style={dynamicStyles.createButtonText}>{t('mealPlan.createMeal')}</Text>
               </TouchableOpacity>
             </>
           )}

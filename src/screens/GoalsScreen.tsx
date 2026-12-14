@@ -32,16 +32,16 @@ import {
 } from '../database/queries';
 
 const GOAL_CATEGORIES = [
-  { name: 'Voyage', icon: '✈️', color: '#FF6B6B' },
-  { name: 'Finance', icon: '💰', color: '#4ECDC4' },
-  { name: 'Spiritualité', icon: '🤲', color: '#95E1D3' },
-  { name: 'Santé', icon: '💪', color: '#F38181' },
-  { name: 'Développement', icon: '📚', color: '#AA96DA' },
-  { name: 'Carrière', icon: '💼', color: '#FCBAD3' },
-  { name: 'Relations', icon: '👥', color: '#A8D8EA' },
-  { name: 'Loisirs', icon: '🎨', color: '#FFD93D' },
-  { name: 'Habitudes', icon: '⚡', color: '#6BCB77' },
-  { name: 'Impact', icon: '❤️', color: '#FF6B9D' },
+  { name: 'Voyage', key: 'travel', icon: '✈️', color: '#FF6B6B' },
+  { name: 'Finance', key: 'finance', icon: '💰', color: '#4ECDC4' },
+  { name: 'Spiritualité', key: 'spirituality', icon: '🤲', color: '#95E1D3' },
+  { name: 'Santé', key: 'health', icon: '💪', color: '#F38181' },
+  { name: 'Développement', key: 'development', icon: '📚', color: '#AA96DA' },
+  { name: 'Carrière', key: 'career', icon: '💼', color: '#FCBAD3' },
+  { name: 'Relations', key: 'relationships', icon: '👥', color: '#A8D8EA' },
+  { name: 'Loisirs', key: 'leisure', icon: '🎨', color: '#FFD93D' },
+  { name: 'Habitudes', key: 'habits', icon: '⚡', color: '#6BCB77' },
+  { name: 'Impact', key: 'impact', icon: '❤️', color: '#FF6B9D' },
 ];
 
 const GOAL_ICONS = [
@@ -239,12 +239,12 @@ export default function GoalsScreen() {
 
   const handleDeleteGoal = (goal: YearlyGoal) => {
     Alert.alert(
-      'Supprimer l\'objectif',
-      `Voulez-vous supprimer "${goal.title}" ?`,
+      t('goals.deleteGoal'),
+      t('goals.confirmDelete', { title: goal.title }),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => {
             deleteYearlyGoal(goal.id);
@@ -289,11 +289,11 @@ export default function GoalsScreen() {
     copyYearlyGoal(goalToCopy, copyToYear);
 
     Alert.alert(
-      'Succès',
-      `L'objectif "${goalToCopy.title}" a été copié vers ${copyToYear}`,
+      t('common.success'),
+      t('goals.copied', { title: goalToCopy.title, year: copyToYear }),
       [
         { 
-          text: 'Voir', 
+          text: t('goals.view'),
           onPress: () => {
             setShowCopyModal(false);
             setSelectedYear(copyToYear);
@@ -795,7 +795,7 @@ export default function GoalsScreen() {
     <View style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.headerTitle}>Mes Objectifs</Text>
+        <Text style={dynamicStyles.headerTitle}>{t('goals.title')}</Text>
         
         {/* Year Selector */}
         <View style={dynamicStyles.yearSelector}>
@@ -818,15 +818,15 @@ export default function GoalsScreen() {
         <View style={dynamicStyles.statsContainer}>
           <View style={dynamicStyles.statItem}>
             <Text style={dynamicStyles.statValue}>{totalGoals}</Text>
-            <Text style={dynamicStyles.statLabel}>Objectifs</Text>
+            <Text style={dynamicStyles.statLabel}>{t('goals.goalCount')}</Text>
           </View>
           <View style={dynamicStyles.statItem}>
             <Text style={dynamicStyles.statValue}>{completedGoals}</Text>
-            <Text style={dynamicStyles.statLabel}>Complétés</Text>
+            <Text style={dynamicStyles.statLabel}>{t('goals.completed')}</Text>
           </View>
           <View style={dynamicStyles.statItem}>
             <Text style={dynamicStyles.statValue}>{overallProgress}%</Text>
-            <Text style={dynamicStyles.statLabel}>Progression</Text>
+            <Text style={dynamicStyles.statLabel}>{t('goals.progress')}</Text>
           </View>
         </View>
       </View>
@@ -851,7 +851,7 @@ export default function GoalsScreen() {
                 selectedCategory === 'Tous' && dynamicStyles.categoryChipTextActive,
               ]}
             >
-              Tous ({totalGoals})
+              {t('tasks.all')} ({totalGoals})
             </Text>
           </TouchableOpacity>
           {GOAL_CATEGORIES.map((cat) => (
@@ -869,7 +869,7 @@ export default function GoalsScreen() {
                   selectedCategory === cat.name && dynamicStyles.categoryChipTextActive,
                 ]}
               >
-                {cat.icon} {cat.name} ({categoryStats[cat.name]?.total || 0})
+                {cat.icon} {t('goals.category_' + cat.key)} ({categoryStats[cat.name]?.total || 0})
               </Text>
             </TouchableOpacity>
           ))}
@@ -882,9 +882,9 @@ export default function GoalsScreen() {
           <View style={dynamicStyles.emptyState}>
             <Text style={dynamicStyles.emptyIcon}>🎯</Text>
             <Text style={dynamicStyles.emptyText}>
-              Aucun objectif pour {selectedYear}
+              {t('goals.noneForYear', { year: selectedYear })}
               {'\n'}
-              Commencez par en créer un !
+              {t('goals.createFirst')}
             </Text>
           </View>
         ) : (
@@ -939,7 +939,7 @@ export default function GoalsScreen() {
                               })}
                               {items.length > 5 && (
                                 <Text style={dynamicStyles.moreItemsText}>
-                                  +{items.length - 5} autres étapes
+                                  {t('goals.moreSteps', { count: items.length - 5 })}
                                 </Text>
                               )}
                             </View>
@@ -1015,7 +1015,7 @@ export default function GoalsScreen() {
                   <>
                     <View style={dynamicStyles.progressContainer}>
                       <View style={dynamicStyles.progressHeader}>
-                        <Text style={dynamicStyles.progressText}>Progression</Text>
+                        <Text style={dynamicStyles.progressText}>{t('goals.progress')}</Text>
                         <Text style={dynamicStyles.progressText}>{goal.progress}%</Text>
                       </View>
                       <View style={dynamicStyles.progressBar}>
@@ -1057,13 +1057,13 @@ export default function GoalsScreen() {
         <View style={dynamicStyles.modalOverlay}>
           <View style={dynamicStyles.modalContainer}>
             <Text style={dynamicStyles.modalTitle}>
-              {editingGoal ? 'Modifier l\'objectif' : 'Nouvel objectif'}
+              {editingGoal ? t('goals.editGoal') : t('goals.newGoal')}
             </Text>
 
             <ScrollView style={dynamicStyles.modalScroll}>
               {/* Category */}
               <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>Catégorie</Text>
+                <Text style={dynamicStyles.label}>{t('tasks.category')}</Text>
                 <View style={dynamicStyles.categoryGrid}>
                   {GOAL_CATEGORIES.map((cat) => (
                     <TouchableOpacity
@@ -1075,7 +1075,7 @@ export default function GoalsScreen() {
                       onPress={() => setFormCategory(cat.name)}
                     >
                       <Text style={dynamicStyles.categoryOptionIcon}>{cat.icon}</Text>
-                      <Text style={dynamicStyles.categoryOptionText}>{cat.name}</Text>
+                      <Text style={dynamicStyles.categoryOptionText}>{t('goals.category_' + cat.key)}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -1083,14 +1083,14 @@ export default function GoalsScreen() {
 
               {/* Title */}
               <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>Titre *</Text>
+                <Text style={dynamicStyles.label}>{t('goals.titleRequired')}</Text>
                 <View style={dynamicStyles.inputContainer}>
                   <Ionicons name="create-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                   <TextInput
                     style={dynamicStyles.inputField}
                     value={formTitle}
                     onChangeText={setFormTitle}
-                    placeholder="Ex: Visiter 3 pays"
+                    placeholder={t('goals.titleExample')}
                     placeholderTextColor={theme.textSecondary}
                   />
                 </View>
@@ -1098,7 +1098,7 @@ export default function GoalsScreen() {
 
               {/* Description Items */}
               <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>Étapes / Sous-objectifs</Text>
+                <Text style={dynamicStyles.label}>{t('goals.subgoals')}</Text>
                 
                 {/* Add Item Input */}
                 <View style={dynamicStyles.inputContainer}>
@@ -1107,7 +1107,7 @@ export default function GoalsScreen() {
                     style={dynamicStyles.inputField}
                     value={newDescriptionItem}
                     onChangeText={setNewDescriptionItem}
-                    placeholder="Ajouter une étape..."
+                    placeholder={t('goals.addStep')}
                     placeholderTextColor={theme.textSecondary}
                     onSubmitEditing={handleAddDescriptionItem}
                     returnKeyType="done"
@@ -1182,28 +1182,28 @@ export default function GoalsScreen() {
               {/* Target & Unit */}
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={[dynamicStyles.formGroup, { flex: 1 }]}>
-                  <Text style={dynamicStyles.label}>Objectif</Text>
+                  <Text style={dynamicStyles.label}>{t('goals.target')}</Text>
                   <View style={dynamicStyles.inputContainer}>
                     <Ionicons name="flag-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                     <TextInput
                       style={dynamicStyles.inputField}
                       value={formTargetValue}
                       onChangeText={setFormTargetValue}
-                      placeholder="Ex: 20000"
+                      placeholder={t('goals.targetExample')}
                       placeholderTextColor={theme.textSecondary}
                       keyboardType="numeric"
                     />
                   </View>
                 </View>
                 <View style={[dynamicStyles.formGroup, { flex: 1 }]}>
-                  <Text style={dynamicStyles.label}>Unité</Text>
+                  <Text style={dynamicStyles.label}>{t('goals.unit')}</Text>
                   <View style={dynamicStyles.inputContainer}>
                     <Ionicons name="pricetag-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                     <TextInput
                       style={dynamicStyles.inputField}
                       value={formUnit}
                       onChangeText={setFormUnit}
-                      placeholder="Dh, kg, livres..."
+                      placeholder={t('goals.unitExample')}
                       placeholderTextColor={theme.textSecondary}
                     />
                   </View>
@@ -1212,7 +1212,7 @@ export default function GoalsScreen() {
 
               {/* Icon */}
               <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>Icône</Text>
+                <Text style={dynamicStyles.label}>{t('habits.icon')}</Text>
                 <View style={dynamicStyles.iconGrid}>
                   {GOAL_ICONS.map((icon) => (
                     <TouchableOpacity
@@ -1235,14 +1235,14 @@ export default function GoalsScreen() {
                 style={[dynamicStyles.modalButton, dynamicStyles.cancelButton]}
                 onPress={() => setShowModal(false)}
               >
-                <Text style={dynamicStyles.buttonText}>Annuler</Text>
+                <Text style={dynamicStyles.buttonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[dynamicStyles.modalButton, dynamicStyles.saveButton]}
                 onPress={handleSaveGoal}
               >
                 <Text style={dynamicStyles.buttonText}>
-                  {editingGoal ? 'Modifier' : 'Créer'}
+                  {t(editingGoal ? 'common.edit' : 'goals.create')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1353,7 +1353,7 @@ export default function GoalsScreen() {
       <Modal visible={showProgressModal} transparent animationType="fade">
         <View style={dynamicStyles.modalOverlay}>
           <View style={[dynamicStyles.modalContainer, { padding: 30 }]}>
-            <Text style={dynamicStyles.modalTitle}>Mettre à jour la progression</Text>
+            <Text style={dynamicStyles.modalTitle}>{t('goals.updateProgress')}</Text>
             
             {selectedGoalForProgress && (
               <>
@@ -1361,7 +1361,7 @@ export default function GoalsScreen() {
                   {selectedGoalForProgress.title}
                 </Text>
                 <View style={dynamicStyles.formGroup}>
-                  <Text style={dynamicStyles.label}>Valeur actuelle</Text>
+                  <Text style={dynamicStyles.label}>{t('goals.currentValue')}</Text>
                   <View style={dynamicStyles.inputContainer}>
                     <Ionicons name="trending-up-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
                     <TextInput
@@ -1374,7 +1374,7 @@ export default function GoalsScreen() {
                     />
                   </View>
                   <Text style={[dynamicStyles.progressText, { marginTop: 8 }]}>
-                    Objectif: {selectedGoalForProgress.target_value} {selectedGoalForProgress.unit}
+                    {t('goals.targetLabel')} {selectedGoalForProgress.target_value} {selectedGoalForProgress.unit}
                   </Text>
                 </View>
               </>
@@ -1385,13 +1385,13 @@ export default function GoalsScreen() {
                 style={[dynamicStyles.modalButton, dynamicStyles.cancelButton]}
                 onPress={() => setShowProgressModal(false)}
               >
-                <Text style={dynamicStyles.buttonText}>Annuler</Text>
+                <Text style={dynamicStyles.buttonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[dynamicStyles.modalButton, dynamicStyles.saveButton]}
                 onPress={handleUpdateProgress}
               >
-                <Text style={dynamicStyles.buttonText}>Mettre à jour</Text>
+                <Text style={dynamicStyles.buttonText}>{t('goals.update')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1402,7 +1402,7 @@ export default function GoalsScreen() {
       <Modal visible={showCopyModal} transparent animationType="fade">
         <View style={dynamicStyles.modalOverlay}>
           <View style={[dynamicStyles.modalContainer, { padding: 30 }]}>
-            <Text style={dynamicStyles.modalTitle}>Copier vers une autre année</Text>
+            <Text style={dynamicStyles.modalTitle}>{t('goals.copyToYear')}</Text>
             
             {goalToCopy && (
               <>
@@ -1411,7 +1411,7 @@ export default function GoalsScreen() {
                 </Text>
                 
                 <View style={dynamicStyles.formGroup}>
-                  <Text style={dynamicStyles.label}>Sélectionner l'année de destination</Text>
+                  <Text style={dynamicStyles.label}>{t('goals.chooseYear')}</Text>
                   <View style={dynamicStyles.yearPickerContainer}>
                     <TouchableOpacity
                       style={dynamicStyles.yearPickerButton}
@@ -1430,7 +1430,7 @@ export default function GoalsScreen() {
                     </TouchableOpacity>
                   </View>
                   <Text style={[dynamicStyles.progressText, { marginTop: 8, textAlign: 'center' }]}>
-                    La progression sera réinitialisée à 0
+                    {t('goals.copyReset')}
                   </Text>
                 </View>
               </>
@@ -1441,14 +1441,14 @@ export default function GoalsScreen() {
                 style={[dynamicStyles.modalButton, dynamicStyles.cancelButton]}
                 onPress={() => setShowCopyModal(false)}
               >
-                <Text style={dynamicStyles.buttonText}>Annuler</Text>
+                <Text style={dynamicStyles.buttonText}>{t('common.cancel')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[dynamicStyles.modalButton, dynamicStyles.saveButton]}
                 onPress={handleCopyGoal}
               >
                 <Ionicons name="copy-outline" size={18} color="#fff" style={{ marginRight: 6 }} />
-                <Text style={dynamicStyles.buttonText}>Copier</Text>
+                <Text style={dynamicStyles.buttonText}>{t('goals.copy')}</Text>
               </TouchableOpacity>
             </View>
           </View>

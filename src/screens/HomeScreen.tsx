@@ -250,7 +250,7 @@ export default function HomeScreen() {
               </TouchableOpacity>
               <View style={dynamicStyles.headerTextContainer}>
                 <Text style={dynamicStyles.welcomeText}>{t('home.greeting')}</Text>
-                <Text style={dynamicStyles.title}>{currentUser?.name || 'User'}</Text>
+                <Text style={dynamicStyles.title}>{currentUser?.name || t('drawer.profile')}</Text>
               </View>
             </View>
             <View style={dynamicStyles.headerButtons}>
@@ -311,7 +311,7 @@ export default function HomeScreen() {
               )}
             </View>
             <View style={dynamicStyles.profileInfo}>
-              <Text style={dynamicStyles.userName} numberOfLines={1}>{currentUser?.name || user?.name || 'User'}</Text>
+              <Text style={dynamicStyles.userName} numberOfLines={1}>{currentUser?.name || user?.name || t('drawer.profile')}</Text>
               <Text style={dynamicStyles.userLevel}>{t('home.level')} {user?.level || 1}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
@@ -387,7 +387,7 @@ export default function HomeScreen() {
               <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.warning + '20' }]}>
                 <Ionicons name="trending-up" size={24} color={theme.warning} />
               </View>
-              <Text style={dynamicStyles.quickStatValue}>{stats.top_streak}d</Text>
+              <Text style={dynamicStyles.quickStatValue}>{stats.top_streak} {t('habits.days')}</Text>
               <Text style={dynamicStyles.quickStatLabel}>{t('home.topStreak')}</Text>
             </View>
           </View>
@@ -541,7 +541,7 @@ export default function HomeScreen() {
               <View style={[dynamicStyles.quickActionIcon, { backgroundColor: theme.warning + '20' }]}>
                 <Ionicons name="document-text" size={28} color={theme.warning} />
               </View>
-              <Text style={dynamicStyles.quickActionLabel}>Notes</Text>
+              <Text style={dynamicStyles.quickActionLabel}>{t('notes.title')}</Text>
               <Text style={dynamicStyles.quickActionValue}>
                 {getAllNotes().length}
               </Text>

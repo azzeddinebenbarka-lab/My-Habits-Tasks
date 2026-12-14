@@ -704,7 +704,7 @@ export default function ShoppingListDetailsScreen() {
             </View>
 
             <Text style={dynamicStyles.suggestionsTitle}>
-              {suggestedItems.length > 0 ? '🎯 Articles fréquents' : t('shopping.suggestions')}
+              {suggestedItems.length > 0 ? t('shopping.frequentItems') : t('shopping.suggestions')}
             </Text>
             <ScrollView 
               style={dynamicStyles.suggestionsContainer}
@@ -731,7 +731,7 @@ export default function ShoppingListDetailsScreen() {
                   ))
                 ) : (
                   <Text style={dynamicStyles.noSuggestionsText}>
-                    Ajoutez des articles et cochez-les pour recevoir des suggestions personnalisées
+                    {t('shopping.suggestionsHint')}
                   </Text>
                 )}
               </View>
@@ -844,7 +844,7 @@ export default function ShoppingListDetailsScreen() {
                 style={dynamicStyles.modalInput}
                 value={templateName}
                 onChangeText={setTemplateName}
-                placeholder="Ex: Mes courses hebdo"
+                placeholder={t('shopping.templateExample')}
                 placeholderTextColor={theme.textSecondary}
                 autoFocus
               />

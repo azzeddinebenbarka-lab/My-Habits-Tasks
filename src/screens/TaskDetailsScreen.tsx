@@ -19,6 +19,7 @@ import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { getTaskReminderDate, syncTaskReminder } from '../services/taskReminders';
 import { localTaskDate } from '../utils/taskSchedule';
+import { taskCategoryLabel } from '../i18n/defaultLabels';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'TaskDetails'>;
 type RouteProps = RouteProp<RootStackParamList, 'TaskDetails'>;
@@ -96,7 +97,7 @@ export default function TaskDetailsScreen() {
           </TouchableOpacity>
         </View>
         <View style={dynamicStyles.emptyState}>
-          <Text style={dynamicStyles.emptyText}>Tâche introuvable</Text>
+          <Text style={dynamicStyles.emptyText}>{t('tasks.taskNotFound')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -114,7 +115,7 @@ export default function TaskDetailsScreen() {
         >
           <Ionicons name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={dynamicStyles.headerTitle}>Détails de la tâche</Text>
+        <Text style={dynamicStyles.headerTitle}>{t('tasks.details')}</Text>
         <View style={dynamicStyles.headerButtons}>
           <TouchableOpacity
             style={dynamicStyles.iconButton}
@@ -138,7 +139,7 @@ export default function TaskDetailsScreen() {
           {task.status === 'completed' && (
             <View style={dynamicStyles.completedBadge}>
               <Ionicons name="checkmark-circle" size={20} color={theme.success} />
-              <Text style={dynamicStyles.completedText}>Complétée</Text>
+              <Text style={dynamicStyles.completedText}>{t('tasks.completed')}</Text>
             </View>
           )}
         </View>
@@ -150,9 +151,9 @@ export default function TaskDetailsScreen() {
               <Ionicons name="pricetag-outline" size={24} color={theme.textSecondary} />
             </View>
             <View style={dynamicStyles.infoContent}>
-              <Text style={dynamicStyles.infoLabel}>Catégorie</Text>
+              <Text style={dynamicStyles.infoLabel}>{t('tasks.category')}</Text>
               <View style={[dynamicStyles.categoryBadge, { backgroundColor: category.color }]}>
-                <Text style={dynamicStyles.categoryText}>{category.name}</Text>
+                <Text style={dynamicStyles.categoryText}>{taskCategoryLabel(category)}</Text>
               </View>
             </View>
           </View>
@@ -164,7 +165,7 @@ export default function TaskDetailsScreen() {
             <Ionicons name="calendar-outline" size={24} color={theme.textSecondary} />
           </View>
           <View style={dynamicStyles.infoContent}>
-            <Text style={dynamicStyles.infoLabel}>Date</Text>
+            <Text style={dynamicStyles.infoLabel}>{t('tasks.date')}</Text>
             <Text style={dynamicStyles.infoValue}>
               {localTaskDate(task.due_date).toLocaleDateString(t('common.locale'), {
                 weekday: 'long',
@@ -183,7 +184,7 @@ export default function TaskDetailsScreen() {
               <Ionicons name="time-outline" size={24} color={theme.textSecondary} />
             </View>
             <View style={dynamicStyles.infoContent}>
-              <Text style={dynamicStyles.infoLabel}>Heure</Text>
+              <Text style={dynamicStyles.infoLabel}>{t('tasks.time')}</Text>
               <Text style={dynamicStyles.infoValue}>{task.due_time}</Text>
             </View>
           </View>
@@ -212,8 +213,8 @@ export default function TaskDetailsScreen() {
               <Ionicons name="hourglass-outline" size={24} color={theme.textSecondary} />
             </View>
             <View style={dynamicStyles.infoContent}>
-              <Text style={dynamicStyles.infoLabel}>Durée</Text>
-              <Text style={dynamicStyles.infoValue}>{task.duration} minutes</Text>
+              <Text style={dynamicStyles.infoLabel}>{t('tasks.duration')}</Text>
+              <Text style={dynamicStyles.infoValue}>{task.duration} {t('tasks.minutes')}</Text>
             </View>
           </View>
         )}
@@ -225,7 +226,7 @@ export default function TaskDetailsScreen() {
               <Ionicons name="repeat-outline" size={24} color={theme.textSecondary} />
             </View>
             <View style={dynamicStyles.infoContent}>
-              <Text style={dynamicStyles.infoLabel}>Répétition</Text>
+              <Text style={dynamicStyles.infoLabel}>{t('tasks.recurrence')}</Text>
               <Text style={dynamicStyles.infoValue}>{task.repeat_days.join(', ')}</Text>
             </View>
           </View>

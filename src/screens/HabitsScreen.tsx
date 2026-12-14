@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -36,11 +37,29 @@ export default function HabitsScreen() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [completedDates, setCompletedDates] = useState(new Map<string, Set<string>>());
-  const today = formatDate(new Date());
+  const [today, setToday] = useState(() => formatDate(new Date()));
   const displayedDate = selectedDate ?? today;
-  const visibleHabits = selectedDate
-    ? habits.filter(habit => habitOccursOn(habit, selectedDate) || completedDates.get(habit.id)?.has(selectedDate))
-    : habits;
+  const visibleHabits = habits.filter(habit => habitOccursOn(habit, displayedDate));
+
+  useFocusEffect(useCallback(() => {
+    let midnightTimer: ReturnType<typeof setTimeout>;
+    const refreshToday = () => {
+      clearTimeout(midnightTimer);
+      const now = new Date();
+      setToday(formatDate(now));
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      midnightTimer = setTimeout(refreshToday, midnight.getTime() - now.getTime());
+    };
+    refreshToday();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refreshToday();
+    });
+    return () => {
+      clearTimeout(midnightTimer);
+      subscription.remove();
+    };
+  }, []));
 
   useFocusEffect(useCallback(() => {
     const sortedHabits = getAllHabits()
@@ -81,22 +100,16 @@ export default function HabitsScreen() {
       <ScrollView>
         {/* Calendar */}
         <SimpleCalendar
-          onDayPress={(day) => setSelectedDate(day.dateString)}
+          onDayPress={(day) => setSelectedDate(day.dateString === today ? null : day.dateString)}
           selectedDate={displayedDate}
         />
 
         {/* Habits List */}
         <View style={dynamicStyles.habitsList}>
-          {selectedDate && (
-            <TouchableOpacity accessibilityRole="button" onPress={() => setSelectedDate(null)} style={dynamicStyles.clearDay}>
-              <Ionicons name="close-circle-outline" size={18} color={theme.primary} />
-              <Text style={{ color: theme.primary }}>{t('habits.allHabits')}</Text>
-            </TouchableOpacity>
-          )}
           {visibleHabits.length === 0 ? (
             <View style={dynamicStyles.emptyState}>
               <Ionicons name="infinite" size={60} color={theme.textSecondary} />
-              <Text style={dynamicStyles.emptyText}>{t(habits.length && selectedDate ? 'habits.noHabitsForDay' : 'habits.noHabits')}</Text>
+              <Text style={dynamicStyles.emptyText}>{t(habits.length > 0 ? 'habits.noHabitsForDay' : 'habits.noHabits')}</Text>
               {habits.length === 0 && <Text style={dynamicStyles.emptySubtext}>{t('habits.addHabitPrompt')}</Text>}
             </View>
           ) : (
@@ -223,7 +236,6 @@ const styles = (theme: any) => StyleSheet.create({
   calendar: {
     borderRadius: 16,
   },
-  clearDay: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   habitsList: {
     paddingHorizontal: 20,
     paddingTop: 20,

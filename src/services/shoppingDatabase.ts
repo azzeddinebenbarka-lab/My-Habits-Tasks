@@ -203,6 +203,81 @@ export const migrateLegacyShoppingData = async (lists: LegacyList[], items: Lega
   });
 };
 
+const installGroceryTemplate = async (): Promise<void> => {
+  const templateId = 'template_darija_groceries';
+  const items = [
+    '1 كيلو روز كلاصي صفر',
+    '5 كيلو دقيق الفينو فاندي',
+    '5 كيلو دقيق الفورص ميمونة',
+    'اللحم والكرعين',
+    '1 كيلو سميدة الحلوى',
+    'الدجاج',
+    '1/4 القهوة',
+    '1/4 كيلو العدس',
+    'أتاي السبع',
+    'الكاشير حار',
+    'الفرماج La Hollandaise ذهبية',
+    '1/2 السميدة المزكور',
+    'قرعة أوني الخزامى كبيرة',
+    '1 كيلو حمص',
+    '1/2 كيلو أرز العادي',
+    'باكية صابون الحجرة',
+    'باكية الملحة',
+    '1/2 كيلو الشعرية',
+    'نصف باكية الخميرة المعجنة',
+    'السكر',
+    '2 لتر زيت لوسرا',
+    '1 كيلو الشوفان',
+    '1 كيلو سميدة الحريرة',
+    '1/2 كاوكاو',
+    'الشعرية فيرميسيل',
+    'المفلقّة الشعير أو القمح',
+    'النافع والحلبة وحبة حلاوة 5 دراهم',
+    'خنشة التيد Ariel',
+    'كنور الزعفران السمن',
+    'نصف كيلو دشيشة الحريرة',
+    '1 البيض',
+    'باكية كنور بقري',
+    '1 باكية خميرة حبوب',
+    'Les pâtes نوعان',
+    '2 كيلو سنيدة',
+    'كونفيتير فريز',
+    'حك الزبدة ليليا كبيرة',
+    'باكيات الزبدة ماركرين',
+    '2 باكيات خمارات حمرين',
+    '2 باكيات خمارات بيضين',
+    '2 باكيات الكاكاو',
+    '1/4 زبيب',
+    '5 دراهم مسكة حرة',
+    '1/4 زريعة الكتان',
+    '1/4 سكر كلاصي',
+    '1/4 غرام حبة حلاوة',
+    '1/2 الجنجلان',
+  ];
+
+  await runShoppingTransaction(async transaction => {
+    await transaction.execAsync('CREATE TABLE IF NOT EXISTS shopping_migrations (name TEXT PRIMARY KEY)');
+    const migration = 'darija-grocery-template';
+    const completed = await transaction.getFirstAsync('SELECT name FROM shopping_migrations WHERE name = ?', [migration]);
+    if (completed) return;
+
+    const now = new Date().toISOString();
+    const result = await transaction.runAsync(
+      'INSERT INTO shopping_templates (id, name, icon, color, itemsCount, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING',
+      [templateId, 'لائحة التقضية', '🛒', '#10B981', items.length, now, now]
+    );
+    if (result.changes > 0) {
+      for (const [order, text] of items.entries()) {
+        await transaction.runAsync(
+          'INSERT INTO template_items (id, templateId, text, `order`) VALUES (?, ?, ?, ?)',
+          [`${templateId}_${order}`, templateId, text, order]
+        );
+      }
+    }
+    await transaction.runAsync('INSERT INTO shopping_migrations (name) VALUES (?)', [migration]);
+  });
+};
+
 // Default categories (using fixed names instead of translations during init)
 const getDefaultCategories = (): Omit<ShoppingCategory, 'id'>[] => [
   { name: 'Fruits & Légumes', icon: '🥬', color: '#10B981', order: 0 },
@@ -537,6 +612,7 @@ export const initDatabase = async (): Promise<void> => {
       console.log('✅ Default templates seeded');
     }
     
+    await installGroceryTemplate();
     console.log('✅ Shopping database initialized successfully');
   } catch (error) {
     console.error('❌ Error initializing shopping database:', error);

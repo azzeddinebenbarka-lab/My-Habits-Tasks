@@ -77,7 +77,7 @@ export const syncAllNotifications = async () => {
       try {
         if (await syncTaskReminder(task)) tasksCount++;
       } catch (error) {
-        console.error(`Task reminder sync failed for ${task.id}:`, error);
+        console.error('Task reminder sync failed:', error);
       }
     }
 

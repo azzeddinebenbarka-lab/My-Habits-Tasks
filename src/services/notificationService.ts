@@ -242,11 +242,7 @@ class NotificationService {
       // Calculer les secondes jusqu'à la date cible
       const now = new Date();
       const secondsUntilReminder = Math.floor((date.getTime() - now.getTime()) / 1000);
-      
-      console.log(`📋 Scheduling task reminder: ${taskTitle}`);
-      console.log(`   Target date: ${date.toLocaleString()}`);
-      console.log(`   Seconds until reminder: ${secondsUntilReminder}`);
-      
+
       if (secondsUntilReminder <= 0) {
         console.log('   ⚠️ Task reminder is in the past, skipping');
         return false;
@@ -274,8 +270,6 @@ class NotificationService {
       this.notificationIds.set(`task_${taskId}`, [notificationId]);
       await this.saveNotificationIds();
 
-      console.log(`✅ Scheduled task reminder for ${taskId} at ${date.toLocaleString()}`);
-      console.log(`   Notification ID: ${notificationId}`);
       return true;
     } catch (error) {
       console.error('Error scheduling task reminder:', error);

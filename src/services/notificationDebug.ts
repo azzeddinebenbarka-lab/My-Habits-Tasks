@@ -99,16 +99,7 @@ export const diagnoseNotifications = async () => {
   console.log('\n2️⃣ Notifications programmées...');
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   console.log(`   Total: ${scheduled.length}`);
-  
-  if (scheduled.length > 0) {
-    console.log('\n   📋 Détails:');
-    scheduled.forEach((notif, index) => {
-      console.log(`   ${index + 1}. ${notif.content.title}`);
-      console.log(`      Body: ${notif.content.body}`);
-      console.log(`      ID: ${notif.identifier}`);
-      console.log(`      Trigger:`, notif.trigger);
-    });
-  } else {
+  if (scheduled.length === 0) {
     console.log('   ⚠️ Aucune notification programmée!');
   }
 

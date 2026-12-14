@@ -11,6 +11,7 @@ export const arabic = {
     goal: 'هدف العدّ',
     increment: 'أضف واحدًا. العدد الحالي: {count}',
     addOne: 'أضف واحدًا',
+    tapToCount: 'اضغط للعدّ',
     decrement: 'اطرح واحدًا',
     roundProgress: 'هذه الجولة: {count} من {target}',
     completedRounds: 'الجولات المكتملة: {count} من {target}',

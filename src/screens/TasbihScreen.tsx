@@ -14,6 +14,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle } from 'react-native-svg';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LocalizedModal } from '../components/LocalizedModal';
 import { useTheme } from '../contexts/ThemeContext';
@@ -41,14 +43,18 @@ interface Draft {
 const newDraft: Draft = {
   name: '', repetitions: '', rounds: '1', reminderTime: '', vibrate: false, accent: 'default',
 };
+const dialRadius = 110;
+const dialCircumference = 2 * Math.PI * dialRadius;
 
 export default function TasbihScreen({ route }: NativeStackScreenProps<RootStackParamList, 'Tasbih'>) {
   const { t, direction } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
   const { theme } = useTheme();
   const styles = makeStyles(theme);
   const { activeId, counters } = useSyncExternalStore(tasbihCounters.subscribe, tasbihCounters.getSnapshot);
   const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [showCounters, setShowCounters] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [canFloat, setCanFloat] = useState(false);
@@ -125,6 +131,7 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   };
 
   const openEditor = (value: Draft) => {
+    setShowCounters(false);
     setValidationError(null);
     setDraft(value);
   };
@@ -185,35 +192,55 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
     <>
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         {active && (
-          <View style={styles.panel}>
-            <Text accessibilityRole="header" style={styles.counterName}>{active.name}</Text>
+          <View style={styles.hero}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${t('tasbih.counters')} · ${active.name}`}
+              onPress={() => setShowCounters(true)}
+              style={styles.counterPicker}
+            >
+              <View style={[styles.counterMark, { backgroundColor: accent }]} />
+              <Text numberOfLines={1} style={styles.counterName}>{active.name}</Text>
+              <Ionicons name="chevron-down" size={18} color={theme.textSecondary} />
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('tasbih.increment', { count: format(active.count) })}
               onPress={() => run(tasbihCounters.changeCount(active.id, 1).then(vibrate => {
                 if (vibrate && Platform.OS !== 'web') Vibration.vibrate(100);
               }))}
-              style={({ pressed }) => [styles.counter, { backgroundColor: accent + (pressed ? '45' : '22') }]}
+              style={({ pressed }) => [styles.counter, { backgroundColor: accent + (pressed ? '24' : '0D') }]}
             >
+              <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+                <Svg width="100%" height="100%" viewBox="0 0 248 248">
+                  <Circle cx={124} cy={124} r={dialRadius} stroke={accent} strokeOpacity={0.22} strokeWidth={5} fill="none" />
+                  {progress && progress.percent > 0 && (
+                    <Circle cx={124} cy={124} r={dialRadius} stroke={accent} strokeWidth={7} fill="none"
+                      strokeLinecap="round" rotation={-90} origin="124, 124"
+                      strokeDasharray={[dialCircumference, dialCircumference]}
+                      strokeDashoffset={dialCircumference * (1 - progress.percent / 100)} />
+                  )}
+                </Svg>
+              </View>
               <Text style={styles.count} adjustsFontSizeToFit numberOfLines={1}>{format(active.count)}</Text>
-              <Ionicons name="add" size={26} color={theme.text} />
+              <View style={styles.addLabel}>
+                <Ionicons name="add" size={20} color={theme.text} />
+                <Text style={styles.buttonLabel}>{t('tasbih.tapToCount')}</Text>
+              </View>
             </Pressable>
 
             {progress && (
               <View style={styles.progress}>
-                <View style={styles.spread}>
-                  <Text style={styles.secondary}>
-                    {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
-                  </Text>
-                  <Text style={styles.secondary}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
-                </View>
                 <View
                   accessibilityRole="progressbar"
                   accessibilityLabel={t('tasbih.goal')}
                   accessibilityValue={{ min: 0, max: progress.target, now: Math.min(active.count, progress.target) }}
-                  style={styles.track}
+                  style={styles.spread}
                 >
-                  <View style={[styles.fill, { width: `${progress.percent}%`, backgroundColor: accent }]} />
+                  <Text style={styles.secondary}>
+                    {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
+                  </Text>
+                  <Text style={styles.buttonLabel}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
                 </View>
                 <Text style={styles.secondary}>
                   {t('tasbih.completedRounds', { count: format(progress.completedRounds), target: format(active.rounds) })}
@@ -221,27 +248,42 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
               </View>
             )}
 
-            <View style={styles.spread}>
+            <View style={styles.counterActions}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('tasbih.decrement')}
                 disabled={active.count === 0}
                 onPress={() => run(tasbihCounters.changeCount(active.id, -1))}
-                style={[styles.secondaryButton, active.count === 0 && styles.disabled]}
+                style={[styles.dialAction, active.count === 0 && styles.disabled]}
               >
                 <Ionicons name="remove" size={22} color={theme.text} />
               </Pressable>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={t('tasbih.reset')}
                 disabled={active.count === 0}
-                style={[styles.secondaryButton, active.count === 0 && styles.disabled]}
+                style={[styles.dialAction, active.count === 0 && styles.disabled]}
                 onPress={() => confirm(t('tasbih.reset'), t('tasbih.confirmReset', { name: active.name }),
                   t('tasbih.reset'), () => tasbihCounters.reset(active.id))}
               >
                 <Ionicons name="refresh-outline" size={18} color={theme.text} />
-                <Text style={styles.buttonLabel}>{t('tasbih.reset')}</Text>
               </Pressable>
+              {canFloat && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tasbih.float')}
+                  disabled={openingFloat}
+                  style={styles.dialAction}
+                  onPress={() => void openFloat(active.id)}
+                >
+                  <Ionicons name="albums-outline" size={20} color={theme.text} />
+                </Pressable>
+              )}
             </View>
+          </View>
+        )}
+        {active && (
+          <View style={styles.panel}>
             <View style={styles.timer}>
               <View>
                 <Text style={styles.secondary}>{t('tasbih.timer')}</Text>
@@ -270,71 +312,85 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
             {active.reminderTime && Platform.OS !== 'web' && (
               <Text style={styles.secondary}>{t('tasbih.reminderAt', { time: active.reminderTime })}</Text>
             )}
-            {canFloat && (
-              <Pressable
-                accessibilityRole="button"
-                disabled={openingFloat}
-                style={styles.secondaryButton}
-                onPress={() => void openFloat(active.id)}
-              >
-                <Ionicons name="albums-outline" size={18} color={theme.text} />
-                <Text style={styles.buttonLabel}>{t('tasbih.float')}</Text>
-              </Pressable>
-            )}
           </View>
         )}
 
-        <View style={styles.spread}>
-          <Text accessibilityRole="header" style={styles.listTitle}>{t('tasbih.counters')}</Text>
-          <Pressable accessibilityRole="button" onPress={() => openEditor(newDraft)} style={styles.secondaryButton}>
-            <Ionicons name="add" size={20} color={theme.text} />
-            <Text style={styles.buttonLabel}>{t('tasbih.newCounter')}</Text>
-          </Pressable>
-        </View>
-
-        {counters.length === 0 && <Text style={styles.secondary}>{t('tasbih.empty')}</Text>}
-        {counters.map(counter => (
-          <View key={counter.id} style={[styles.row, counter.id === activeId && styles.selectedRow]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: counter.id === activeId }}
-              onPress={() => run(tasbihCounters.select(counter.id))}
-              style={styles.rowName}
-            >
-              <Text numberOfLines={2} style={styles.buttonLabel}>{counter.name}</Text>
-              <Text style={styles.secondary}>{format(counter.count)}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('tasbih.editNamed', { name: counter.name })}
-              style={styles.iconButton}
-              onPress={() => openEditor({
-                id: counter.id,
-                name: counter.name,
-                repetitions: counter.repetitions?.toString() ?? '',
-                rounds: String(counter.rounds),
-                reminderTime: counter.reminderTime ?? '',
-                vibrate: counter.vibrate ?? false,
-                accent: counter.accent ?? 'default',
-              })}
-            >
-              <Ionicons name="create-outline" size={20} color={theme.textSecondary} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('tasbih.deleteNamed', { name: counter.name })}
-              style={styles.iconButton}
-              onPress={() => confirm(t('common.delete'), t('tasbih.confirmDelete', { name: counter.name }),
-                t('common.delete'), async () => {
-                  await tasbihCounters.remove(counter.id);
-                  if (counter.reminderTime) await refreshReminders();
-                })}
-            >
-              <Ionicons name="trash-outline" size={20} color={theme.danger} />
+        {!active && (
+          <View style={styles.empty}>
+            <Ionicons name="add-circle-outline" size={40} color={theme.primary} />
+            <Text style={styles.secondary}>{t('tasbih.empty')}</Text>
+            <Pressable accessibilityRole="button" onPress={() => openEditor(newDraft)} style={styles.secondaryButton}>
+              <Ionicons name="add" size={20} color={theme.text} />
+              <Text style={styles.buttonLabel}>{t('tasbih.newCounter')}</Text>
             </Pressable>
           </View>
-        ))}
+        )}
       </ScrollView>
+
+      {showCounters && (
+        <LocalizedModal transparent animationType="slide" onRequestClose={() => setShowCounters(false)}>
+          <View style={styles.sheetBackdrop}>
+            <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setShowCounters(false)} />
+            <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: Math.max(20, bottom) }]}>
+              <View style={styles.spread}>
+                <Text accessibilityRole="header" style={styles.listTitle}>{t('tasbih.counters')}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('goalHistory.close')}
+                  onPress={() => setShowCounters(false)} style={styles.iconButton}>
+                  <Ionicons name="close" size={22} color={theme.text} />
+                </Pressable>
+              </View>
+              <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.counterList}>
+                {counters.length === 0 && <Text style={styles.secondary}>{t('tasbih.empty')}</Text>}
+                {counters.map(counter => (
+                  <View key={counter.id} style={[styles.row, counter.id === activeId && styles.selectedRow]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: counter.id === activeId }}
+                      onPress={() => run(tasbihCounters.select(counter.id).then(() => setShowCounters(false)))}
+                      style={styles.rowName}
+                    >
+                      <Text numberOfLines={2} style={styles.buttonLabel}>{counter.name}</Text>
+                      <Text style={styles.secondary}>{format(counter.count)}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('tasbih.editNamed', { name: counter.name })}
+                      style={styles.iconButton}
+                      onPress={() => openEditor({
+                        id: counter.id,
+                        name: counter.name,
+                        repetitions: counter.repetitions?.toString() ?? '',
+                        rounds: String(counter.rounds),
+                        reminderTime: counter.reminderTime ?? '',
+                        vibrate: counter.vibrate ?? false,
+                        accent: counter.accent ?? 'default',
+                      })}
+                    >
+                      <Ionicons name="create-outline" size={20} color={theme.textSecondary} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('tasbih.deleteNamed', { name: counter.name })}
+                      style={styles.iconButton}
+                      onPress={() => confirm(t('common.delete'), t('tasbih.confirmDelete', { name: counter.name }),
+                        t('common.delete'), async () => {
+                          await tasbihCounters.remove(counter.id);
+                          if (counter.reminderTime) await refreshReminders();
+                        })}
+                    >
+                      <Ionicons name="trash-outline" size={20} color={theme.danger} />
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+              <Pressable accessibilityRole="button" onPress={() => openEditor(newDraft)} style={styles.secondaryButton}>
+                <Ionicons name="add" size={20} color={theme.text} />
+                <Text style={styles.buttonLabel}>{t('tasbih.newCounter')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </LocalizedModal>
+      )}
 
       {draft && (
         <LocalizedModal transparent animationType="fade" onRequestClose={() => !saving && setDraft(null)}>
@@ -432,19 +488,30 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
 
 const makeStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.background },
-  content: { padding: 20, gap: 12, paddingBottom: 40 },
+  content: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 16, gap: 12, paddingBottom: 36 },
   loading: { flex: 1, padding: 20, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: theme.background },
-  panel: { backgroundColor: theme.cardBackground, borderRadius: 20, borderWidth: 1, borderColor: theme.border, padding: 16, gap: 14 },
-  counterName: { color: theme.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
-  counter: {
-    width: '100%', maxWidth: 300, minHeight: 152, alignSelf: 'center',
-    alignItems: 'center', justifyContent: 'center', gap: 2, padding: 14,
-    borderRadius: 24,
+  hero: { backgroundColor: theme.cardBackground, borderRadius: 28, borderWidth: 1, borderColor: theme.border, padding: 16, gap: 16 },
+  panel: { backgroundColor: theme.cardBackground, borderRadius: 18, borderWidth: 1, borderColor: theme.border, padding: 16, gap: 12 },
+  counterPicker: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: theme.background, paddingHorizontal: 14, borderRadius: 12,
   },
-  count: { color: theme.text, fontVariant: ['tabular-nums'], fontSize: 64, fontWeight: '700' },
-  progress: { gap: 8 },
-  track: { height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 3 },
+  counterMark: { width: 8, height: 8, borderRadius: 4 },
+  counterName: { flex: 1, color: theme.text, fontSize: 18, fontWeight: '700' },
+  counter: {
+    width: '100%', maxWidth: 244, aspectRatio: 1, alignSelf: 'center',
+    alignItems: 'center', justifyContent: 'center', gap: 4, padding: 32,
+    borderRadius: 122, overflow: 'hidden',
+  },
+  count: { color: theme.text, fontVariant: ['tabular-nums'], fontSize: 64, fontWeight: '700', maxWidth: '100%' },
+  addLabel: { alignItems: 'center', flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 4 },
+  progress: { gap: 6, paddingHorizontal: 4 },
+  counterActions: { flexDirection: 'row', justifyContent: 'center', gap: 10, flexWrap: 'wrap' },
+  dialAction: {
+    width: 52, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
+    backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border,
+  },
+  empty: { padding: 30, gap: 16, alignItems: 'center', backgroundColor: theme.cardBackground, borderRadius: 24 },
   spread: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   listTitle: { color: theme.text, fontSize: 18, fontWeight: '700' },
   secondary: { color: theme.textSecondary, fontSize: 14 },
@@ -464,12 +531,20 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   timer: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    borderTopColor: theme.border, borderTopWidth: 1, paddingTop: 10, flexWrap: 'wrap',
+    flexWrap: 'wrap', gap: 6,
   },
   timerActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   timerValue: { color: theme.text, fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
   swatch: { width: 26, height: 26, borderWidth: 2, borderRadius: 13 },
   overlay: { flex: 1, backgroundColor: '#0006' },
+  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0006' },
+  sheet: {
+    maxHeight: '78%', width: '100%', maxWidth: 540, alignSelf: 'center',
+    borderTopStartRadius: 24, borderTopEndRadius: 24,
+    backgroundColor: theme.cardBackground, padding: 16, gap: 12,
+  },
+  sheetScroll: { flexGrow: 0, flexShrink: 1 },
+  counterList: { gap: 8 },
   editorContent: { flexGrow: 1, justifyContent: 'center', padding: 20 },
   input: {
     minHeight: 48, paddingHorizontal: 12, color: theme.text, backgroundColor: theme.background,

@@ -17,12 +17,11 @@ interface Props {
   onOpenHabit: (id: string) => void;
   onOpenFocus: () => void;
   onOpenWeeklyReview: () => void;
-  onOpenNotifications: () => void;
 }
 
 export const DailyAgenda = ({
   tasks, habits, completedHabits, nextReminder, onToggleTask, onToggleHabit,
-  onPostponeTask, onOpenTask, onOpenHabit, onOpenFocus, onOpenWeeklyReview, onOpenNotifications,
+  onPostponeTask, onOpenTask, onOpenHabit, onOpenFocus, onOpenWeeklyReview,
 }: Props) => {
   const { theme } = useTheme();
   const { t, language } = useTranslation();
@@ -111,27 +110,27 @@ export const DailyAgenda = ({
           )}
 
           {nextReminder && (
-            <TouchableOpacity accessibilityRole="button" onPress={onOpenNotifications} style={styles.link}>
-              <Ionicons name="notifications-outline" size={18} color={theme.primary} />
+            <View style={styles.reminder}>
+              <Ionicons name="notifications-outline" size={18} color={theme.textSecondary} />
               <Text style={{ flex: 1, color: theme.textSecondary }} numberOfLines={2}>
                 {t('home.agendaNextReminder')} · {nextReminder.date.toLocaleString(language, {
                   weekday: 'short', hour: '2-digit', minute: '2-digit',
                 })}{nextReminder.label ? ` · ${nextReminder.label}` : ''}
               </Text>
-            </TouchableOpacity>
+            </View>
           )}
-          <View style={styles.shortcuts}>
-            <TouchableOpacity accessibilityRole="button" onPress={onOpenFocus} style={styles.link}>
-              <Ionicons name="timer-outline" size={18} color={theme.primary} />
-              <Text style={{ color: theme.primary }}>{t('home.focus')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" onPress={onOpenWeeklyReview} style={styles.link}>
-              <Ionicons name="stats-chart-outline" size={18} color={theme.primary} />
-              <Text style={{ color: theme.primary }}>{t('weeklyReview.title')}</Text>
-            </TouchableOpacity>
-          </View>
         </View>
       )}
+      <View style={[styles.shortcuts, { borderColor: theme.border }]}>
+        <TouchableOpacity accessibilityRole="button" onPress={onOpenFocus} style={styles.link}>
+          <Ionicons name="timer-outline" size={18} color={theme.primary} />
+          <Text style={{ color: theme.primary }}>{t('home.focus')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={onOpenWeeklyReview} style={styles.link}>
+          <Ionicons name="stats-chart-outline" size={18} color={theme.primary} />
+          <Text style={{ color: theme.primary }}>{t('weeklyReview.title')}</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
@@ -140,7 +139,8 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: 20, marginBottom: 18, borderRadius: 18, borderWidth: 1 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 16, paddingVertical: 8 },
   body: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
-  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 },
+  shortcuts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
+  reminder: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
   title: { fontSize: 20, fontWeight: '700', flex: 1 },
   section: { marginTop: 4, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, minHeight: 48 },

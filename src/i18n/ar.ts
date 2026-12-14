@@ -222,7 +222,6 @@ export const arabic = {
     today: 'اليوم',
     weekly: 'أسبوعي',
     overall: 'إجمالي',
-    quickActions: 'إجراءات سريعة',
     drinkWater: 'اشرب 8 أكواب من الماء',
     walkSteps: 'امشِ 10 آلاف خطوة',
     readPages: 'اقرأ 30 صفحة',

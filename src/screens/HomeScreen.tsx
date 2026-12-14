@@ -1,6 +1,6 @@
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
-import { Alert, AppState, View, Text, StyleSheet, ScrollView, Dimensions, TouchableOpacity, Image, RefreshControl } from 'react-native';
+import { Alert, AppState, View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -9,7 +9,7 @@ import Svg, { Circle } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { colors, typography } from '../theme';
-import { getUserProfile, getAllHabits, getAllTasks, getAllHabitLogs, getAllNotes, getTaskById, toggleTaskStatus, toggleHabitLog } from '../database';
+import { getUserProfile, getAllHabits, getAllTasks, getAllHabitLogs, getTaskById, toggleTaskStatus, toggleHabitLog } from '../database';
 import { calculateStreakFromDates, formatDate } from '../utils';
 import { habitOccursOn } from '../utils/habitSchedule';
 import { UserProfile, Stats } from '../types';
@@ -26,8 +26,6 @@ import { DrawerMenu } from '../components/DrawerMenu';
 import { DailyAgenda } from '../components/DailyAgenda';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-
-const { width } = Dimensions.get('window');
 
 export default function HomeScreen() {
   const navigation = useNavigation<NavigationProp>();
@@ -244,6 +242,8 @@ export default function HomeScreen() {
           <View style={dynamicStyles.header}>
             <View style={dynamicStyles.headerLeft}>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t('calendar.openMenu')}
                 style={dynamicStyles.menuButton}
                 onPress={() => setDrawerVisible(true)}
               >
@@ -256,8 +256,10 @@ export default function HomeScreen() {
             </View>
             <View style={dynamicStyles.headerButtons}>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t('drawer.notifications')}
                 style={dynamicStyles.iconButton}
-                onPress={() => navigation.navigate('Notifications' as never)}
+                onPress={() => navigation.navigate('Notifications')}
               >
                 {notificationCount > 0 && (
                   <View style={dynamicStyles.notificationBadge}>
@@ -269,6 +271,8 @@ export default function HomeScreen() {
                 <Ionicons name="notifications-outline" size={22} color={theme.text} />
               </TouchableOpacity>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t('settings.title')}
                 style={dynamicStyles.iconButton}
                 onPress={() => navigation.navigate('Settings')}
               >
@@ -293,7 +297,6 @@ export default function HomeScreen() {
           onOpenHabit={habitId => navigation.navigate('HabitDetails', { habitId })}
           onOpenFocus={() => navigation.navigate('MainTabs', { screen: 'Focus' })}
           onOpenWeeklyReview={() => navigation.navigate('WeeklyReview')}
-          onOpenNotifications={() => navigation.navigate('Notifications')}
         />
 
         <TouchableOpacity
@@ -343,7 +346,7 @@ export default function HomeScreen() {
         {/* Weekly Challenge Card */}
         <TouchableOpacity 
           style={dynamicStyles.weeklyChallengeCard}
-          onPress={() => navigation.navigate('WeeklyChallenges' as never)}
+          onPress={() => navigation.navigate('WeeklyChallenges')}
           activeOpacity={0.8}
         >
           <View style={dynamicStyles.challengeHeader}>
@@ -447,108 +450,6 @@ export default function HomeScreen() {
                 </Text>
               </View>
             </View>
-
-            {/* Habits around circle with duration-based width - Above circle */}
-            {(() => {
-              const habits = habitsToday.slice(0, 8);
-              const totalDuration = habits.reduce((sum, h) => sum + (h.duration || 30), 0);
-              let currentAngle = -90; // Start from top
-              
-              return habits.map((habit, index) => {
-                const habitDuration = habit.duration || 30;
-                const angleSpan = (habitDuration / totalDuration) * 360;
-                const centerAngle = currentAngle + (angleSpan / 2);
-                const angleRad = (centerAngle * Math.PI) / 180;
-                
-                const radius = 120;
-                const x = Math.cos(angleRad) * radius;
-                const y = Math.sin(angleRad) * radius;
-                
-                const isCompleted = completedDates.get(habit.id)?.has(today);
-
-                const habitColors = ['#E8D5F2', '#D5E8D4', '#FFE5D9', '#FFF4CC', '#E8F4F8', '#FFD9E5', '#D5E8F2', '#F2E5D5'];
-                
-                // Calculate width based on angle (arc length formula)
-                const arcLength = (angleSpan * Math.PI * radius) / 180;
-                const rectWidth = Math.max(arcLength - 5, 40); // Min 40px width
-                
-                const result = (
-                  <TouchableOpacity
-                    key={habit.id}
-                    style={[
-                      dynamicStyles.habitOrb,
-                      {
-                        backgroundColor: habitColors[index % habitColors.length],
-                        width: rectWidth,
-                        left: '50%',
-                        top: '50%',
-                        transform: [
-                          { translateX: x - (rectWidth / 2) },
-                          { translateY: y - 20 },
-                          { rotate: `${centerAngle + 90}deg` }
-                        ]
-                      }
-                    ]}
-                    onPress={() => navigation.navigate('HabitDetails', { habitId: habit.id })}
-                  >
-                    <Text style={dynamicStyles.habitOrbEmoji}>{habit.emoji || '⭐'}</Text>
-                    {isCompleted && (
-                      <View style={dynamicStyles.habitOrbCheck}>
-                        <Ionicons name="checkmark-circle" size={16} color={theme.success} />
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-                
-                currentAngle += angleSpan;
-                return result;
-              });
-            })()}
-          </View>
-        </View>
-
-        {/* Quick Actions */}
-        <View style={dynamicStyles.quickActionsContainer}>
-          <Text style={dynamicStyles.quickActionsTitle}>{t('home.quickActions')}</Text>
-          <View style={dynamicStyles.quickActionsGrid}>
-            <TouchableOpacity 
-              style={dynamicStyles.quickActionCard}
-              onPress={() => navigation.navigate('MainTabs', { screen: 'Tasks' })}
-            >
-              <View style={[dynamicStyles.quickActionIcon, { backgroundColor: theme.primary + '20' }]}>
-                <Ionicons name="checkbox" size={28} color={theme.primary} />
-              </View>
-              <Text style={dynamicStyles.quickActionLabel}>{t('home.tasks')}</Text>
-              <Text style={dynamicStyles.quickActionValue}>
-                {tasksToday.filter(task => task.status === 'completed').length}/{tasksToday.length}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={dynamicStyles.quickActionCard}
-              onPress={() => navigation.navigate('MainTabs', { screen: 'Habits' })}
-            >
-              <View style={[dynamicStyles.quickActionIcon, { backgroundColor: theme.success + '20' }]}>
-                <Ionicons name="repeat" size={28} color={theme.success} />
-              </View>
-              <Text style={dynamicStyles.quickActionLabel}>{t('home.habits')}</Text>
-              <Text style={dynamicStyles.quickActionValue}>
-                {completedToday}/{habitsToday.length}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={dynamicStyles.quickActionCard}
-              onPress={() => navigation.navigate('MainTabs', { screen: 'Notes' })}
-            >
-              <View style={[dynamicStyles.quickActionIcon, { backgroundColor: theme.warning + '20' }]}>
-                <Ionicons name="document-text" size={28} color={theme.warning} />
-              </View>
-              <Text style={dynamicStyles.quickActionLabel}>{t('notes.title')}</Text>
-              <Text style={dynamicStyles.quickActionValue}>
-                {getAllNotes().length}
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -799,34 +700,11 @@ const styles = (theme: any) => StyleSheet.create({
     color: theme.background,
   },
   circleProgressContainer: {
-    height: 350,
+    height: 280,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
     marginVertical: 20,
-  },
-  habitOrb: {
-    position: 'absolute',
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-    zIndex: 10,
-  },
-  habitOrbEmoji: {
-    fontSize: 20,
-  },
-  habitOrbCheck: {
-    position: 'absolute',
-    bottom: -4,
-    right: -4,
-    backgroundColor: theme.cardBackground,
-    borderRadius: 10,
   },
   centerCircle: {
     position: 'relative',
@@ -869,76 +747,6 @@ const styles = (theme: any) => StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
-  },
-  quickActionsContainer: {
-    marginHorizontal: 20,
-    marginTop: 20,
-  },
-  quickActionsTitle: {
-    ...typography.h4,
-    color: theme.text,
-    marginBottom: 16,
-    paddingStart: 4,
-  },
-  quickActionsGrid: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  quickActionCard: {
-    flex: 1,
-    backgroundColor: theme.cardBackground,
-    borderRadius: 18,
-    padding: 18,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  quickActionIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  quickActionLabel: {
-    ...typography.body,
-    fontSize: 13,
-    color: theme.textSecondary,
-    marginBottom: 4,
-  },
-  quickActionValue: {
-    ...typography.bodyBold,
-    fontSize: 16,
-    color: theme.text,
-  },
-  notesTagsContainer: {
-    marginTop: 8,
-    gap: 4,
-    width: '100%',
-  },
-  noteTagChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: theme.background,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  noteTagText: {
-    fontSize: 11,
-    color: theme.textSecondary,
-    flex: 1,
-  },
-  noteTagCount: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: theme.warning,
-    marginStart: 4,
   },
   weeklyChallengeCard: {
     backgroundColor: theme.primary,

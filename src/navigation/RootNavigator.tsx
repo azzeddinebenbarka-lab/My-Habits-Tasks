@@ -11,6 +11,7 @@ import { useTheme } from '../contexts/ThemeContext';
 
 // Navigators
 import TabNavigator from './TabNavigator';
+import TasbihScreen from '../screens/TasbihScreen';
 
 // Screens
 import {
@@ -129,6 +130,16 @@ function NavigationContent() {
         options={{ headerShown: false }}
       />
       <Stack.Screen name="WeeklyReview" component={WeeklyReviewScreen} options={{ headerShown: false }} />
+      <Stack.Screen
+        name="Tasbih"
+        component={TasbihScreen}
+        options={{
+          title: t('tasbih.title'),
+          headerBackTitle: t('common.back'),
+          headerStyle: { backgroundColor: theme.background },
+          headerTintColor: theme.text,
+        }}
+      />
     </Stack.Navigator>
   );
 }

@@ -62,6 +62,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
     { id: 'notes', title: t('drawer.notes'), icon: 'document-text', screen: 'MainTabs', tabScreen: 'Notes' },
     { id: 'shopping', title: t('drawer.shopping'), icon: 'cart', screen: 'MainTabs', tabScreen: 'Shopping' },
     { id: 'focus', title: t('drawer.focus'), icon: 'timer', screen: 'MainTabs', tabScreen: 'Focus' },
+    { id: 'tasbih', title: t('tasbih.title'), icon: 'add-circle-outline', screen: 'Tasbih' },
     { id: 'meals', title: t('drawer.meals'), icon: 'restaurant', screen: 'MainTabs', tabScreen: 'MealPlan' },
     { id: 'goals', title: t('goals.goalCount'), icon: 'trophy', screen: 'Goals' },
     { id: 'challenges', title: t('weeklyChallenges.title'), icon: 'flash', screen: 'WeeklyChallenges' },

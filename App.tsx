@@ -17,6 +17,7 @@ import { migrateShoppingData } from './src/services/migrationService';
 import { resumePendingBackupRestore } from './src/services/exportService';
 import { focusTimerService } from './src/services/focusTimerService';
 import { syncHabitReminders } from './src/services/syncNotifications';
+import { syncTasbihReminders } from './src/services/tasbihReminders';
 
 export default function App() {
   const { direction } = useTranslation();
@@ -30,7 +31,10 @@ export default function App() {
   useEffect(() => {
     if (!isReady || error) return;
     const refresh = (force = false) => {
-      void syncHabitReminders(force).catch(err => console.error('Unable to reconcile habit reminders:', err));
+      void syncHabitReminders(force)
+        .catch(err => console.error('Unable to reconcile habit reminders:', err))
+        .then(syncTasbihReminders)
+        .catch(err => console.error('Unable to reconcile Tasbih reminders:', err));
     };
     refresh(Platform.OS === 'android');
     const subscription = AppState.addEventListener('change', state => {

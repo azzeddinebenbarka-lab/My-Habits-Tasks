@@ -3,16 +3,23 @@ import { generateId } from '../utils/helpers';
 
 const STORAGE_KEY = '@tasbih_counters';
 export const MAX_TASBIH_TARGET = 9999;
+export const TASBIH_ACCENTS = ['default', 'emerald', 'violet', 'amber'] as const;
+export type TasbihAccent = typeof TASBIH_ACCENTS[number];
 
 export interface TasbihSettings {
   name: string;
   repetitions: number | null;
   rounds: number;
+  vibrate?: boolean;
+  reminderTime?: string;
+  accent?: TasbihAccent;
 }
 
-interface TasbihCounter extends TasbihSettings {
+export interface TasbihCounter extends TasbihSettings {
   id: string;
   count: number;
+  elapsedMs?: number;
+  runningSince?: number;
 }
 
 interface TasbihState {
@@ -22,12 +29,18 @@ interface TasbihState {
 
 const initialState: TasbihState = { activeId: null, counters: [] };
 
+export const normalizeTasbihDigits = (text: string): string =>
+  text.trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15));
+
 export const parseTasbihNumber = (text: string): number | null => {
-  const digits = text.trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15));
+  const digits = normalizeTasbihDigits(text);
   if (!/^\d{1,4}$/.test(digits)) return null;
   const value = Number(digits);
   return value >= 1 && value <= MAX_TASBIH_TARGET ? value : null;
 };
+
+export const tasbihElapsed = (counter: TasbihCounter, now: number): number =>
+  (counter.elapsedMs ?? 0) + (counter.runningSince === undefined ? 0 : Math.max(0, now - counter.runningSince));
 
 export const tasbihProgress = ({ count, repetitions, rounds }: TasbihCounter) => {
   if (repetitions === null) return null;
@@ -90,10 +103,26 @@ class TasbihCounters {
 
   edit = (id: string, settings: TasbihSettings) => this.updateCounter(id, counter => ({ ...counter, ...settings }));
 
-  changeCount = (id: string, delta: 1 | -1) => this.updateCounter(id, counter => {
-    const count = Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, counter.count + delta));
-    return count === counter.count ? counter : { ...counter, count };
+  changeCount = async (id: string, delta: 1 | -1): Promise<boolean> => {
+    let vibrate = false;
+    await this.updateCounter(id, counter => {
+      const count = Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, counter.count + delta));
+      if (count === counter.count) return counter;
+      vibrate = counter.vibrate === true && delta === 1 && counter.repetitions !== null
+        && count % counter.repetitions === 0;
+      return { ...counter, count };
+    });
+    return vibrate;
+  };
+
+  toggleTimer = (id: string) => this.updateCounter(id, counter => {
+    const now = Date.now();
+    return counter.runningSince === undefined
+      ? { ...counter, runningSince: now }
+      : { ...counter, elapsedMs: tasbihElapsed(counter, now), runningSince: undefined };
   });
+
+  resetTimer = (id: string) => this.updateCounter(id, counter => ({ ...counter, elapsedMs: 0, runningSince: undefined }));
 
   reset = (id: string) => this.updateCounter(id, counter => ({ ...counter, count: 0 }));
 

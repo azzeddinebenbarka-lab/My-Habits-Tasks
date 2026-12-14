@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { getHabitReminderPlan, habitReminderSignature, notificationService } from './notificationService';
 import { syncTaskReminder } from './taskReminders';
+import { syncTasbihReminders } from './tasbihReminders';
 
 let habitSync: Promise<number> | undefined;
 
@@ -86,7 +87,9 @@ export const syncAllNotifications = async () => {
     }
 
     if (await notificationService.requestPermissions()) {
-      return { tasksCount, habitsCount: await syncHabitReminders(true) };
+      const habitsCount = await syncHabitReminders(true);
+      await syncTasbihReminders();
+      return { tasksCount, habitsCount };
     }
     return { tasksCount, habitsCount: 0 };
   } catch (error) {

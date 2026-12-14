@@ -25,6 +25,7 @@ function getReminderTitleKey(type: unknown): string | undefined {
     case 'task': return 'notifications.taskReminderTitle';
     case 'habit': return 'notifications.habitReminderTitle';
     case 'focus': return 'notifications.focusReminderTitle';
+    case 'tasbih': return 'tasbih.reminderTitle';
     default: return undefined;
   }
 }

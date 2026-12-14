@@ -10,6 +10,7 @@ export const arabic = {
     rounds: 'عدد الجولات المستهدف',
     goal: 'هدف العدّ',
     increment: 'أضف واحدًا. العدد الحالي: {count}',
+    addOne: 'أضف واحدًا',
     decrement: 'اطرح واحدًا',
     roundProgress: 'هذه الجولة: {count} من {target}',
     completedRounds: 'الجولات المكتملة: {count} من {target}',
@@ -38,6 +39,8 @@ export const arabic = {
     accent_emerald: 'أخضر زمردي',
     accent_violet: 'بنفسجي',
     accent_amber: 'كهرماني',
+    float: 'العداد العائم',
+    floatUnavailable: 'تعذر فتح النافذة العائمة. تأكد من السماح بوضع صورة داخل صورة لهذا التطبيق في إعدادات أندرويد.',
   },
   goals: {
     confirmDelete: 'هل تريد حذف «{title}»؟',

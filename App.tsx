@@ -18,6 +18,7 @@ import { resumePendingBackupRestore } from './src/services/exportService';
 import { focusTimerService } from './src/services/focusTimerService';
 import { syncHabitReminders } from './src/services/syncNotifications';
 import { syncTasbihReminders } from './src/services/tasbihReminders';
+import { listenForFloatingTasbih } from './src/services/floatingTasbih';
 
 export default function App() {
   const { direction } = useTranslation();
@@ -27,6 +28,8 @@ export default function App() {
   const profile = useSyncExternalStore(authService.subscribe, authService.getCurrentUser);
 
   const focusDeadline = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot).endsAt;
+
+  useEffect(listenForFloatingTasbih, []);
 
   useEffect(() => {
     if (!isReady || error) return;

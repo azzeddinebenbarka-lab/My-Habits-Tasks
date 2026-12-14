@@ -1,10 +1,20 @@
 package app.focuspip
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -14,8 +24,11 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -24,14 +37,34 @@ import java.util.Locale
 import kotlin.math.max
 
 internal class FocusPictureInPicture(private val activity: Activity) {
+  private data class Counter(
+    val id: String,
+    val count: String,
+    val addLabel: String,
+    val subtractLabel: String,
+    val onChange: (String, Int) -> Unit,
+  )
+
   private val handler = Handler(Looper.getMainLooper())
+  private val counterAction = "${activity.packageName}.FLOATING_TASBIH"
   private var deadline = 0L
+  private var counter: Counter? = null
   private var overlay: FrameLayout? = null
   private var label: TextView? = null
+  private var receiverRegistered = false
+  private val counterReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+      val current = counter ?: return
+      if (intent.action != counterAction || !activity.isInPictureInPictureMode ||
+        intent.getStringExtra("counterId") != current.id) return
+      val delta = intent.getIntExtra("delta", 0)
+      if (delta == 1 || delta == -1) current.onChange(current.id, delta)
+    }
+  }
 
   private val tick = object : Runnable {
     override fun run() {
-      if (overlay == null) return
+      if (overlay == null || counter != null) return
       val remaining = max(0L, deadline - System.currentTimeMillis())
       val seconds = (remaining + 999) / 1000
       val hours = seconds / 3600
@@ -48,32 +81,60 @@ internal class FocusPictureInPicture(private val activity: Activity) {
     }
   }
 
-  private fun supported() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+  fun supported() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
     activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
   private fun params(): PictureInPictureParams {
     val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+    val current = counter
+    builder.setActions(if (current == null) emptyList() else listOf(
+      counterButton(current.id, -1, current.subtractLabel),
+      counterButton(current.id, 1, current.addLabel),
+    ))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      builder.setAutoEnterEnabled(deadline > System.currentTimeMillis())
+      builder.setAutoEnterEnabled(current == null && deadline > System.currentTimeMillis())
     }
     return builder.build()
   }
 
-  fun setDeadline(value: Long) {
-    deadline = value
+  private fun counterButton(id: String, delta: Int, title: String): RemoteAction {
+    val icon = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(icon)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = Color.WHITE
+      strokeWidth = 4f
+      strokeCap = Paint.Cap.ROUND
+    }
+    canvas.drawLine(12f, 24f, 36f, 24f, paint)
+    if (delta > 0) canvas.drawLine(24f, 12f, 24f, 36f, paint)
+
+    val action = Intent(counterAction).setPackage(activity.packageName)
+      .putExtra("counterId", id).putExtra("delta", delta)
+    val pending = PendingIntent.getBroadcast(activity, delta + 1, action,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    return RemoteAction(Icon.createWithBitmap(icon), title, title, pending)
+  }
+
+  private fun applyParams() {
     if (!supported()) return
     try {
       activity.setPictureInPictureParams(params())
     } catch (_: IllegalStateException) {
       // The activity can be stopping while the timer state is being persisted.
     }
+  }
+
+  fun setDeadline(value: Long) {
+    deadline = value
+    if (counter != null) return
+    applyParams()
     handler.removeCallbacks(tick)
     if (overlay != null) tick.run()
   }
 
   fun onUserLeave() {
     if (!supported() || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ||
-      deadline <= System.currentTimeMillis() || activity.isInPictureInPictureMode) return
+      deadline <= System.currentTimeMillis() || activity.isInPictureInPictureMode || counter != null) return
     try {
       activity.enterPictureInPictureMode(params())
     } catch (_: IllegalStateException) {
@@ -81,9 +142,38 @@ internal class FocusPictureInPicture(private val activity: Activity) {
     }
   }
 
+  fun enterCounter(id: String, count: String, add: String, subtract: String, onChange: (String, Int) -> Unit): Boolean {
+    if (!supported() || activity.isInPictureInPictureMode) return false
+    counter = Counter(id, count, add, subtract, onChange)
+    val entered = try {
+      activity.enterPictureInPictureMode(params())
+    } catch (_: IllegalStateException) {
+      false
+    } catch (_: SecurityException) {
+      false
+    }
+    if (!entered) {
+      counter = null
+      applyParams()
+    }
+    return entered
+  }
+
+  fun updateCounter(id: String, count: String) {
+    val current = counter ?: return
+    if (current.id != id) return
+    counter = current.copy(count = count)
+    label?.text = count
+  }
+
   fun onModeChanged(active: Boolean) {
     dispose()
-    if (!active || !supported()) return
+    if (!active) {
+      counter = null
+      applyParams()
+      return
+    }
+    if (!supported()) return
     val frame = FrameLayout(activity).apply { setBackgroundColor(Color.rgb(12, 27, 52)) }
     val text = TextView(activity).apply {
       gravity = Gravity.CENTER
@@ -96,11 +186,22 @@ internal class FocusPictureInPicture(private val activity: Activity) {
     activity.addContentView(frame, ViewGroup.LayoutParams(-1, -1))
     overlay = frame
     label = text
-    tick.run()
+    val current = counter
+    if (current == null) {
+      tick.run()
+    } else {
+      text.text = current.count
+      ContextCompat.registerReceiver(activity, counterReceiver, IntentFilter(counterAction), ContextCompat.RECEIVER_NOT_EXPORTED)
+      receiverRegistered = true
+    }
   }
 
   fun dispose() {
     handler.removeCallbacks(tick)
+    if (receiverRegistered) {
+      activity.unregisterReceiver(counterReceiver)
+      receiverRegistered = false
+    }
     overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
     overlay = null
     label = null
@@ -114,6 +215,38 @@ internal class FocusPipModule(private val context: ReactApplicationContext) : Re
   fun syncDeadline(deadline: Double) {
     val activity = context.currentActivity as? MainActivity ?: return
     activity.runOnUiThread { activity.focusPip.setDeadline(deadline.toLong()) }
+  }
+
+  @ReactMethod
+  fun canFloatCounter(promise: Promise) {
+    val activity = context.currentActivity as? MainActivity
+    promise.resolve(activity?.focusPip?.supported() == true)
+  }
+
+  @ReactMethod
+  fun floatCounter(id: String, count: String, add: String, subtract: String, promise: Promise) {
+    val activity = context.currentActivity as? MainActivity
+    if (activity == null) {
+      promise.resolve(false)
+      return
+    }
+    activity.runOnUiThread {
+      promise.resolve(activity.focusPip.enterCounter(id, count, add, subtract) { counterId, delta ->
+        if (context.hasActiveReactInstance()) {
+          val event = Arguments.createMap().apply {
+            putString("id", counterId)
+            putInt("delta", delta)
+          }
+          context.emitDeviceEvent("floatingTasbihChange", event)
+        }
+      })
+    }
+  }
+
+  @ReactMethod
+  fun syncFloatingCounter(id: String, count: String) {
+    val activity = context.currentActivity as? MainActivity ?: return
+    activity.runOnUiThread { activity.focusPip.updateCounter(id, count) }
   }
 }
 

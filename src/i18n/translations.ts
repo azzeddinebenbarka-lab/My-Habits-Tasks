@@ -16,6 +16,7 @@ export const translations = {
       rounds: 'Nombre de tours visé',
       goal: 'Objectif de comptage',
       increment: 'Ajouter un. Total actuel : {count}',
+      addOne: 'Ajouter un',
       decrement: 'Retirer un',
       roundProgress: 'Dans ce tour : {count} / {target}',
       completedRounds: 'Tours terminés : {count} / {target}',
@@ -44,6 +45,8 @@ export const translations = {
       accent_emerald: 'Émeraude',
       accent_violet: 'Violet',
       accent_amber: 'Ambre',
+      float: 'Compteur flottant',
+      floatUnavailable: 'La fenêtre flottante n’a pas pu s’ouvrir. Vérifie que l’incrustation vidéo est autorisée pour l’application dans les paramètres Android.',
     },
     goals: {
       confirmDelete: 'Supprimer « {title} » ?',
@@ -927,6 +930,7 @@ export const translations = {
       rounds: 'Target rounds',
       goal: 'Counting goal',
       increment: 'Add one. Current count: {count}',
+      addOne: 'Add one',
       decrement: 'Subtract one',
       roundProgress: 'This round: {count} / {target}',
       completedRounds: 'Rounds completed: {count} / {target}',
@@ -955,6 +959,8 @@ export const translations = {
       accent_emerald: 'Emerald',
       accent_violet: 'Violet',
       accent_amber: 'Amber',
+      float: 'Floating counter',
+      floatUnavailable: 'Could not open the floating window. Check that picture-in-picture is allowed for this app in Android settings.',
     },
     goals: {
       confirmDelete: 'Delete “{title}”?',

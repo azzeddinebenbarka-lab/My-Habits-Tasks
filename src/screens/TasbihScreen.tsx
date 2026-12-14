@@ -20,6 +20,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from '../i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { getHabitReminderPlan, notificationService } from '../services/notificationService';
+import { canFloatTasbih, floatTasbih } from '../services/floatingTasbih';
 import { syncTasbihReminders } from '../services/tasbihReminders';
 import {
   normalizeTasbihDigits, parseTasbihNumber, TASBIH_ACCENTS, tasbihCounters, tasbihElapsed, tasbihProgress,
@@ -50,6 +51,8 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   const [draft, setDraft] = useState<Draft | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [canFloat, setCanFloat] = useState(false);
+  const [openingFloat, setOpeningFloat] = useState(false);
   const [now, setNow] = useState(Date.now);
   const savingDraft = useRef(false);
   const counterId = route.params?.counterId;
@@ -61,6 +64,13 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
     void ready.then(() => setLoadStatus('ready'), () => setLoadStatus('failed'));
   }, [counterId]);
   useEffect(load, [load, reminderKey]);
+  useEffect(() => {
+    let mounted = true;
+    void canFloatTasbih().then(available => {
+      if (mounted) setCanFloat(available);
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   const active = counters.find(counter => counter.id === activeId);
   const runningSince = active?.runningSince;
@@ -80,6 +90,19 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
 
   const reportError = () => Alert.alert(t('common.error'), t('tasbih.saveError'));
   const run = (operation: Promise<unknown>) => { void operation.catch(reportError); };
+
+  const openFloat = async (id: string) => {
+    if (openingFloat) return;
+    setOpeningFloat(true);
+    try {
+      if (await floatTasbih(id)) return;
+    } catch {
+      // The system may decline PiP while the app is transitioning.
+    } finally {
+      setOpeningFloat(false);
+    }
+    Alert.alert(t('tasbih.float'), t('tasbih.floatUnavailable'));
+  };
 
   const refreshReminders = async (needsPermission = false) => {
     try {
@@ -246,6 +269,17 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
             </View>
             {active.reminderTime && Platform.OS !== 'web' && (
               <Text style={styles.secondary}>{t('tasbih.reminderAt', { time: active.reminderTime })}</Text>
+            )}
+            {canFloat && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={openingFloat}
+                style={styles.secondaryButton}
+                onPress={() => void openFloat(active.id)}
+              >
+                <Ionicons name="albums-outline" size={18} color={theme.text} />
+                <Text style={styles.buttonLabel}>{t('tasbih.float')}</Text>
+              </Pressable>
             )}
           </View>
         )}

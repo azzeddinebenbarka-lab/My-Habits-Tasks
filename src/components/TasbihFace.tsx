@@ -22,9 +22,10 @@ interface Props {
   roundProgress?: number;
   accent: string;
   onCount: () => void;
+  actionLabel?: string;
 }
 
-export function TasbihFace({ mode, count, progress, roundProgress, accent, onCount }: Props) {
+export function TasbihFace({ mode, count, progress, roundProgress, accent, onCount, actionLabel }: Props) {
   const { theme } = useTheme();
   const { t } = useTranslation();
   const formatted = count.toLocaleString(t('common.locale'));
@@ -35,7 +36,7 @@ export function TasbihFace({ mode, count, progress, roundProgress, accent, onCou
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t('tasbih.increment', { count: formatted })}
+      accessibilityLabel={actionLabel ?? t('tasbih.increment', { count: formatted })}
       onPress={onCount}
       style={({ pressed }) => [
         styles.face, mode === 'classic' && styles.classic,
@@ -81,7 +82,7 @@ export function TasbihFace({ mode, count, progress, roundProgress, accent, onCou
       </View>
       <View style={[styles.addLabel, mode === 'classic' && { backgroundColor: accent + '24', borderRadius: 12, padding: 8 }]}>
         <Ionicons name="add" size={20} color={theme.text} />
-        <Text style={[styles.hint, { color: theme.text }]}>{t('tasbih.tapToCount')}</Text>
+        <Text style={[styles.hint, { color: theme.text }]}>{actionLabel ?? t('tasbih.tapToCount')}</Text>
       </View>
     </Pressable>
   );

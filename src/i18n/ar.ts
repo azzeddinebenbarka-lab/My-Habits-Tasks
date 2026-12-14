@@ -731,6 +731,7 @@ export const arabic = {
     backupErrorMsg: 'حدث خطأ أثناء إنشاء النسخة الاحتياطية.',
     appUpdates: 'تحديثات التطبيق',
     checkUpdates: 'التحقق من وجود تحديثات',
+    applyUpdate: 'تطبيق التحديث',
     updateAvailable: 'يتوفر تحديث',
     updateAvailableMsg: 'يتوفر إصدار جديد للتنزيل.',
     downloadUpdate: 'تنزيل التحديث',

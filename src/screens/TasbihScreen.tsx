@@ -26,7 +26,7 @@ import { canFloatTasbih, floatTasbih } from '../services/floatingTasbih';
 import { syncTasbihReminders } from '../services/tasbihReminders';
 import {
   normalizeTasbihDigits, parseTasbihNumber, TASBIH_ACCENTS, TASBIH_VIEWS, tasbihCounters, tasbihElapsed, tasbihProgress,
-  type TasbihAccent,
+  type TasbihAccent, type TasbihView,
 } from '../services/tasbihCounters';
 import type { Theme } from '../theme/themes';
 
@@ -56,6 +56,7 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [showCounters, setShowCounters] = useState(false);
+  const [emptyDisplay, setEmptyDisplay] = useState<TasbihView>('dial');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [canFloat, setCanFloat] = useState(false);
@@ -90,7 +91,7 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
     return () => clearInterval(interval);
   }, [showLiveTime]);
   const progress = active ? tasbihProgress(active) : null;
-  const display = active?.display ?? 'dial';
+  const display = active ? active.display ?? 'dial' : emptyDisplay;
   const elapsed = active ? Math.floor(tasbihElapsed(active, now) / 1000) : 0;
   const elapsedLabel = formatDuration(elapsed);
   const format = (value: number) => value.toLocaleString(t('common.locale'));
@@ -163,7 +164,7 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
       const previous = counters.find(counter => counter.id === draft.id);
       const settings = { name, repetitions, rounds, reminderTime, vibrate: draft.vibrate, accent: draft.accent };
       if (draft.id) await tasbihCounters.edit(draft.id, settings);
-      else await tasbihCounters.create(settings);
+      else await tasbihCounters.create({ ...settings, display: emptyDisplay });
       setDraft(null);
       if (reminderTime || previous?.reminderTime) {
         await refreshReminders(reminderTime !== undefined && reminderTime !== previous?.reminderTime);
@@ -194,95 +195,106 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   return (
     <>
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        {active && (
-          <View style={styles.hero}>
+        <View style={styles.hero}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('tasbih.counters')}
+            onPress={() => setShowCounters(true)}
+            style={styles.counterPicker}
+          >
+            <View style={[styles.counterMark, { backgroundColor: accent }]} />
+            <View style={styles.counterPickerText}>
+              <Text style={active ? styles.secondary : styles.counterName}>{t('tasbih.counters')}</Text>
+              {active && <Text numberOfLines={1} style={styles.counterName}>{active.name}</Text>}
+            </View>
+            <Ionicons name="chevron-down" size={18} color={theme.textSecondary} />
+          </Pressable>
+          <View style={styles.displayChoices}>
+            {TASBIH_VIEWS.map(mode => (
+              <Pressable
+                key={mode}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: display === mode }}
+                onPress={() => {
+                  if (active) run(tasbihCounters.setDisplay(active.id, mode));
+                  else setEmptyDisplay(mode);
+                }}
+                style={[styles.displayOption, display === mode && { backgroundColor: accent + '22' }]}
+              >
+                <Text style={display === mode ? styles.buttonLabel : styles.secondary}>{t(`tasbih.view_${mode}`)}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TasbihFace
+            mode={display}
+            count={active?.count ?? 0}
+            progress={progress?.percent ?? 0}
+            roundProgress={progress && active?.repetitions ? progress.inRound / active.repetitions : undefined}
+            accent={accent}
+            onCount={() => {
+              if (!active) {
+                openEditor(newDraft);
+                return;
+              }
+              run(tasbihCounters.changeCount(active.id, 1).then(vibrate => {
+                if (vibrate && Platform.OS !== 'web') Vibration.vibrate(100);
+              }));
+            }}
+            actionLabel={!active ? t('tasbih.newCounter') : undefined}
+          />
+
+          {active && progress && (
+            <View style={styles.progress}>
+              <View
+                accessibilityRole="progressbar"
+                accessibilityLabel={t('tasbih.goal')}
+                accessibilityValue={{ min: 0, max: progress.target, now: Math.min(active.count, progress.target) }}
+                style={styles.spread}
+              >
+                <Text style={styles.secondary}>
+                  {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
+                </Text>
+                <Text style={styles.buttonLabel}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
+              </View>
+              <Text style={styles.secondary}>
+                {t('tasbih.completedRounds', { count: format(progress.completedRounds), target: format(active.rounds) })}
+              </Text>
+            </View>
+          )}
+
+          {active && <View style={styles.counterActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${t('tasbih.counters')} · ${active.name}`}
-              onPress={() => setShowCounters(true)}
-              style={styles.counterPicker}
+              accessibilityLabel={t('tasbih.decrement')}
+              disabled={active.count === 0}
+              onPress={() => run(tasbihCounters.changeCount(active.id, -1))}
+              style={[styles.dialAction, active.count === 0 && styles.disabled]}
             >
-              <View style={[styles.counterMark, { backgroundColor: accent }]} />
-              <Text numberOfLines={1} style={styles.counterName}>{active.name}</Text>
-              <Ionicons name="chevron-down" size={18} color={theme.textSecondary} />
+              <Ionicons name="remove" size={22} color={theme.text} />
             </Pressable>
-            <View style={styles.displayChoices}>
-              {TASBIH_VIEWS.map(mode => (
-                <Pressable
-                  key={mode}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: display === mode }}
-                  onPress={() => run(tasbihCounters.setDisplay(active.id, mode))}
-                  style={[styles.displayOption, display === mode && { backgroundColor: accent + '22' }]}
-                >
-                  <Text style={display === mode ? styles.buttonLabel : styles.secondary}>{t(`tasbih.view_${mode}`)}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <TasbihFace
-              mode={display}
-              count={active.count}
-              progress={progress?.percent ?? 0}
-              roundProgress={progress && active.repetitions ? progress.inRound / active.repetitions : undefined}
-              accent={accent}
-              onCount={() => run(tasbihCounters.changeCount(active.id, 1).then(vibrate => {
-                if (vibrate && Platform.OS !== 'web') Vibration.vibrate(100);
-              }))}
-            />
-
-            {progress && (
-              <View style={styles.progress}>
-                <View
-                  accessibilityRole="progressbar"
-                  accessibilityLabel={t('tasbih.goal')}
-                  accessibilityValue={{ min: 0, max: progress.target, now: Math.min(active.count, progress.target) }}
-                  style={styles.spread}
-                >
-                  <Text style={styles.secondary}>
-                    {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
-                  </Text>
-                  <Text style={styles.buttonLabel}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
-                </View>
-                <Text style={styles.secondary}>
-                  {t('tasbih.completedRounds', { count: format(progress.completedRounds), target: format(active.rounds) })}
-                </Text>
-              </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('tasbih.reset')}
+              disabled={active.count === 0}
+              style={[styles.dialAction, active.count === 0 && styles.disabled]}
+              onPress={() => confirm(t('tasbih.reset'), t('tasbih.confirmReset', { name: active.name }),
+                t('tasbih.reset'), () => tasbihCounters.reset(active.id))}
+            >
+              <Ionicons name="refresh-outline" size={18} color={theme.text} />
+            </Pressable>
+            {canFloat && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('tasbih.float')}
+                disabled={openingFloat}
+                style={styles.dialAction}
+                onPress={() => void openFloat(active.id)}
+              >
+                <Ionicons name="albums-outline" size={20} color={theme.text} />
+              </Pressable>
             )}
-
-            <View style={styles.counterActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('tasbih.decrement')}
-                disabled={active.count === 0}
-                onPress={() => run(tasbihCounters.changeCount(active.id, -1))}
-                style={[styles.dialAction, active.count === 0 && styles.disabled]}
-              >
-                <Ionicons name="remove" size={22} color={theme.text} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('tasbih.reset')}
-                disabled={active.count === 0}
-                style={[styles.dialAction, active.count === 0 && styles.disabled]}
-                onPress={() => confirm(t('tasbih.reset'), t('tasbih.confirmReset', { name: active.name }),
-                  t('tasbih.reset'), () => tasbihCounters.reset(active.id))}
-              >
-                <Ionicons name="refresh-outline" size={18} color={theme.text} />
-              </Pressable>
-              {canFloat && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('tasbih.float')}
-                  disabled={openingFloat}
-                  style={styles.dialAction}
-                  onPress={() => void openFloat(active.id)}
-                >
-                  <Ionicons name="albums-outline" size={20} color={theme.text} />
-                </Pressable>
-              )}
-            </View>
-          </View>
-        )}
+          </View>}
+        </View>
         {active && (
           <View style={styles.panel}>
             <View style={styles.timer}>
@@ -316,16 +328,6 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
           </View>
         )}
 
-        {!active && (
-          <View style={styles.empty}>
-            <Ionicons name="add-circle-outline" size={40} color={theme.primary} />
-            <Text style={styles.secondary}>{t('tasbih.empty')}</Text>
-            <Pressable accessibilityRole="button" onPress={() => openEditor(newDraft)} style={styles.secondaryButton}>
-              <Ionicons name="add" size={20} color={theme.text} />
-              <Text style={styles.buttonLabel}>{t('tasbih.newCounter')}</Text>
-            </Pressable>
-          </View>
-        )}
       </ScrollView>
 
       {showCounters && (
@@ -512,7 +514,8 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
     backgroundColor: theme.background, paddingHorizontal: 14, borderRadius: 12,
   },
   counterMark: { width: 8, height: 8, borderRadius: 4 },
-  counterName: { flex: 1, color: theme.text, fontSize: 18, fontWeight: '700' },
+  counterPickerText: { flex: 1, minWidth: 0, paddingVertical: 6 },
+  counterName: { color: theme.text, fontSize: 18, fontWeight: '700' },
   displayChoices: { flexDirection: 'row', gap: 4, backgroundColor: theme.background, padding: 3, borderRadius: 12 },
   displayOption: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   progress: { gap: 6, paddingHorizontal: 4 },
@@ -521,7 +524,6 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
     width: 52, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
     backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border,
   },
-  empty: { padding: 30, gap: 16, alignItems: 'center', backgroundColor: theme.cardBackground, borderRadius: 24 },
   spread: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   listTitle: { color: theme.text, fontSize: 18, fontWeight: '700' },
   secondary: { color: theme.textSecondary, fontSize: 14 },

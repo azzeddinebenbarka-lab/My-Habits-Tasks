@@ -15,6 +15,7 @@ export interface TasbihSettings {
   vibrate?: boolean;
   reminderTime?: string;
   accent?: TasbihAccent;
+  display?: TasbihView;
 }
 
 export interface TasbihCounter extends TasbihSettings {
@@ -22,7 +23,6 @@ export interface TasbihCounter extends TasbihSettings {
   count: number;
   elapsedMs?: number;
   runningSince?: number;
-  display?: TasbihView;
 }
 
 interface TasbihState {

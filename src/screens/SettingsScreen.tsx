@@ -30,6 +30,7 @@ const languageOptions = [
 export default function SettingsScreen() {
   const { t, language, setLanguage } = useTranslation();
   const { theme, themeMode, setThemeMode } = useTheme();
+  const { isUpdatePending, isChecking, isDownloading, isRestarting } = Updates.useUpdates();
   const updatingNotifications = useRef(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [scheduledCount, setScheduledCount] = useState(0);
@@ -337,50 +338,43 @@ export default function SettingsScreen() {
     }
   };
 
+  const showUpdateError = (error: unknown) => {
+    console.error('Unable to update the application:', error);
+    Alert.alert(t('common.error'), t('settings.updateCheckError'));
+  };
+
+  const confirmUpdateRestart = () => {
+    Alert.alert(t('settings.updateDownloaded'), t('settings.restartToApply'), [
+      { text: t('common.later'), style: 'cancel' },
+      { text: t('settings.restartNow'), onPress: () => void Updates.reloadAsync().catch(showUpdateError) },
+    ]);
+  };
+
   const handleCheckForUpdates = async () => {
+    if (!Updates.isEnabled) {
+      Alert.alert(t('common.info'), t('settings.otaUnavailable'));
+      return;
+    }
+    if (isUpdatePending) {
+      confirmUpdateRestart();
+      return;
+    }
+
     try {
-      if (!__DEV__) {
-        const update = await Updates.checkForUpdateAsync();
-        if (update.isAvailable) {
-          Alert.alert(
-            t('settings.updateAvailable'),
-            t('settings.updateAvailableMsg'),
-            [
-              { text: t('common.cancel'), style: 'cancel' },
-              {
-                text: t('settings.downloadUpdate'),
-                onPress: async () => {
-                  await Updates.fetchUpdateAsync();
-                  Alert.alert(
-                    t('settings.updateDownloaded'),
-                    t('settings.restartToApply'),
-                    [
-                      { text: t('common.later'), style: 'cancel' },
-                      { text: t('settings.restartNow'), onPress: () => Updates.reloadAsync() }
-                    ]
-                  );
-                }
-              }
-            ]
-          );
-        } else {
-          Alert.alert(
-            t('settings.upToDate'),
-            t('settings.noUpdatesAvailable')
-          );
-        }
-      } else {
-        Alert.alert(
-          t('common.info'),
-          t('settings.otaUnavailable')
-        );
+      const update = await Updates.checkForUpdateAsync();
+      if (!update.isAvailable) {
+        Alert.alert(t('settings.upToDate'), t('settings.noUpdatesAvailable'));
+        return;
       }
+      Alert.alert(t('settings.updateAvailable'), t('settings.updateAvailableMsg'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('settings.downloadUpdate'),
+          onPress: () => void Updates.fetchUpdateAsync().then(confirmUpdateRestart).catch(showUpdateError),
+        },
+      ]);
     } catch (error) {
-      console.error('Error checking for updates:', error);
-      Alert.alert(
-        t('common.error'),
-        t('settings.updateCheckError')
-      );
+      showUpdateError(error);
     }
   };
 
@@ -655,10 +649,13 @@ export default function SettingsScreen() {
           <TouchableOpacity
             style={dynamicStyles.dataButton}
             onPress={handleCheckForUpdates}
+            disabled={isChecking || isDownloading || isRestarting}
           >
-            <Ionicons name="cloud-download-outline" size={24} color={theme.primary} />
+            {isChecking || isDownloading || isRestarting
+              ? <ActivityIndicator size="small" color={theme.primary} />
+              : <Ionicons name={isUpdatePending ? 'refresh-outline' : 'cloud-download-outline'} size={24} color={theme.primary} />}
             <Text style={dynamicStyles.dataButtonText}>
-              {t('settings.checkUpdates')}
+              {t(isUpdatePending ? 'settings.applyUpdate' : 'settings.checkUpdates')}
             </Text>
             <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
           </TouchableOpacity>

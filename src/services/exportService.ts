@@ -650,6 +650,15 @@ export const getBackupFiles = async (): Promise<string[]> => {
   return [...names].sort((a, b) => backupTimestamp(b) - backupTimestamp(a) || b.localeCompare(a));
 };
 
+export const deleteBackupFile = (fileName: string): void => {
+  if (!isBackupFileName(fileName)) throw new Error('Invalid backup file name');
+
+  // The list shows one row per name, even if an older copy also exists in cache.
+  for (const file of [new File(Paths.cache, fileName), new File(backupDirectory(), fileName)]) {
+    if (file.exists) file.delete();
+  }
+};
+
 export const importFromBackup = async (fileName: string): Promise<boolean> => {
   try {
     if (!isBackupFileName(fileName)) return false;

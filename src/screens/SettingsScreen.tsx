@@ -13,7 +13,12 @@ import { notificationService } from '../services/notificationService';
 import { syncAllNotifications } from '../services/syncNotifications';
 import { diagnoseNotifications, createTestNotification, guideExactAlarmSetup } from '../services/notificationDebug';
 import { authService } from '../services/authService';
-import { exportAllData, importData, createAutoBackup, getBackupFiles, importFromBackup } from '../services/exportService';
+import { exportAllData, importData, createAutoBackup, getBackupFiles, importFromBackup, deleteBackupFile } from '../services/exportService';
+
+const formatBackupName = (fileName: string): string => {
+  const name = fileName.replace(/^(auto_backup_|shopping_backup_)/, '').replace(/\.json$/, '');
+  return fileName.startsWith('auto_backup_') ? new Date(Number(name)).toLocaleString() : name;
+};
 
 export default function SettingsScreen() {
   const { t, language, setLanguage } = useTranslation();
@@ -21,7 +26,6 @@ export default function SettingsScreen() {
   const updatingNotifications = useRef(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [scheduledCount, setScheduledCount] = useState(0);
-  const [backupCount, setBackupCount] = useState(0);
   const [backupFiles, setBackupFiles] = useState<string[]>([]);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -81,7 +85,6 @@ export default function SettingsScreen() {
   const checkBackupStatus = async () => {
     try {
       const backups = await getBackupFiles();
-      setBackupCount(backups.length);
       setBackupFiles(backups);
     } catch (error) {
       console.error('Error checking backups:', error);
@@ -161,17 +164,7 @@ export default function SettingsScreen() {
     );
   };
 
-  const handleRestoreBackup = async (fileName: string) => {
-    // Formater le nom de fichier pour l'affichage
-    const displayName = fileName
-      .replace('auto_backup_', '')
-      .replace('shopping_backup_', '')
-      .replace('.json', '');
-    
-    const timestamp = fileName.startsWith('auto_backup_') 
-      ? new Date(parseInt(displayName)).toLocaleString()
-      : displayName;
-
+  const handleRestoreBackup = (fileName: string, timestamp: string) => {
     Alert.alert(
       t('settings.restoreBackup'),
       `${t('settings.restoreBackupMsg')}\n\n${timestamp}`,
@@ -205,6 +198,30 @@ export default function SettingsScreen() {
             } finally {
               setIsImporting(false);
             }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeleteBackup = (fileName: string, timestamp: string) => {
+    Alert.alert(
+      t('settings.deleteBackup'),
+      `${t('settings.deleteBackupMsg')}\n\n${timestamp}`,
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              deleteBackupFile(fileName);
+              setBackupFiles(files => files.filter(file => file !== fileName));
+            } catch (error) {
+              console.error('Error deleting backup:', error);
+              Alert.alert(t('common.error'), t('settings.deleteBackupError'));
+            }
+            await checkBackupStatus();
           },
         },
       ]
@@ -719,11 +736,11 @@ export default function SettingsScreen() {
             {t('settings.dataManagement')}
           </Text>
 
-          {backupCount > 0 && (
+          {backupFiles.length > 0 && (
             <View style={dynamicStyles.infoCard}>
               <Ionicons name="archive" size={20} color={theme.info} />
               <Text style={dynamicStyles.infoText}>
-                {backupCount} {t('settings.backupsAvailable')}
+                {backupFiles.length} {t('settings.backupsAvailable')}
               </Text>
             </View>
           )}
@@ -734,28 +751,32 @@ export default function SettingsScreen() {
               <Text style={dynamicStyles.backupsListTitle}>
                 {t('settings.availableBackups')}
               </Text>
-              {backupFiles.map((fileName, index) => {
-                const displayName = fileName
-                  .replace('auto_backup_', '')
-                  .replace('shopping_backup_', '')
-                  .replace('.json', '');
-                
-                const timestamp = fileName.startsWith('auto_backup_') 
-                  ? new Date(parseInt(displayName)).toLocaleString()
-                  : displayName;
+              {backupFiles.map(fileName => {
+                const timestamp = formatBackupName(fileName);
 
                 return (
-                  <TouchableOpacity
-                    key={index}
-                    style={dynamicStyles.backupItem}
-                    onPress={() => handleRestoreBackup(fileName)}
-                  >
-                    <View style={dynamicStyles.backupInfo}>
+                  <View key={fileName} style={dynamicStyles.backupItem}>
+                    <TouchableOpacity
+                      style={dynamicStyles.backupRestore}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('settings.restoreBackup')} · ${timestamp}`}
+                      disabled={isImporting}
+                      onPress={() => handleRestoreBackup(fileName, timestamp)}
+                    >
                       <Ionicons name="time-outline" size={20} color={theme.primary} />
                       <Text style={dynamicStyles.backupText}>{timestamp}</Text>
-                    </View>
-                    <Ionicons name="download-outline" size={20} color={theme.primary} />
-                  </TouchableOpacity>
+                      <Ionicons name="download-outline" size={20} color={theme.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={dynamicStyles.backupDelete}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t('settings.deleteBackup')} · ${timestamp}`}
+                      disabled={isImporting}
+                      onPress={() => handleDeleteBackup(fileName, timestamp)}
+                    >
+                      <Ionicons name="trash-outline" size={20} color={theme.danger} />
+                    </TouchableOpacity>
+                  </View>
                 );
               })}
             </View>
@@ -1049,20 +1070,29 @@ const styles = (theme: any) => StyleSheet.create({
   backupItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: theme.cardBackground,
     borderRadius: 12,
-    padding: 16,
+    paddingLeft: 16,
+    paddingRight: 4,
+    paddingVertical: 6,
     marginBottom: 8,
   },
-  backupInfo: {
+  backupRestore: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
     flex: 1,
+    minHeight: 44,
+  },
+  backupDelete: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backupText: {
     ...typography.body,
     color: theme.text,
-    marginLeft: 12,
+    flex: 1,
   },
 });

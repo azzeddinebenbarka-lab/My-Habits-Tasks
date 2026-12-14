@@ -5,6 +5,8 @@ const STORAGE_KEY = '@tasbih_counters';
 export const MAX_TASBIH_TARGET = 9999;
 export const TASBIH_ACCENTS = ['default', 'emerald', 'violet', 'amber'] as const;
 export type TasbihAccent = typeof TASBIH_ACCENTS[number];
+export const TASBIH_VIEWS = ['dial', 'beads', 'classic'] as const;
+export type TasbihView = typeof TASBIH_VIEWS[number];
 
 export interface TasbihSettings {
   name: string;
@@ -20,6 +22,7 @@ export interface TasbihCounter extends TasbihSettings {
   count: number;
   elapsedMs?: number;
   runningSince?: number;
+  display?: TasbihView;
 }
 
 interface TasbihState {
@@ -102,6 +105,10 @@ class TasbihCounters {
   );
 
   edit = (id: string, settings: TasbihSettings) => this.updateCounter(id, counter => ({ ...counter, ...settings }));
+
+  setDisplay = (id: string, display: TasbihView) => this.updateCounter(id, counter =>
+    counter.display === display ? counter : { ...counter, display }
+  );
 
   changeCount = async (id: string, delta: 1 | -1): Promise<boolean> => {
     let vibrate = false;

@@ -322,8 +322,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
           >
             <View style={[styles.counterMark, { backgroundColor: accent }]} />
             <View style={styles.counterPickerText}>
-              <Text style={active ? styles.secondary : styles.counterName}>{t('tasbih.counters')}</Text>
-              {active && <Text numberOfLines={1} style={styles.counterName}>{active.name}</Text>}
+              <Text numberOfLines={2} style={styles.counterName}>{active?.name ?? t('tasbih.counters')}</Text>
             </View>
             <Ionicons name="chevron-down" size={18} color={theme.textSecondary} />
           </Pressable>
@@ -343,6 +342,41 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
               </Pressable>
             ))}
           </View>
+          {active && (
+            <View style={styles.autoControls}>
+              <View style={styles.autoButtons}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t(automatic ? 'tasbih.autoStop' : savedDelay === undefined ? 'tasbih.autoSetup' : 'tasbih.autoStart')}
+                  style={({ pressed }) => [
+                    styles.autoButton, { backgroundColor: accent + '26', borderColor: accent + '75' },
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => {
+                    if (automatic) setAutomatic(null);
+                    else if (savedDelay === undefined) openCalibration(active.id);
+                    else setAutomatic({ id: active.id, delay: savedDelay });
+                  }}
+                >
+                  <Ionicons name={automatic ? 'stop' : 'play'} size={18} color={theme.text} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tasbih.autoSetup')}
+                  disabled={automatic !== null}
+                  style={({ pressed }) => [styles.autoButton, automatic && styles.disabled, pressed && styles.pressed]}
+                  onPress={() => openCalibration(active.id)}
+                >
+                  <Ionicons name="speedometer-outline" size={23} color={theme.text} />
+                </Pressable>
+              </View>
+              {savedDelay !== undefined && (
+                <Text style={styles.delayLabel}>
+                  {t('tasbih.autoIntervalShort', { delay: format(savedDelay / 1000) })}
+                </Text>
+              )}
+            </View>
+          )}
           <TasbihFace
             key={active?.id ?? 'new'}
             mode={display}
@@ -415,32 +449,6 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
               </Pressable>
             )}
           </View>}
-          {active && (
-            <View style={styles.autoControls}>
-              {savedDelay !== undefined && (
-                <Text style={styles.secondary}>{t('tasbih.autoDelay', { delay: format(savedDelay / 1000) })}</Text>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                style={styles.secondaryButton}
-                onPress={() => {
-                  if (automatic) setAutomatic(null);
-                  else if (savedDelay === undefined) openCalibration(active.id);
-                  else setAutomatic({ id: active.id, delay: savedDelay });
-                }}
-              >
-                <Ionicons name={automatic ? 'stop-circle-outline' : 'repeat-outline'} size={20} color={theme.text} />
-                <Text style={styles.buttonLabel}>
-                  {t(automatic ? 'tasbih.autoStop' : savedDelay === undefined ? 'tasbih.autoSetup' : 'tasbih.autoStart')}
-                </Text>
-              </Pressable>
-              {!automatic && savedDelay !== undefined && (
-                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => openCalibration(active.id)}>
-                  <Text style={styles.buttonLabel}>{t('tasbih.autoSetup')}</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
         </View>
         {active?.reminderTime && Platform.OS !== 'web' && (
           <View style={styles.panel}>
@@ -452,16 +460,29 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
       {active && calibratingId === active.id && (
         <LocalizedModal transparent animationType="fade" onRequestClose={closeCalibration}>
           <ScrollView style={styles.overlay} contentContainerStyle={styles.editorContent}>
-            <View accessibilityViewIsModal style={styles.panel}>
-              <Text accessibilityRole="header" style={styles.listTitle}>{t('tasbih.autoSetup')}</Text>
-              <Text style={styles.secondary}>{t('tasbih.autoInstructions')}</Text>
-              {delay === null ? (
-                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={recordTap}>
-                  <Text style={styles.buttonLabel}>
-                    {t('tasbih.autoTap', { count: format(tapCount), target: format(AUTO_TAP_COUNT) })}
-                  </Text>
-                </Pressable>
-              ) : (
+            <View accessibilityViewIsModal style={[styles.panel, styles.calibrationPanel]}>
+              <Text accessibilityRole="header" style={[styles.listTitle, styles.centerText]}>
+                {t('tasbih.autoSetup')}
+              </Text>
+              <Text style={[styles.secondary, styles.centerText]}>{t('tasbih.autoInstructions')}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('tasbih.autoTap', { count: format(tapCount), target: format(AUTO_TAP_COUNT) })}
+                disabled={delay !== null}
+                onPress={recordTap}
+                style={({ pressed }) => [
+                  styles.tapPad, { borderColor: accent + 'B3', backgroundColor: accent + '12' },
+                  pressed && { backgroundColor: accent + '30' },
+                ]}
+              >
+                <Text style={styles.tapNumber}>{format(tapCount)}</Text>
+                <View style={styles.tapDots} importantForAccessibility="no-hide-descendants">
+                  {Array.from({ length: AUTO_TAP_COUNT }, (_, index) => (
+                    <View key={index} style={[styles.tapDot, { backgroundColor: accent + (index < tapCount ? 'FF' : '40') }]} />
+                  ))}
+                </View>
+              </Pressable>
+              {delay !== null && (
                 <View style={styles.spread}>
                   <Text accessibilityLiveRegion="polite" style={styles.secondary}>
                     {t('tasbih.autoDelay', { delay: format(delay / 1000) })}
@@ -667,25 +688,49 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.background },
   content: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 16, gap: 12, paddingBottom: 36 },
   loading: { flex: 1, padding: 20, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: theme.background },
-  hero: { backgroundColor: theme.cardBackground, borderRadius: 28, borderWidth: 1, borderColor: theme.border, padding: 16, gap: 16 },
+  hero: { gap: 14 },
   panel: { backgroundColor: theme.cardBackground, borderRadius: 18, borderWidth: 1, borderColor: theme.border, padding: 16, gap: 12 },
   counterPicker: {
     minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: theme.background, paddingHorizontal: 14, borderRadius: 12,
+    backgroundColor: theme.cardBackground, paddingHorizontal: 16, borderRadius: 16,
+    borderWidth: 1, borderColor: theme.border,
   },
   counterMark: { width: 8, height: 8, borderRadius: 4 },
   counterPickerText: { flex: 1, minWidth: 0, paddingVertical: 6 },
-  counterName: { color: theme.text, fontSize: 18, fontWeight: '700' },
-  displayChoices: { flexDirection: 'row', gap: 4, backgroundColor: theme.background, padding: 3, borderRadius: 12 },
+  counterName: { color: theme.text, fontSize: 21, fontWeight: '700' },
+  displayChoices: {
+    flexDirection: 'row', gap: 4, backgroundColor: theme.cardBackground,
+    padding: 4, borderRadius: 14, borderWidth: 1, borderColor: theme.border,
+  },
   displayOption: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   progress: { gap: 6, paddingHorizontal: 4 },
-  counterActions: { flexDirection: 'row', justifyContent: 'center', gap: 10, flexWrap: 'wrap' },
-  dialAction: {
-    width: 52, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
-    backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border,
+  counterActions: {
+    flexDirection: 'row', justifyContent: 'space-evenly', gap: 4, flexWrap: 'wrap',
+    padding: 6, borderRadius: 18, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBackground,
   },
-  addAction: { width: 76 },
-  autoControls: { gap: 8 },
+  dialAction: {
+    width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
+  },
+  addAction: { width: 60, borderWidth: 1 },
+  autoControls: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+  },
+  autoButtons: { flexDirection: 'row', gap: 8 },
+  autoButton: {
+    width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: theme.cardBackground, borderColor: theme.border, borderWidth: 1,
+  },
+  pressed: { opacity: 0.73 },
+  delayLabel: { color: theme.textSecondary, fontSize: 14, fontVariant: ['tabular-nums'], paddingHorizontal: 8 },
+  calibrationPanel: { width: '100%', maxWidth: 400, alignSelf: 'center', padding: 20, gap: 16, borderRadius: 24 },
+  centerText: { textAlign: 'center' },
+  tapPad: {
+    width: 148, height: 148, borderRadius: 74, borderWidth: 2,
+    alignSelf: 'center', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  tapNumber: { color: theme.text, fontSize: 44, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  tapDots: { flexDirection: 'row', gap: 6 },
+  tapDot: { width: 7, height: 7, borderRadius: 4 },
   spread: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   listTitle: { color: theme.text, fontSize: 18, fontWeight: '700' },
   secondary: { color: theme.textSecondary, fontSize: 14 },

@@ -4,6 +4,7 @@ export const arabic = {
     autoInstructions: 'اضغط ثلاث مرات بالإيقاع الذي تريده لقياس الفاصل الزمني بين العدّات.',
     autoTap: 'اضغط لتحديد الإيقاع ({count}/{target})',
     autoDelay: 'الفاصل بين العدّات: {delay} ث',
+    autoIntervalShort: '{delay} ث لكل عدّة',
     autoStart: 'بدء العدّ التلقائي',
     autoStop: 'إيقاف العدّ التلقائي',
     autoExitTitle: 'العدّ التلقائي',

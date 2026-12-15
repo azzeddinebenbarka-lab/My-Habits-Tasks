@@ -8,6 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { typography } from '../theme';
+import type { Theme } from '../theme';
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { RootStackParamList } from '../navigation/types';
@@ -21,7 +23,8 @@ const LIST_COLORS = ['#E53935', '#D81B60', '#8E24AA', '#5E35B1', '#3949AB', '#1E
 
 export default function ShoppingListScreen() {
   const { t } = useTranslation();
-  const { theme } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const navigation = useNavigation<NavigationProp>();
   const [lists, setLists] = useState<ShoppingDB.ShoppingList[]>([]);
   const [isAdding, setIsAdding] = useState(false);
@@ -166,30 +169,37 @@ export default function ShoppingListScreen() {
   };
 
   const dynamicStyles = styles(theme);
+  const counts = lists.reduce((total, list) => ({
+    checked: total.checked + Math.min(list.completedCount, list.itemsCount),
+    items: total.items + list.itemsCount,
+  }), { checked: 0, items: 0 });
+  const format = (value: number) => value.toLocaleString(t('common.locale'));
 
   return (
-    <SafeAreaView style={dynamicStyles.container}>
+    <SafeAreaView style={dynamicStyles.container} edges={['bottom']}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
           <DrawerMenuButton />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={dynamicStyles.welcomeText}>{t('shopping.title')}</Text>
-            <Text style={dynamicStyles.title}>{t('shopping.myLists')}</Text>
+            <Text accessibilityRole="header" style={dynamicStyles.title}>{t('shopping.myLists')}</Text>
           </View>
           <View style={dynamicStyles.headerButtons}>
             <TouchableOpacity 
+              accessibilityRole="button" accessibilityLabel={t('shopping.resetAllLists')}
               style={dynamicStyles.iconButton}
               onPress={resetAllLists}
             >
               <Ionicons name="trash-outline" size={20} color={theme.error} />
             </TouchableOpacity>
             <TouchableOpacity 
+              accessibilityRole="button" accessibilityLabel={t('shopping.importList')}
               style={dynamicStyles.iconButton}
               onPress={handleImportList}
             >
               <Ionicons name="cloud-download-outline" size={20} color={theme.text} />
             </TouchableOpacity>
             <TouchableOpacity 
+              accessibilityRole="button" accessibilityLabel={t(isAdding ? 'common.cancel' : 'shopping.addList')}
               style={dynamicStyles.addButton}
               onPress={() => setIsAdding(!isAdding)}
             >
@@ -199,7 +209,22 @@ export default function ShoppingListScreen() {
         </View>
       </View>
 
-      <ScrollView style={dynamicStyles.content}>
+      <ScrollView style={dynamicStyles.content} keyboardShouldPersistTaps="handled">
+        {!loading && lists.length > 0 && (
+          <View style={dynamicStyles.overview}>
+            <View style={dynamicStyles.overviewStat}>
+              <Ionicons name="list-outline" size={21} color={theme.primary} />
+              <Text style={dynamicStyles.overviewValue}>{format(lists.length)}</Text>
+              <Text style={dynamicStyles.statText}>{t('shopping.myLists')}</Text>
+            </View>
+            <View style={dynamicStyles.overviewDivider} />
+            <View style={dynamicStyles.overviewStat}>
+              <Ionicons name="checkmark-circle-outline" size={21} color={theme.primary} />
+              <Text style={dynamicStyles.overviewValue}>{format(counts.checked)} / {format(counts.items)}</Text>
+              <Text style={dynamicStyles.statText}>{t('shopping.checkedProgress')}</Text>
+            </View>
+          </View>
+        )}
         <TouchableOpacity accessibilityRole="button" style={dynamicStyles.templatesButton} onPress={openTemplates}>
           <Ionicons name="bookmark-outline" size={19} color={theme.primary} />
           <Text style={dynamicStyles.templatesButtonLabel}>{t('shopping.chooseTemplate')}</Text>
@@ -213,6 +238,9 @@ export default function ShoppingListScreen() {
               placeholderTextColor={theme.textSecondary}
               value={newListName}
               onChangeText={setNewListName}
+              accessibilityLabel={t('shopping.listNamePlaceholder')}
+              onSubmitEditing={addList}
+              returnKeyType="done"
               autoFocus
             />
             <TouchableOpacity style={dynamicStyles.saveButton} onPress={addList}>
@@ -221,49 +249,66 @@ export default function ShoppingListScreen() {
           </View>
         )}
 
-        {lists.map((list) => (
-          <TouchableOpacity
-            key={list.id}
-            style={dynamicStyles.listCard}
-            onPress={() => openListDetails(list.id)}
-            onLongPress={() => deleteList(list.id)}
-          >
-            <View style={[dynamicStyles.listColorBar, { backgroundColor: list.color }]} />
-            <View style={dynamicStyles.listContent}>
-              <View style={dynamicStyles.listHeader}>
-                <Text style={dynamicStyles.listName}>{list.name}</Text>
-                <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
+        {lists.map(list => {
+          const checked = Math.min(list.completedCount, list.itemsCount);
+          const progress = list.itemsCount > 0 ? checked / list.itemsCount : 0;
+          return (
+            <TouchableOpacity
+              key={list.id}
+              style={dynamicStyles.listCard}
+              onPress={() => openListDetails(list.id)}
+              onLongPress={() => deleteList(list.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${list.name}. ${t('home.agendaProgress', { done: format(checked), total: format(list.itemsCount) })}`}
+            >
+              <View style={[
+              dynamicStyles.listIcon,
+              /^#[0-9a-f]{6}$/i.test(list.color) && { backgroundColor: list.color + '24' },
+            ]}>
+                <Ionicons name={progress === 1 ? 'checkmark-done-outline' : 'cart-outline'} size={23} color={theme.primary} />
               </View>
-              <View style={dynamicStyles.listStats}>
-                <View style={dynamicStyles.statItem}>
-                  <Ionicons name="cart-outline" size={16} color={theme.textSecondary} />
-                  <Text style={dynamicStyles.statText}>
-                    {list.completedCount}/{list.itemsCount} {t('shopping.items')}
-                  </Text>
+              <View style={dynamicStyles.listContent}>
+                <View style={dynamicStyles.listHeader}>
+                  <Text numberOfLines={2} style={dynamicStyles.listName}>{list.name}</Text>
+                  <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
                 </View>
-                {list.itemsCount > 0 && (
-                  <View style={dynamicStyles.progressBar}>
-                    <View 
-                      style={[
-                        dynamicStyles.progressFill, 
-                        { 
-                          width: `${(list.completedCount / list.itemsCount) * 100}%`,
-                          backgroundColor: list.color 
-                        }
-                      ]} 
-                    />
+                <View style={dynamicStyles.listStats}>
+                  <View style={dynamicStyles.statItem}>
+                    <Text style={dynamicStyles.statText}>
+                      {format(checked)} / {format(list.itemsCount)} {t('shopping.items')}
+                    </Text>
+                    {list.itemsCount > 0 && <Text style={dynamicStyles.progressLabel}>
+                      {progress.toLocaleString(t('common.locale'), { style: 'percent', maximumFractionDigits: 0 })}
+                    </Text>}
                   </View>
-                )}
+                  {list.itemsCount > 0 && (
+                    <View style={dynamicStyles.progressBar}>
+                      <View
+                        style={[
+                          dynamicStyles.progressFill,
+                          {
+                            width: `${progress * 100}%`,
+                            backgroundColor: progress === 1 ? theme.success : lavenderAction
+                          }
+                        ]}
+                      />
+                    </View>
+                  )}
+                </View>
               </View>
-            </View>
-          </TouchableOpacity>
-        ))}
+            </TouchableOpacity>
+          );
+        })}
 
         {lists.length === 0 && !isAdding && !loading && (
           <View style={dynamicStyles.emptyState}>
             <Ionicons name="list-outline" size={64} color={theme.textSecondary} />
             <Text style={dynamicStyles.emptyText}>{t('shopping.noLists')}</Text>
             <Text style={dynamicStyles.emptySubtext}>{t('shopping.createFirstList')}</Text>
+            <TouchableOpacity accessibilityRole="button" style={dynamicStyles.emptyAction} onPress={() => setIsAdding(true)}>
+              <Ionicons name="add" size={20} color="#FFF" />
+              <Text style={dynamicStyles.saveButtonText}>{t('shopping.addList')}</Text>
+            </TouchableOpacity>
           </View>
         )}
       </ScrollView>
@@ -295,8 +340,8 @@ export default function ShoppingListScreen() {
   );
 }
 
-const styles = (theme: any) => StyleSheet.create({
-  templatesButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, marginBottom: 12, borderRadius: 12, backgroundColor: theme.cardBackground },
+const styles = (theme: Theme) => StyleSheet.create({
+  templatesButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 14, marginBottom: 10, borderRadius: 13, backgroundColor: theme.border },
   templatesButtonLabel: { flex: 1, color: theme.primary, fontWeight: '600' },
   templateOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0006' },
   templateSheet: { maxHeight: '75%', backgroundColor: theme.cardBackground, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
@@ -312,33 +357,24 @@ const styles = (theme: any) => StyleSheet.create({
   },
   headerContainer: {
     paddingTop: 10,
-    paddingBottom: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border + '20',
+    paddingBottom: 9,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  welcomeText: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    fontSize: 14,
-    marginBottom: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    paddingHorizontal: 13,
+    gap: 5,
   },
   title: {
     ...typography.h1,
     color: theme.text,
-    fontSize: 28,
+    fontSize: 21,
     fontWeight: '700',
   },
   headerButtons: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 5,
   },
   iconButton: {
     width: 40,
@@ -357,7 +393,7 @@ const styles = (theme: any) => StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: theme.primary,
+    backgroundColor: lavenderAction,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: theme.primary,
@@ -368,8 +404,12 @@ const styles = (theme: any) => StyleSheet.create({
   },
   content: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: 13,
   },
+  overview: { ...lavenderCard, flexDirection: 'row', alignItems: 'stretch', backgroundColor: theme.cardBackground, borderRadius: 17, padding: 10, gap: 8, marginBottom: 10 },
+  overviewStat: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3 },
+  overviewValue: { color: theme.text, fontSize: 21, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  overviewDivider: { width: 1, backgroundColor: theme.border },
   templatesSection: {
     marginBottom: 20,
   },
@@ -423,7 +463,7 @@ const styles = (theme: any) => StyleSheet.create({
     borderColor: theme.border,
   },
   saveButton: {
-    backgroundColor: theme.primary,
+    backgroundColor: lavenderAction,
     borderRadius: 12,
     padding: 14,
     alignItems: 'center',
@@ -433,24 +473,25 @@ const styles = (theme: any) => StyleSheet.create({
     color: '#FFFFFF',
   },
   listCard: {
+    ...lavenderCard,
     backgroundColor: theme.cardBackground,
     borderRadius: 16,
-    marginBottom: 16,
-    overflow: 'hidden',
+    marginBottom: 9,
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    padding: 10,
   },
-  listColorBar: {
-    width: 6,
-  },
+  listIcon: { width: 43, height: 43, borderRadius: 12, backgroundColor: theme.border, alignItems: 'center', justifyContent: 'center' },
   listContent: {
     flex: 1,
-    padding: 20,
+    minWidth: 0,
   },
   listHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 5,
   },
   listHeaderActions: {
     flexDirection: 'row',
@@ -461,7 +502,7 @@ const styles = (theme: any) => StyleSheet.create({
     padding: 4,
   },
   listName: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '600',
     color: theme.text,
     flex: 1,
@@ -472,12 +513,14 @@ const styles = (theme: any) => StyleSheet.create({
   statItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 6,
   },
   statText: {
-    fontSize: 14,
+    fontSize: 12,
     color: theme.textSecondary,
   },
+  progressLabel: { fontSize: 12, fontWeight: '700', color: theme.primary },
   progressBar: {
     height: 6,
     backgroundColor: theme.border,
@@ -491,7 +534,7 @@ const styles = (theme: any) => StyleSheet.create({
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 80,
+    paddingVertical: 34,
   },
   emptyText: {
     ...typography.h3,
@@ -503,4 +546,5 @@ const styles = (theme: any) => StyleSheet.create({
     ...typography.body,
     color: theme.textSecondary,
   },
+  emptyAction: { marginTop: 14, paddingHorizontal: 13, minHeight: 44, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: lavenderAction },
 });

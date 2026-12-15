@@ -539,6 +539,8 @@ export const translations = {
     },
     shopping: {
       checkedProgress: 'Articles cochés',
+      addList: 'Créer une liste',
+      importList: 'Importer une liste',
       categoryProduce: 'Fruits et légumes',
       categoryMeat: 'Viande et poisson',
       categoryDairy: 'Produits laitiers',
@@ -1534,6 +1536,8 @@ export const translations = {
     },
     shopping: {
       checkedProgress: 'Items checked',
+      addList: 'Create a list',
+      importList: 'Import a list',
       categoryProduce: 'Fruit & vegetables',
       categoryMeat: 'Meat & fish',
       categoryDairy: 'Dairy',

@@ -530,6 +530,8 @@ export const arabic = {
   },
   shopping: {
     checkedProgress: 'العناصر المؤشّر عليها',
+    addList: 'إنشاء قائمة',
+    importList: 'استيراد قائمة',
     categoryProduce: 'الفواكه والخضروات',
     categoryMeat: 'اللحوم والأسماك',
     categoryDairy: 'منتجات الألبان',

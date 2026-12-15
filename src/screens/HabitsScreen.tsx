@@ -14,6 +14,8 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { SimpleCalendar } from '../components/SimpleCalendar';
 import { typography } from '../theme';
+import type { Theme } from '../theme';
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { getAllHabits, getAllHabitLogs } from '../database';
 import { calculateStreakFromDates, formatDate } from '../utils';
 import { Habit } from '../types';
@@ -34,13 +36,17 @@ const earliestReminder = (habit: Habit): string | undefined =>
 export default function HabitsScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { t } = useTranslation();
-  const { theme } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [completedDates, setCompletedDates] = useState(new Map<string, Set<string>>());
   const [today, setToday] = useState(() => formatDate(new Date()));
   const displayedDate = selectedDate ?? today;
   const visibleHabits = habits.filter(habit => habitOccursOn(habit, displayedDate));
+  const completed = visibleHabits.filter(habit => completedDates.get(habit.id)?.has(displayedDate)).length;
+  const progress = visibleHabits.length ? completed / visibleHabits.length : 0;
+  const locale = t('common.locale');
 
   useFocusEffect(useCallback(() => {
     let midnightTimer: ReturnType<typeof setTimeout>;
@@ -81,15 +87,19 @@ export default function HabitsScreen() {
   const dynamicStyles = styles(theme);
 
   return (
-    <SafeAreaView style={dynamicStyles.container}>
+    <SafeAreaView style={dynamicStyles.container} edges={['bottom']}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
           <DrawerMenuButton />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={dynamicStyles.title}>{t('habits.myHabits')}</Text>
-            <Text style={dynamicStyles.subtitle}>{new Date().toLocaleDateString(t('common.locale'), { month: 'long', year: 'numeric' })}</Text>
+            <Text accessibilityRole="header" style={dynamicStyles.title}>{t('habits.myHabits')}</Text>
+            <Text style={dynamicStyles.subtitle}>
+              {new Date(`${displayedDate}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+            </Text>
           </View>
           <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t('newHabit.title')}
             style={dynamicStyles.addButton}
             onPress={() => navigation.navigate('NewHabit')}
           >
@@ -104,10 +114,30 @@ export default function HabitsScreen() {
         <SimpleCalendar
           onDayPress={(day) => setSelectedDate(day.dateString === today ? null : day.dateString)}
           selectedDate={displayedDate}
+          palette={{ ...theme, primary: lavenderAction, background: theme.cardBackground }}
         />
 
-        {/* Habits List */}
         <View style={dynamicStyles.habitsList}>
+          {visibleHabits.length > 0 && (
+            <View style={dynamicStyles.summary}>
+              <View style={dynamicStyles.summaryRow}>
+                <View style={dynamicStyles.summaryIcon}>
+                  <Ionicons name="stats-chart-outline" size={22} color={theme.primary} />
+                </View>
+                <View style={dynamicStyles.habitInfo}>
+                  <Text style={dynamicStyles.summaryTitle}>{t('home.agendaCompletion')}</Text>
+                  <Text style={dynamicStyles.subtitle}>
+                    {t('home.agendaProgress', { done: completed.toLocaleString(locale), total: visibleHabits.length.toLocaleString(locale) })}
+                  </Text>
+                </View>
+                <Text style={dynamicStyles.summaryPercent}>{progress.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 0 })}</Text>
+              </View>
+              <View accessibilityRole="progressbar" accessibilityLabel={t('home.agendaCompletion')}
+                accessibilityValue={{ min: 0, max: visibleHabits.length, now: completed }} style={dynamicStyles.track}>
+                <View style={[dynamicStyles.fill, { width: `${progress * 100}%` }]} />
+              </View>
+            </View>
+          )}
           {visibleHabits.length === 0 ? (
             <View style={dynamicStyles.emptyState}>
               <Ionicons name="infinite" size={60} color={theme.textSecondary} />
@@ -135,37 +165,42 @@ export default function HabitsScreen() {
 
 interface HabitCardProps {
   habit: Habit;
-  theme: any;
+  theme: Theme;
   onPress: () => void;
   streak: number;
   isActive: boolean;
-  t: any;
+  t: ReturnType<typeof useTranslation>['t'];
 }
 
 function HabitCard({ habit, theme, onPress, streak, isActive, t }: HabitCardProps) {
   const dynamicStyles = styles(theme);
   const reminder = earliestReminder(habit);
+  const iconBackground = /^#[0-9a-f]{6}$/i.test(habit.color) ? habit.color + '26' : theme.border;
 
   return (
     <TouchableOpacity
       style={[
         dynamicStyles.habitCard,
-        isActive && { borderColor: theme.yellow, borderWidth: 2 },
+        isActive && { borderColor: theme.primary },
       ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${habit.title}${isActive ? '. ' + t('home.completed') : ''}`}
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <View style={[dynamicStyles.habitIcon, { backgroundColor: habit.color }]}>
+      <View style={[dynamicStyles.habitIcon, { backgroundColor: iconBackground }]}>
         <Text style={dynamicStyles.habitEmoji}>{habit.emoji}</Text>
       </View>
       <View style={dynamicStyles.habitInfo}>
-        <Text style={dynamicStyles.habitTitle}>{habit.title}</Text>
-        {(habit.duration || reminder) && (
+        <Text numberOfLines={2} style={dynamicStyles.habitTitle}>{habit.title}</Text>
+        {!!(habit.duration || reminder) && (
           <View style={dynamicStyles.habitMeta}>
-            {habit.duration && (
+            {!!habit.duration && (
               <View style={dynamicStyles.metaBadge}>
                 <Ionicons name="time-outline" size={12} color={theme.primary} />
-                <Text style={dynamicStyles.metaText}>{habit.duration} min</Text>
+                <Text style={dynamicStyles.metaText}>
+                  {t('focus.minutesShort', { count: habit.duration.toLocaleString(t('common.locale')) })}
+                </Text>
               </View>
             )}
             {reminder && (
@@ -180,34 +215,35 @@ function HabitCard({ habit, theme, onPress, streak, isActive, t }: HabitCardProp
       {streak > 0 && (
         <View style={dynamicStyles.streakBadge}>
           <Ionicons name="flame" size={16} color={theme.streak} />
-          <Text style={dynamicStyles.streakText}>{streak} {t('habits.days')}</Text>
+          <Text style={dynamicStyles.streakText}>{t('home.streakDays', { count: streak.toLocaleString(t('common.locale')) })}</Text>
         </View>
       )}
+      <Ionicons name={isActive ? 'checkmark-circle' : 'ellipse-outline'} size={22}
+        color={isActive ? theme.primary : theme.textSecondary} />
     </TouchableOpacity>
   );
 }
 
-const styles = (theme: any) => StyleSheet.create({
+const styles = (theme: Theme) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.background,
   },
   headerContainer: {
     paddingTop: 10,
-    paddingBottom: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border + '20',
+    paddingBottom: 8,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 13,
+    gap: 6,
   },
   title: {
     ...typography.h1,
     color: theme.text,
-    fontSize: 28,
+    fontSize: 22,
     fontWeight: '700',
     marginBottom: 4,
   },
@@ -220,7 +256,7 @@ const styles = (theme: any) => StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: theme.primary,
+    backgroundColor: lavenderAction,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: theme.primary,
@@ -229,41 +265,44 @@ const styles = (theme: any) => StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  calendarContainer: {
-    marginHorizontal: 20,
-    marginTop: 20,
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  calendar: {
-    borderRadius: 16,
-  },
   habitsList: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 100,
+    paddingHorizontal: 13,
+    paddingTop: 11,
+    paddingBottom: 24,
+    gap: 8,
   },
+  summary: { ...lavenderCard, backgroundColor: theme.cardBackground, borderRadius: 17, padding: 11, gap: 9 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  summaryIcon: { width: 40, height: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.border },
+  summaryTitle: { color: theme.text, fontSize: 15, fontWeight: '800' },
+  summaryPercent: { color: theme.primary, fontSize: 19, fontWeight: '800' },
+  track: { height: 7, backgroundColor: theme.border, borderRadius: 4, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 4, backgroundColor: lavenderAction },
   habitCard: {
+    ...lavenderCard,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: theme.cardBackground,
     borderRadius: 16,
-    padding: 20,
-    marginBottom: 15,
+    padding: 10,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: theme.border,
   },
   habitIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 42,
+    height: 42,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
   habitEmoji: {
-    fontSize: 30,
+    fontSize: 23,
   },
   habitInfo: {
     flex: 1,
-    marginStart: 15,
+    minWidth: 0,
+    marginStart: 4,
   },
   habitTitle: {
     ...typography.h4,

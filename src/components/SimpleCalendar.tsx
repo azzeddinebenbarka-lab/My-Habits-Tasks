@@ -1,18 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
 import { colors, typography } from '../theme';
+import type { Theme } from '../theme';
 import { useTranslation } from '../i18n';
 
 interface SimpleCalendarProps {
   onDayPress: (date: { dateString: string }) => void;
   selectedDate?: string;
+  palette?: Pick<Theme, 'background' | 'text' | 'textSecondary' | 'primary'>;
 }
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const WEEK_WIDTH = SCREEN_WIDTH - 40; // padding horizontal
 
-export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, selectedDate }) => {
+export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, selectedDate, palette = colors }) => {
   const { t, direction } = useTranslation();
+  const styles = calendarStyles(palette, palette === colors ? colors.background : '#FFFFFF');
   const scrollViewRef = useRef<ScrollView>(null);
 
   function getWeekStart(date: Date): Date {
@@ -103,6 +106,9 @@ export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, sele
               return (
                 <TouchableOpacity
                   key={dayIndex}
+                  accessibilityRole="button"
+                  accessibilityLabel={date.toLocaleDateString(t('common.locale'), { weekday: 'long', day: 'numeric', month: 'long' })}
+                  accessibilityState={{ selected: isSelected }}
                   style={styles.dayContainer}
                   onPress={() => onDayPress({ dateString })}
                 >
@@ -132,7 +138,7 @@ export const SimpleCalendar: React.FC<SimpleCalendarProps> = ({ onDayPress, sele
   );
 };
 
-const styles = StyleSheet.create({
+const calendarStyles = (colors: NonNullable<SimpleCalendarProps['palette']>, selectedText: string) => StyleSheet.create({
   weekScroller: { direction: 'ltr' },
   container: {
     paddingVertical: 16,
@@ -180,7 +186,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   selectedDayNumber: {
-    color: colors.background,
+    color: selectedText,
     fontWeight: '600',
   },
   indicator: {

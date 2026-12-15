@@ -8,6 +8,9 @@ export const translations = {
     tasbih: {
       title: 'Tasbih',
       counters: 'Mes compteurs',
+      counterMenu: 'Options du Tasbih',
+      addFavorite: 'Ajouter aux favoris',
+      removeFavorite: 'Retirer des favoris',
       autoSetup: 'Configurer le compteur automatique',
       autoInstructions: 'Appuie trois fois au rythme souhaité. Chaque appui sert à mesurer le délai.',
       autoTap: 'Donner le rythme ({count}/{target})',
@@ -944,6 +947,9 @@ export const translations = {
     tasbih: {
       title: 'Tasbih',
       counters: 'My counters',
+      counterMenu: 'Tasbih options',
+      addFavorite: 'Add to favorites',
+      removeFavorite: 'Remove from favorites',
       autoSetup: 'Set up automatic counting',
       autoInstructions: 'Tap three times at your desired pace. Each tap helps measure the interval.',
       autoTap: 'Tap to set the pace ({count}/{target})',

@@ -1,5 +1,8 @@
 export const arabic = {
   tasbih: {
+    counterMenu: 'خيارات التسبيح',
+    addFavorite: 'إضافة إلى المفضلة',
+    removeFavorite: 'إزالة من المفضلة',
     autoSetup: 'إعداد العدّ التلقائي',
     autoInstructions: 'اضغط ثلاث مرات بالإيقاع الذي تريده لقياس الفاصل الزمني بين العدّات.',
     autoTap: 'اضغط لتحديد الإيقاع ({count}/{target})',

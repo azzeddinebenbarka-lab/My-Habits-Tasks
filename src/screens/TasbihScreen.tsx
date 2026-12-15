@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,9 +19,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, usePreventRemove } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import Svg, { Path } from 'react-native-svg';
 import { LocalizedModal } from '../components/LocalizedModal';
 import { TasbihFace } from '../components/TasbihFace';
-import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from '../i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { canFloatAutomaticTasbih, canFloatTasbih, floatTasbih } from '../services/floatingTasbih';
@@ -29,7 +30,7 @@ import {
   parseTasbihNumber, TASBIH_ACCENTS, TASBIH_VIEWS, tasbihCounters, tasbihProgress,
   type TasbihAccent, type TasbihView,
 } from '../services/tasbihCounters';
-import type { Theme } from '../theme/themes';
+import { lightTheme, type Theme } from '../theme/themes';
 
 interface Draft {
   id?: string;
@@ -44,12 +45,18 @@ const newDraft: Draft = {
   name: '', repetitions: '', rounds: '1', vibrate: false, accent: 'default',
 };
 const AUTO_TAP_COUNT = 3;
+const tasbihTheme: Theme = {
+  ...lightTheme, background: '#F7F5EB', cardBackground: '#FFFEF8',
+  text: '#103C31', textSecondary: '#36584C', primary: '#0B7955', border: '#E0E4D6',
+  green: '#07845C',
+};
+const modeIcons = { dial: 'scan-circle-outline', beads: 'aperture-outline', classic: 'list-outline' } as const;
 
 export default function TasbihScreen({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'Tasbih'>) {
   const { t, direction } = useTranslation();
   const focused = useIsFocused();
   const { bottom } = useSafeAreaInsets();
-  const { theme } = useTheme();
+  const theme = tasbihTheme;
   const styles = makeStyles(theme);
   const { activeId, counters } = useSyncExternalStore(tasbihCounters.subscribe, tasbihCounters.getSnapshot);
   const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
@@ -88,6 +95,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   }, []);
 
   const active = counters.find(counter => counter.id === activeId);
+  const orderedCounters = [...counters].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)));
   const savedDelay = active?.autoDelayMs;
   const progress = active ? tasbihProgress(active) : null;
   const display = active ? active.display ?? 'dial' : emptyDisplay;
@@ -257,6 +265,14 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
     setDraft(value);
   };
 
+  const openCounterMenu = () => {
+    Alert.alert(t('tasbih.counters'), undefined, [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('tasbih.newCounter'), onPress: () => openEditor(newDraft) },
+      { text: t('tasbih.counters'), onPress: () => setShowCounters(true) },
+    ]);
+  };
+
   const increment = () => {
     if (!active) {
       openEditor(newDraft);
@@ -309,8 +325,41 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
 
   return (
     <>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: 46 + bottom }]}>
+        <Image source={require('../../assets/tasbih-landscape.jpg')} resizeMode="stretch"
+          accessible={false} style={styles.wallpaper} />
         <View style={styles.hero}>
+          <View style={styles.masthead}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} style={styles.headerButton}
+              onPress={() => navigation.goBack()}>
+              <Ionicons name={direction === 'rtl' ? 'arrow-forward' : 'arrow-back'} color={theme.text} size={22} />
+            </Pressable>
+            <View pointerEvents="none" style={styles.titleBlock}>
+              <Svg width={50} height={29} viewBox="0 0 54 31" accessible={false}>
+                <Path d="M 4 28 V 19 Q 4 13 12 11 Q 21 8 27 2 Q 33 8 42 11 Q 50 13 50 19 V 28"
+                  stroke="#AD8034" strokeWidth={1.5} fill="none" />
+                <Path d="M 15 28 H 39 V 26 H 36 V 15 L 34 12 L 32 15 V 24 H 31 V 21 Q 31 17 27 14 Q 23 17 23 21 V 24 H 22 V 15 L 20 12 L 18 15 V 26 H 15 Z"
+                  fill={theme.text} />
+              </Svg>
+              <Text accessibilityRole="header" style={styles.title}>{t('tasbih.title')}</Text>
+            </View>
+            <View style={styles.headerActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t(active?.favorite ? 'tasbih.removeFavorite' : 'tasbih.addFavorite')}
+                accessibilityState={{ selected: !!active?.favorite, disabled: !active }}
+                disabled={!active}
+                style={[styles.headerButton, !active && styles.disabled]}
+                onPress={() => active && run(tasbihCounters.toggleFavorite(active.id))}
+              >
+                <Ionicons name={active?.favorite ? 'star' : 'star-outline'} color={theme.text} size={21} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('tasbih.counterMenu')}
+                style={styles.headerButton} onPress={openCounterMenu}>
+                <Ionicons name="ellipsis-vertical" color={theme.text} size={21} />
+              </Pressable>
+            </View>
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('tasbih.counters')}
@@ -333,9 +382,10 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                   if (active) run(tasbihCounters.setDisplay(active.id, mode));
                   else setEmptyDisplay(mode);
                 }}
-                style={[styles.displayOption, display === mode && { backgroundColor: accent + '22' }]}
+                style={[styles.displayOption, display === mode && styles.selectedMode]}
               >
-                <Text style={display === mode ? styles.buttonLabel : styles.secondary}>{t(`tasbih.view_${mode}`)}</Text>
+                <Ionicons name={modeIcons[mode]} size={21} color={display === mode ? '#FFFFFF' : theme.text} />
+                <Text style={[styles.modeLabel, display === mode && styles.inverseLabel]}>{t(`tasbih.view_${mode}`)}</Text>
               </Pressable>
             ))}
           </View>
@@ -346,7 +396,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                   accessibilityRole="button"
                   accessibilityLabel={t(automatic ? 'tasbih.autoStop' : savedDelay === undefined ? 'tasbih.autoSetup' : 'tasbih.autoStart')}
                   style={({ pressed }) => [
-                    styles.autoButton, { backgroundColor: accent + '26', borderColor: accent + '75' },
+                    styles.autoButton, styles.primaryButton,
                     pressed && styles.pressed,
                   ]}
                   onPress={() => {
@@ -355,7 +405,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                     else setAutomatic({ id: active.id, delay: savedDelay });
                   }}
                 >
-                  <Ionicons name={automatic ? 'stop' : 'play'} size={18} color={theme.text} />
+                  <Ionicons name={automatic ? 'stop' : 'play'} size={20} color="#FFFFFF" />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -368,9 +418,10 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                 </Pressable>
               </View>
               {savedDelay !== undefined && (
-                <Text style={styles.delayLabel}>
-                  {t('tasbih.autoIntervalShort', { delay: format(savedDelay / 1000) })}
-                </Text>
+                <View style={styles.delayPill}>
+                  <Ionicons name="speedometer-outline" size={17} color={theme.text} />
+                  <Text style={styles.delayLabel}>{t('tasbih.autoIntervalShort', { delay: format(savedDelay / 1000) })}</Text>
+                </View>
               )}
             </View>
           )}
@@ -392,14 +443,23 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                 accessibilityValue={{ min: 0, max: progress.target, now: Math.min(active.count, progress.target) }}
                 style={styles.spread}
               >
-                <Text style={styles.secondary}>
-                  {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
-                </Text>
+                <View style={styles.progressLabel}>
+                  <Ionicons name="locate-outline" size={22} color={theme.primary} />
+                  <Text style={styles.secondary}>
+                    {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
+                  </Text>
+                </View>
                 <Text style={styles.buttonLabel}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
               </View>
-              <Text style={styles.secondary}>
-                {t('tasbih.completedRounds', { count: format(progress.completedRounds), target: format(active.rounds) })}
-              </Text>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progress.percent}%`, backgroundColor: accent }]} />
+              </View>
+              <View style={[styles.progressLabel, styles.progressFooter]}>
+                <Ionicons name="flag-outline" size={20} color={theme.primary} />
+                <Text style={styles.secondary}>
+                  {t('tasbih.completedRounds', { count: format(progress.completedRounds), target: format(active.rounds) })}
+                </Text>
+              </View>
             </View>
           )}
 
@@ -417,9 +477,9 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
               accessibilityRole="button"
               accessibilityLabel={t('tasbih.addOne')}
               onPress={increment}
-              style={[styles.dialAction, styles.addAction, { backgroundColor: accent + '26', borderColor: accent + '88' }]}
+              style={[styles.dialAction, styles.addAction, styles.primaryButton]}
             >
-              <Ionicons name="add" size={24} color={theme.text} />
+              <Ionicons name="add" size={28} color="#FFFFFF" />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -538,7 +598,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
               </View>
               <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.counterList}>
                 {counters.length === 0 && <Text style={styles.secondary}>{t('tasbih.empty')}</Text>}
-                {counters.map(counter => {
+                {orderedCounters.map(counter => {
                   const savedProgress = tasbihProgress(counter);
                   return (
                     <View key={counter.id} style={[styles.row, counter.id === activeId && styles.selectedRow]}>
@@ -549,6 +609,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                         style={styles.rowName}
                       >
                         <View style={styles.savedHeader}>
+                          {counter.favorite && <Ionicons name="star" size={15} color={theme.primary} />}
                           <Text numberOfLines={2} style={[styles.buttonLabel, styles.savedName]}>{counter.name}</Text>
                           <Text numberOfLines={1} style={styles.savedCount}>{format(counter.count)}</Text>
                         </View>
@@ -683,44 +744,77 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   );
 }
 
+const raisedSurface = {
+  shadowColor: '#244D35', shadowOpacity: 0.17, shadowRadius: 11,
+  shadowOffset: { width: 0, height: 5 }, elevation: 4,
+};
+
 const makeStyles = (theme: Theme) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.background },
-  content: { width: '100%', maxWidth: 540, alignSelf: 'center', padding: 16, gap: 12, paddingBottom: 36 },
+  content: { flexGrow: 1, width: '100%', maxWidth: 540, alignSelf: 'center', padding: 14, gap: 14 },
+  wallpaper: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
+  masthead: {
+    minHeight: 84, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+  },
+  titleBlock: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  title: { color: theme.text, fontSize: 29, fontWeight: '900' },
+  headerActions: { flexDirection: 'row', gap: 6 },
+  headerButton: {
+    ...raisedSurface, width: 42, height: 42, borderRadius: 21,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: theme.cardBackground,
+  },
   loading: { flex: 1, padding: 20, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: theme.background },
   hero: { gap: 14 },
   panel: { backgroundColor: theme.cardBackground, borderRadius: 18, borderWidth: 1, borderColor: theme.border, padding: 16, gap: 12 },
   counterPicker: {
-    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: theme.cardBackground, paddingHorizontal: 16, borderRadius: 16,
+    ...raisedSurface, minHeight: 49, flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: theme.cardBackground, paddingHorizontal: 17, borderRadius: 28,
     borderWidth: 1, borderColor: theme.border,
   },
   counterMark: { width: 8, height: 8, borderRadius: 4 },
   counterPickerText: { flex: 1, minWidth: 0, paddingVertical: 6 },
   counterName: { color: theme.text, fontSize: 21, fontWeight: '700' },
   displayChoices: {
-    flexDirection: 'row', gap: 4, backgroundColor: theme.cardBackground,
-    padding: 4, borderRadius: 14, borderWidth: 1, borderColor: theme.border,
+    ...raisedSurface, flexDirection: 'row', gap: 3, backgroundColor: theme.cardBackground,
+    padding: 4, borderRadius: 28, borderWidth: 1, borderColor: theme.border,
   },
-  displayOption: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
-  progress: { gap: 6, paddingHorizontal: 4 },
+  displayOption: { flex: 1, minHeight: 52, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, gap: 2 },
+  selectedMode: { backgroundColor: '#086145', borderBottomColor: '#D4AB56', borderBottomWidth: 2 },
+  modeLabel: { fontSize: 13, color: theme.text, fontWeight: '600', textAlign: 'center' },
+  inverseLabel: { color: '#FFFFFF' },
+  progress: {
+    ...raisedSurface, marginTop: 3, gap: 8, padding: 14, borderRadius: 22,
+    backgroundColor: theme.cardBackground, borderColor: theme.border, borderWidth: 1,
+  },
+  progressLabel: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 7 },
+  progressTrack: { height: 9, borderRadius: 6, backgroundColor: '#DDE5DA', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 6 },
+  progressFooter: { borderTopWidth: 1, borderColor: theme.border, paddingTop: 8 },
   counterActions: {
-    flexDirection: 'row', justifyContent: 'space-evenly', gap: 4, flexWrap: 'wrap',
-    padding: 6, borderRadius: 18, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBackground,
+    ...raisedSurface, flexDirection: 'row', justifyContent: 'center', gap: 8,
+    padding: 8, borderRadius: 26, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBackground,
   },
   dialAction: {
-    width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
+    flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 21,
+    backgroundColor: '#F2F4EB',
   },
-  addAction: { width: 60, borderWidth: 1 },
+  addAction: { flex: 1.22 },
+  primaryButton: { backgroundColor: '#087654', borderColor: '#DBBA68', borderBottomWidth: 2 },
   autoControls: {
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8,
   },
   autoButtons: { flexDirection: 'row', gap: 8 },
   autoButton: {
+    ...raisedSurface,
     width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center',
     backgroundColor: theme.cardBackground, borderColor: theme.border, borderWidth: 1,
   },
   pressed: { opacity: 0.73 },
-  delayLabel: { color: theme.textSecondary, fontSize: 14, fontVariant: ['tabular-nums'], paddingHorizontal: 8 },
+  delayPill: {
+    ...raisedSurface, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 22,
+    paddingHorizontal: 11, paddingVertical: 8, backgroundColor: theme.cardBackground,
+  },
+  delayLabel: { color: theme.text, fontSize: 13, fontVariant: ['tabular-nums'], fontWeight: '600' },
   calibrationPanel: { width: '100%', maxWidth: 400, alignSelf: 'center', padding: 20, gap: 16, borderRadius: 24 },
   calibrationActions: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 },
   centerText: { textAlign: 'center' },

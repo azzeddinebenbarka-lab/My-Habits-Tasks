@@ -22,6 +22,7 @@ export interface TasbihCounter extends TasbihSettings {
   id: string;
   count: number;
   autoDelayMs?: number;
+  favorite?: boolean;
   elapsedMs?: number;
   runningSince?: number;
 }
@@ -114,6 +115,8 @@ class TasbihCounters {
   setAutoDelay = (id: string, autoDelayMs: number) => this.updateCounter(id, counter =>
     counter.autoDelayMs === autoDelayMs ? counter : { ...counter, autoDelayMs }
   );
+
+  toggleFavorite = (id: string) => this.updateCounter(id, counter => ({ ...counter, favorite: !counter.favorite }));
 
   changeCount = async (id: string, delta: 1 | -1): Promise<boolean> => {
     let vibrate = false;

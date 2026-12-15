@@ -133,12 +133,7 @@ function NavigationContent() {
       <Stack.Screen
         name="Tasbih"
         component={TasbihScreen}
-        options={{
-          title: t('tasbih.title'),
-          headerBackTitle: t('common.back'),
-          headerStyle: { backgroundColor: theme.background },
-          headerTintColor: theme.text,
-        }}
+        options={{ headerShown: false }}
       />
     </Stack.Navigator>
   );

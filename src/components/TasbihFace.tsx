@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 import { useTranslation } from '../i18n';
 import type { TasbihView } from '../services/tasbihCounters';
 
@@ -13,35 +13,6 @@ const beads = Array.from({ length: beadCount }, (_, index) => {
   const angle = (index * beadStep - 90) * Math.PI / 180;
   return { x: 124 + 102 * Math.cos(angle), y: 124 + 102 * Math.sin(angle) };
 });
-
-const segmentPaths = [
-  'M 9 3 H 42 L 37 9 H 14 Z',
-  'M 44 5 V 29 L 38 35 V 12 Z',
-  'M 44 38 V 62 L 38 68 V 44 Z',
-  'M 42 70 H 9 L 14 64 H 37 Z',
-  'M 7 62 V 38 L 13 44 V 68 Z',
-  'M 7 29 V 5 L 13 12 V 35 Z',
-  'M 9 36 L 14 32 H 37 L 42 36 L 37 40 H 14 Z',
-];
-const digitSegments = ['012345', '12', '01643', '01236', '5612', '05623', '056234', '012', '0123456', '012356'];
-
-function DigitalCount({ count, color }: { count: number; color: string }) {
-  const digits = String(count);
-  return (
-    <View style={styles.digital} accessibilityElementsHidden>
-      <Svg width="100%" height={77} viewBox={`0 0 ${digits.length * 48} 74`}>
-        {digits.split('').map((digit, index) => (
-          <React.Fragment key={index}>
-            {segmentPaths.map((path, segment) => (
-              <Path key={segment} d={path} transform={`translate(${index * 48}, 0)`} fill={color}
-                opacity={digitSegments[Number(digit)].includes(String(segment)) ? 1 : 0.09} />
-            ))}
-          </React.Fragment>
-        ))}
-      </Svg>
-    </View>
-  );
-}
 
 function BeadStrand({ count, accent }: { count: number; accent: string }) {
   const angle = useRef(new Animated.Value((count % beadCount) * beadStep)).current;
@@ -89,15 +60,22 @@ function BeadStrand({ count, accent }: { count: number; accent: string }) {
       <Svg width="100%" height="100%" viewBox="0 0 248 248">
         <Defs>
           <RadialGradient id="tasbihBead" cx="34%" cy="27%" r="73%">
-            <Stop offset="0" stopColor="#F4FFFF" stopOpacity={0.95} />
-            <Stop offset="0.4" stopColor={accent} />
-            <Stop offset="1" stopColor="#182642" />
+            <Stop offset="0" stopColor="#E6FFF2" />
+            <Stop offset="0.34" stopColor={accent} />
+            <Stop offset="0.7" stopColor={accent} />
+            <Stop offset="1" stopColor="#05382D" />
           </RadialGradient>
         </Defs>
-        <Circle cx={124} cy={124} r={102} stroke={accent} strokeWidth={1.5} strokeOpacity={0.5} fill="none" />
+        <Circle cx={124} cy={125} r={102} stroke="#554217" strokeWidth={5} strokeOpacity={0.19} fill="none" />
+        <Circle cx={124} cy={124} r={102} stroke="#A16E28" strokeWidth={3.5} fill="none" />
+        <Circle cx={124} cy={123.6} r={102} stroke="#F3CF79" strokeWidth={1.6} fill="none" />
         {beads.map(({ x, y }, index) => (
-          <Circle key={index} cx={x} cy={y} r={index === 0 ? 11 : 8}
-            fill={index === 0 ? accent : 'url(#tasbihBead)'} stroke={accent} strokeOpacity={index === 0 ? 1 : 0.32} />
+          <React.Fragment key={index}>
+            <Circle cx={x} cy={y + 2} r={index === 0 ? 12 : 10.8} fill="#294638" opacity={0.19} />
+            <Circle cx={x} cy={y} r={index === 0 ? 12 : 10.3}
+              fill="url(#tasbihBead)" stroke={index === 0 ? '#D9AE59' : '#FFFFFF'} strokeOpacity={index === 0 ? 1 : 0.5}
+              strokeWidth={index === 0 ? 2.8 : 0.75} />
+          </React.Fragment>
         ))}
       </Svg>
     </Animated.View>
@@ -117,6 +95,7 @@ export function TasbihFace({ mode, count, progress, accent, onCount, actionLabel
   const { t } = useTranslation();
   const formatted = count.toLocaleString(t('common.locale'));
   const isClassic = mode === 'classic';
+  const isBeads = mode === 'beads';
 
   return (
     <Pressable
@@ -126,29 +105,54 @@ export function TasbihFace({ mode, count, progress, accent, onCount, actionLabel
       onPress={onCount}
       style={({ pressed }) => [
         styles.face, isClassic && [styles.classic, { borderColor: accent + '66' }],
-        pressed && isClassic && styles.pressed,
+        pressed && styles.pressed,
       ]}
     >
-      {mode === 'dial' && (
+      {!isClassic && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
           <Svg width="100%" height="100%" viewBox="0 0 248 248">
-            <Circle cx={124} cy={124} r={radius} stroke={accent} strokeOpacity={0.26} strokeWidth={3} fill="none" />
-            {progress > 0 && (
-              <Circle cx={124} cy={124} r={radius} stroke={accent} strokeWidth={6} fill="none"
-                strokeLinecap="round" rotation={-90} origin="124, 124"
-                strokeDasharray={[circumference, circumference]}
-                strokeDashoffset={circumference * (1 - progress / 100)} />
+            <Defs>
+              <LinearGradient id="tasbihArch" x1="0%" y1="0%" x2="0%" y2="100%">
+                <Stop offset="0" stopColor="#B3D2C1" stopOpacity={0.75} />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            {isBeads ? (
+              <Path
+                d="M 56 184 V 118 Q 56 101 75 94 Q 77 77 98 68 Q 119 57 124 42 Q 130 57 150 68 Q 171 77 173 94 Q 192 101 192 118 V 184 Z"
+                fill="url(#tasbihArch)" stroke="#B8CEC0" strokeWidth={1}
+              />
+            ) : (
+              <>
+                <Circle cx={124} cy={124} r={radius} stroke="#CCDBC9" strokeWidth={3} fill="#FBFAF2" />
+                {progress > 0 && (
+                  <Circle cx={124} cy={124} r={radius} stroke={accent} strokeWidth={5} fill="none"
+                    strokeLinecap="round" rotation={-90} origin="124, 124"
+                    strokeDasharray={[circumference, circumference]}
+                    strokeDashoffset={circumference * (1 - progress / 100)} />
+                )}
+              </>
             )}
           </Svg>
         </View>
       )}
-      {mode === 'beads' && <BeadStrand count={count} accent={accent} />}
-      <View style={[styles.readout, isClassic && styles.classicReadout]}>
-        <DigitalCount count={count} color={accent} />
+      {isBeads && <BeadStrand count={count} accent={accent} />}
+      {isBeads && (
+        <View style={styles.tassel} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+          <Svg width="38" height="62" viewBox="0 0 38 62">
+            <Circle cx={19} cy={12} r={10} fill={accent} stroke="#CD9E47" strokeWidth={3} />
+            <Path d="M 16 21 H 22 L 24 30 H 14 Z" fill="#BE8B35" />
+            <Path d="M 15 29 H 23 Q 26 45 34 56 Q 18 64 4 56 Q 12 45 15 29 Z" fill={accent} stroke="#174B39" />
+            <Path d="M 17 31 L 11 57 M 19 31 V 60 M 21 31 L 27 57" stroke="#164A38" strokeWidth={0.8} />
+          </Svg>
+        </View>
+      )}
+      <View accessibilityElementsHidden style={[styles.readout, isClassic && styles.classicReadout]}>
+        <Text adjustsFontSizeToFit minimumFontScale={0.2} numberOfLines={1} style={styles.count}>{formatted}</Text>
       </View>
-      <View style={[styles.action, isClassic && { backgroundColor: accent + '33' }]}>
-        <Ionicons name="add" size={isClassic ? 25 : 18} color={isClassic ? '#FFFFFF' : accent} />
-        <Text style={styles.hint}>{actionLabel ?? t('tasbih.tapToCount')}</Text>
+      <View style={styles.action}>
+        <Ionicons name="add" size={18} color="#124B38" />
+        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.hint}>{actionLabel ?? t('tasbih.tapToCount')}</Text>
       </View>
     </Pressable>
   );
@@ -156,18 +160,25 @@ export function TasbihFace({ mode, count, progress, accent, onCount, actionLabel
 
 const styles = StyleSheet.create({
   face: {
-    width: '100%', maxWidth: 292, aspectRatio: 1, alignSelf: 'center',
-    alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 40,
-    backgroundColor: '#000000',
+    width: '100%', maxWidth: 400, aspectRatio: 1, alignSelf: 'center',
+    alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: '19%',
   },
-  pressed: { backgroundColor: '#1A2943' },
+  pressed: { opacity: 0.81 },
   classic: {
-    maxWidth: 318, aspectRatio: 1.38, borderRadius: 30, padding: 20,
-    justifyContent: 'space-evenly', gap: 12, borderWidth: 1, backgroundColor: '#10182B',
+    maxWidth: 370, aspectRatio: 1.42, borderRadius: 28, paddingHorizontal: 22,
+    justifyContent: 'space-evenly', borderWidth: 1, backgroundColor: '#F6F9EF',
   },
-  readout: { width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 64 },
-  classicReadout: { borderRadius: 14, padding: 10, backgroundColor: '#090F20', borderWidth: 1, borderColor: '#273756' },
-  digital: { width: '100%', height: 77, alignSelf: 'center' },
-  action: { alignItems: 'center', flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 5, borderRadius: 14, paddingHorizontal: 9, paddingVertical: 6 },
-  hint: { color: '#D8E7F8', fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  readout: { width: '100%', alignItems: 'center', justifyContent: 'center' },
+  classicReadout: { borderRadius: 14, paddingHorizontal: 10, backgroundColor: '#E4EFE3' },
+  count: {
+    color: '#075940', fontSize: 76, fontWeight: '900', width: '100%',
+    fontVariant: ['tabular-nums'], textAlign: 'center', writingDirection: 'ltr',
+  },
+  action: {
+    maxWidth: '100%', alignItems: 'center', flexDirection: 'row', justifyContent: 'center',
+    gap: 4, borderRadius: 24, paddingHorizontal: 9, paddingVertical: 7,
+    borderColor: '#A8CCB9', borderWidth: 1, backgroundColor: '#D9EDDF',
+  },
+  hint: { color: '#123E31', fontSize: 13, flexShrink: 1, textAlign: 'center' },
+  tassel: { position: 'absolute', bottom: -18, alignSelf: 'center' },
 });

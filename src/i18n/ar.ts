@@ -1,5 +1,8 @@
 export const arabic = {
   tasbih: {
+    progressLabel: 'التقدّم',
+    roundLabel: 'هذه الجولة',
+    roundsLabel: 'الجولات المكتملة',
     counterMenu: 'خيارات التسبيح',
     addFavorite: 'إضافة إلى المفضلة',
     removeFavorite: 'إزالة من المفضلة',

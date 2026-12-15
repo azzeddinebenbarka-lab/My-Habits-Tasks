@@ -19,7 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, usePreventRemove } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { LocalizedModal } from '../components/LocalizedModal';
 import { TasbihFace } from '../components/TasbihFace';
 import { useTranslation } from '../i18n';
@@ -50,14 +50,17 @@ const tasbihTheme: Theme = {
   text: '#103C31', textSecondary: '#36584C', primary: '#0B7955', border: '#E0E4D6',
   green: '#07845C',
 };
+const dialTheme: Theme = {
+  ...tasbihTheme, background: '#062C25', cardBackground: '#143D33',
+  text: '#FFF3D6', textSecondary: '#DCE6CD', primary: '#ECC56E', border: '#3F6559',
+  danger: '#FFA399',
+};
 const modeIcons = { dial: 'scan-circle-outline', beads: 'aperture-outline', classic: 'list-outline' } as const;
 
 export default function TasbihScreen({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'Tasbih'>) {
   const { t, direction } = useTranslation();
   const focused = useIsFocused();
   const { bottom } = useSafeAreaInsets();
-  const theme = tasbihTheme;
-  const styles = makeStyles(theme);
   const { activeId, counters } = useSyncExternalStore(tasbihCounters.subscribe, tasbihCounters.getSnapshot);
   const [loadStatus, setLoadStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -99,9 +102,12 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   const savedDelay = active?.autoDelayMs;
   const progress = active ? tasbihProgress(active) : null;
   const display = active ? active.display ?? 'dial' : emptyDisplay;
+  const isDial = display === 'dial';
+  const theme = isDial ? dialTheme : tasbihTheme;
+  const styles = makeStyles(theme, isDial);
   const format = (value: number) => value.toLocaleString(t('common.locale'));
   const accents: Record<TasbihAccent, string> = {
-    default: theme.primary, emerald: theme.green, violet: theme.purple, amber: theme.orange,
+    default: tasbihTheme.primary, emerald: theme.green, violet: theme.purple, amber: theme.orange,
     sky: '#63B8FF', mint: '#54E1C1', rose: '#F29AC8', coral: '#FF8071', gold: '#F6CD55',
   };
   const accent = accents[active?.accent ?? 'default'] ?? accents.default;
@@ -328,6 +334,22 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: 46 + bottom }]}>
         <Image source={require('../../assets/tasbih-landscape.jpg')} resizeMode="stretch"
           accessible={false} style={styles.wallpaper} />
+        {isDial && (
+          <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
+            <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <Defs>
+                <LinearGradient id="dialBackdrop" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <Stop offset="0" stopColor="#021E19" stopOpacity={0.55} />
+                  <Stop offset="0.21" stopColor="#042822" />
+                  <Stop offset="0.91" stopColor="#062C25" />
+                  <Stop offset="1" stopColor="#041E19" stopOpacity={0.55} />
+                </LinearGradient>
+              </Defs>
+              <Rect width={100} height={100} fill="url(#dialBackdrop)" />
+              <Path d="M0 94 Q50 106 100 94" fill="none" stroke="#B89249" strokeWidth={0.32} />
+            </Svg>
+          </View>
+        )}
         <View style={styles.hero}>
           <View style={styles.masthead}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} style={styles.headerButton}
@@ -430,6 +452,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
             mode={display}
             count={active?.count ?? 0}
             progress={progress?.percent ?? 0}
+            roundTarget={active?.repetitions}
             accent={accent}
             onCount={increment}
             actionLabel={!active ? t('tasbih.newCounter') : undefined}
@@ -441,25 +464,47 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                 accessibilityRole="progressbar"
                 accessibilityLabel={t('tasbih.goal')}
                 accessibilityValue={{ min: 0, max: progress.target, now: Math.min(active.count, progress.target) }}
-                style={styles.spread}
+                style={isDial ? styles.dialMetrics : styles.spread}
               >
-                <View style={styles.progressLabel}>
-                  <Ionicons name="locate-outline" size={22} color={theme.primary} />
-                  <Text style={styles.secondary}>
-                    {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
-                  </Text>
-                </View>
-                <Text style={styles.buttonLabel}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
+                {isDial ? (
+                  <>
+                    <View style={styles.dialMetric}>
+                      <Ionicons name="stats-chart-outline" size={19} color={theme.primary} />
+                      <Text style={styles.metricLabel}>{t('tasbih.progressLabel')}</Text>
+                      <Text style={styles.metricValue}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
+                    </View>
+                    <View style={[styles.dialMetric, styles.metricDivider]}>
+                      <Ionicons name="locate-outline" size={19} color={theme.primary} />
+                      <Text style={styles.metricLabel}>{t('tasbih.roundLabel')}</Text>
+                      <Text style={styles.metricValue}>{format(progress.inRound)} / {format(active.repetitions ?? 0)}</Text>
+                    </View>
+                    <View style={[styles.dialMetric, styles.metricDivider]}>
+                      <Ionicons name="flag-outline" size={19} color={theme.primary} />
+                      <Text style={styles.metricLabel}>{t('tasbih.roundsLabel')}</Text>
+                      <Text style={styles.metricValue}>{format(progress.completedRounds)} / {format(active.rounds)}</Text>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.progressLabel}>
+                      <Ionicons name="locate-outline" size={22} color={theme.primary} />
+                      <Text style={styles.secondary}>
+                        {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
+                      </Text>
+                    </View>
+                    <Text style={styles.buttonLabel}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
+                  </>
+                )}
               </View>
               <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${progress.percent}%`, backgroundColor: accent }]} />
+                <View style={[styles.progressFill, { width: `${progress.percent}%`, backgroundColor: isDial ? theme.primary : accent }]} />
               </View>
-              <View style={[styles.progressLabel, styles.progressFooter]}>
+              {!isDial && <View style={[styles.progressLabel, styles.progressFooter]}>
                 <Ionicons name="flag-outline" size={20} color={theme.primary} />
                 <Text style={styles.secondary}>
                   {t('tasbih.completedRounds', { count: format(progress.completedRounds), target: format(active.rounds) })}
                 </Text>
-              </View>
+              </View>}
             </View>
           )}
 
@@ -749,7 +794,7 @@ const raisedSurface = {
   shadowOffset: { width: 0, height: 5 }, elevation: 4,
 };
 
-const makeStyles = (theme: Theme) => StyleSheet.create({
+const makeStyles = (theme: Theme, isDial: boolean) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.background },
   content: { flexGrow: 1, width: '100%', maxWidth: 540, alignSelf: 'center', padding: 14, gap: 14 },
   wallpaper: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
@@ -779,7 +824,7 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
     padding: 4, borderRadius: 28, borderWidth: 1, borderColor: theme.border,
   },
   displayOption: { flex: 1, minHeight: 52, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, gap: 2 },
-  selectedMode: { backgroundColor: '#086145', borderBottomColor: '#D4AB56', borderBottomWidth: 2 },
+  selectedMode: { backgroundColor: '#086145', borderColor: '#D4AB56', borderWidth: isDial ? 1.5 : 0, borderBottomWidth: 2 },
   modeLabel: { fontSize: 13, color: theme.text, fontWeight: '600', textAlign: 'center' },
   inverseLabel: { color: '#FFFFFF' },
   progress: {
@@ -787,16 +832,21 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
     backgroundColor: theme.cardBackground, borderColor: theme.border, borderWidth: 1,
   },
   progressLabel: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 7 },
-  progressTrack: { height: 9, borderRadius: 6, backgroundColor: '#DDE5DA', overflow: 'hidden' },
+  progressTrack: { height: 9, borderRadius: 6, backgroundColor: isDial ? '#416456' : '#DDE5DA', overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 6 },
   progressFooter: { borderTopWidth: 1, borderColor: theme.border, paddingTop: 8 },
+  dialMetrics: { flexDirection: 'row', alignItems: 'stretch' },
+  dialMetric: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3, paddingHorizontal: 4 },
+  metricDivider: { borderStartWidth: 1, borderColor: theme.border },
+  metricLabel: { color: theme.textSecondary, fontSize: 11, textAlign: 'center' },
+  metricValue: { color: theme.primary, fontSize: 14, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'] },
   counterActions: {
     ...raisedSurface, flexDirection: 'row', justifyContent: 'center', gap: 8,
     padding: 8, borderRadius: 26, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBackground,
   },
   dialAction: {
     flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 21,
-    backgroundColor: '#F2F4EB',
+    backgroundColor: isDial ? '#0C3128' : '#F2F4EB',
   },
   addAction: { flex: 1.22 },
   primaryButton: { backgroundColor: '#087654', borderColor: '#DBBA68', borderBottomWidth: 2 },

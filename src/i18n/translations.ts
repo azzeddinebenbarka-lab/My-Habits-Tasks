@@ -62,6 +62,7 @@ export const translations = {
       accent_amber: 'Ambre',
       float: 'Compteur flottant',
       floatUnavailable: 'La fenêtre flottante n’a pas pu s’ouvrir. Vérifie que l’incrustation vidéo est autorisée pour l’application dans les paramètres Android.',
+      floatAutoUpdate: 'Installe la nouvelle version Android pour utiliser le comptage automatique dans la fenêtre flottante.',
     },
     goals: {
       confirmDelete: 'Supprimer « {title} » ?',
@@ -992,6 +993,7 @@ export const translations = {
       accent_amber: 'Amber',
       float: 'Floating counter',
       floatUnavailable: 'Could not open the floating window. Check that picture-in-picture is allowed for this app in Android settings.',
+      floatAutoUpdate: 'Install the new Android version to use automatic counting in the floating window.',
     },
     goals: {
       confirmDelete: 'Delete “{title}”?',

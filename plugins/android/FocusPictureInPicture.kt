@@ -13,6 +13,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -42,7 +43,10 @@ internal class FocusPictureInPicture(private val activity: Activity) {
     val count: String,
     val addLabel: String,
     val subtractLabel: String,
-    val onChange: (String, Int) -> Unit,
+    val autoDelay: Long,
+    val startLabel: String,
+    val stopLabel: String,
+    val onChange: (String, Int, Boolean) -> Unit,
   )
 
   private val handler = Handler(Looper.getMainLooper())
@@ -52,13 +56,32 @@ internal class FocusPictureInPicture(private val activity: Activity) {
   private var overlay: FrameLayout? = null
   private var label: TextView? = null
   private var receiverRegistered = false
+  private var autoRunning = false
+  private var autoPending = false
+  private val autoTick = object : Runnable {
+    override fun run() {
+      val current = counter ?: return
+      if (!autoRunning || !activity.isInPictureInPictureMode) return
+      if (!autoPending) {
+        autoPending = true
+        current.onChange(current.id, 1, true)
+      }
+      handler.postDelayed(this, current.autoDelay)
+    }
+  }
   private val counterReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
       val current = counter ?: return
       if (intent.action != counterAction || !activity.isInPictureInPictureMode ||
         intent.getStringExtra("counterId") != current.id) return
       val delta = intent.getIntExtra("delta", 0)
-      if (delta == 1 || delta == -1) current.onChange(current.id, delta)
+      if (delta == 1 || delta == -1) current.onChange(current.id, delta, false)
+      if (delta == 0 && current.autoDelay > 0) {
+        autoRunning = !autoRunning
+        handler.removeCallbacks(autoTick)
+        if (autoRunning) handler.postDelayed(autoTick, current.autoDelay)
+        applyParams()
+      }
     }
   }
 
@@ -87,10 +110,11 @@ internal class FocusPictureInPicture(private val activity: Activity) {
   private fun params(): PictureInPictureParams {
     val builder = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
     val current = counter
-    builder.setActions(if (current == null) emptyList() else listOf(
-      counterButton(current.id, -1, current.subtractLabel),
-      counterButton(current.id, 1, current.addLabel),
-    ))
+    builder.setActions(if (current == null) emptyList() else buildList {
+      add(counterButton(current.id, -1, current.subtractLabel))
+      if (current.autoDelay > 0) add(counterButton(current.id, 0, if (autoRunning) current.stopLabel else current.startLabel))
+      add(counterButton(current.id, 1, current.addLabel))
+    })
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       builder.setAutoEnterEnabled(current == null && deadline > System.currentTimeMillis())
     }
@@ -105,8 +129,20 @@ internal class FocusPictureInPicture(private val activity: Activity) {
       strokeWidth = 4f
       strokeCap = Paint.Cap.ROUND
     }
-    canvas.drawLine(12f, 24f, 36f, 24f, paint)
-    if (delta > 0) canvas.drawLine(24f, 12f, 24f, 36f, paint)
+    when {
+      delta < 0 -> canvas.drawLine(12f, 24f, 36f, 24f, paint)
+      delta > 0 -> {
+        canvas.drawLine(12f, 24f, 36f, 24f, paint)
+        canvas.drawLine(24f, 12f, 24f, 36f, paint)
+      }
+      autoRunning -> canvas.drawRect(14f, 14f, 34f, 34f, paint)
+      else -> canvas.drawPath(Path().apply {
+        moveTo(16f, 11f)
+        lineTo(36f, 24f)
+        lineTo(16f, 37f)
+        close()
+      }, paint)
+    }
 
     val action = Intent(counterAction).setPackage(activity.packageName)
       .putExtra("counterId", id).putExtra("delta", delta)
@@ -142,9 +178,14 @@ internal class FocusPictureInPicture(private val activity: Activity) {
     }
   }
 
-  fun enterCounter(id: String, count: String, add: String, subtract: String, onChange: (String, Int) -> Unit): Boolean {
+  fun enterCounter(
+    id: String, count: String, add: String, subtract: String,
+    autoDelay: Long, startLabel: String, stopLabel: String, startAuto: Boolean,
+    onChange: (String, Int, Boolean) -> Unit,
+  ): Boolean {
     if (!supported() || activity.isInPictureInPictureMode) return false
-    counter = Counter(id, count, add, subtract, onChange)
+    autoRunning = startAuto && autoDelay > 0
+    counter = Counter(id, count, add, subtract, autoDelay, startLabel, stopLabel, onChange)
     val entered = try {
       activity.enterPictureInPictureMode(params())
     } catch (_: IllegalStateException) {
@@ -154,6 +195,7 @@ internal class FocusPictureInPicture(private val activity: Activity) {
     }
     if (!entered) {
       counter = null
+      autoRunning = false
       applyParams()
     }
     return entered
@@ -166,10 +208,15 @@ internal class FocusPictureInPicture(private val activity: Activity) {
     label?.text = count
   }
 
+  fun acknowledgeAutoCount(id: String) {
+    if (counter?.id == id) autoPending = false
+  }
+
   fun onModeChanged(active: Boolean) {
     dispose()
     if (!active) {
       counter = null
+      autoRunning = false
       applyParams()
       return
     }
@@ -193,11 +240,14 @@ internal class FocusPictureInPicture(private val activity: Activity) {
       text.text = current.count
       ContextCompat.registerReceiver(activity, counterReceiver, IntentFilter(counterAction), ContextCompat.RECEIVER_NOT_EXPORTED)
       receiverRegistered = true
+      if (autoRunning) handler.postDelayed(autoTick, current.autoDelay)
     }
   }
 
   fun dispose() {
     handler.removeCallbacks(tick)
+    handler.removeCallbacks(autoTick)
+    autoPending = false
     if (receiverRegistered) {
       activity.unregisterReceiver(counterReceiver)
       receiverRegistered = false
@@ -225,17 +275,34 @@ internal class FocusPipModule(private val context: ReactApplicationContext) : Re
 
   @ReactMethod
   fun floatCounter(id: String, count: String, add: String, subtract: String, promise: Promise) {
+    enterCounter(id, count, add, subtract, 0, "", "", false, promise)
+  }
+
+  @ReactMethod
+  fun floatAutomaticCounter(
+    id: String, count: String, add: String, subtract: String,
+    delay: Double, startLabel: String, stopLabel: String, startAuto: Boolean, promise: Promise,
+  ) {
+    enterCounter(id, count, add, subtract, delay.toLong().coerceIn(0L, Int.MAX_VALUE.toLong()),
+      startLabel, stopLabel, startAuto, promise)
+  }
+
+  private fun enterCounter(
+    id: String, count: String, add: String, subtract: String,
+    delay: Long, startLabel: String, stopLabel: String, startAuto: Boolean, promise: Promise,
+  ) {
     val activity = context.currentActivity as? MainActivity
     if (activity == null) {
       promise.resolve(false)
       return
     }
     activity.runOnUiThread {
-      promise.resolve(activity.focusPip.enterCounter(id, count, add, subtract) { counterId, delta ->
+      promise.resolve(activity.focusPip.enterCounter(id, count, add, subtract, delay, startLabel, stopLabel, startAuto) { counterId, delta, automatic ->
         if (context.hasActiveReactInstance()) {
           val event = Arguments.createMap().apply {
             putString("id", counterId)
             putInt("delta", delta)
+            putBoolean("automatic", automatic)
           }
           context.emitDeviceEvent("floatingTasbihChange", event)
         }
@@ -247,6 +314,12 @@ internal class FocusPipModule(private val context: ReactApplicationContext) : Re
   fun syncFloatingCounter(id: String, count: String) {
     val activity = context.currentActivity as? MainActivity ?: return
     activity.runOnUiThread { activity.focusPip.updateCounter(id, count) }
+  }
+
+  @ReactMethod
+  fun acknowledgeFloatingAutoCount(id: String) {
+    val activity = context.currentActivity as? MainActivity ?: return
+    activity.runOnUiThread { activity.focusPip.acknowledgeAutoCount(id) }
   }
 }
 

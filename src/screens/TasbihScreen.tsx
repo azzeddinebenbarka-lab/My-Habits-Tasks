@@ -24,7 +24,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from '../i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { getHabitReminderPlan, notificationService } from '../services/notificationService';
-import { canFloatTasbih, floatTasbih } from '../services/floatingTasbih';
+import { canFloatAutomaticTasbih, canFloatTasbih, floatTasbih } from '../services/floatingTasbih';
 import { syncTasbihReminders } from '../services/tasbihReminders';
 import {
   normalizeTasbihDigits, parseTasbihNumber, TASBIH_ACCENTS, TASBIH_VIEWS, tasbihCounters, tasbihProgress,
@@ -70,6 +70,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   const tapTimes = useRef<number[]>([]);
   const savingCalibrationRef = useRef(false);
   const interrupted = useRef(false);
+  const transferringToFloat = useRef(false);
   const savingDraft = useRef(false);
   const counterId = route.params?.counterId;
   const reminderKey = route.params?.reminderKey;
@@ -135,7 +136,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
       clearTimeout(timer);
     };
     const tick = async () => {
-      if (stopped || tasbihCounters.getSnapshot().activeId !== automatic.id) {
+      if (stopped || transferringToFloat.current || tasbihCounters.getSnapshot().activeId !== automatic.id) {
         if (!stopped) setAutomatic(null);
         return;
       }
@@ -153,7 +154,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
     };
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') return;
-      interrupted.current = true;
+      if (!transferringToFloat.current) interrupted.current = true;
       stop();
       setAutomatic(null);
     });
@@ -210,14 +211,26 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   };
 
   const openFloat = async (id: string) => {
-    if (openingFloat) return;
+    if (openingFloat || transferringToFloat.current) return;
+    const running = automatic?.id === id ? automatic : null;
+    if (running && !canFloatAutomaticTasbih()) {
+      Alert.alert(t('tasbih.float'), t('tasbih.floatAutoUpdate'));
+      return;
+    }
+    transferringToFloat.current = true;
+    if (running) setAutomatic(null);
     setOpeningFloat(true);
     try {
-      if (await floatTasbih(id)) return;
+      if (await floatTasbih(id, running !== null)) return;
     } catch {
       // The system may decline PiP while the app is transitioning.
     } finally {
+      transferringToFloat.current = false;
       setOpeningFloat(false);
+    }
+    if (running && tasbihCounters.getSnapshot().activeId === id && navigation.isFocused()
+      && (!AppState.currentState || AppState.currentState === 'active')) {
+      setAutomatic({ ...running });
     }
     Alert.alert(t('tasbih.float'), t('tasbih.floatUnavailable'));
   };

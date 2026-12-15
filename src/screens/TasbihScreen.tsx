@@ -140,6 +140,16 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
     setDraft(value);
   };
 
+  const increment = () => {
+    if (!active) {
+      openEditor(newDraft);
+      return;
+    }
+    run(tasbihCounters.changeCount(active.id, 1).then(vibrate => {
+      if (vibrate && Platform.OS !== 'web') Vibration.vibrate(100);
+    }));
+  };
+
   const save = async () => {
     if (!draft || savingDraft.current) return;
     const name = draft.name.trim();
@@ -226,20 +236,12 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
             ))}
           </View>
           <TasbihFace
+            key={active?.id ?? 'new'}
             mode={display}
             count={active?.count ?? 0}
             progress={progress?.percent ?? 0}
-            roundProgress={progress && active?.repetitions ? progress.inRound / active.repetitions : undefined}
             accent={accent}
-            onCount={() => {
-              if (!active) {
-                openEditor(newDraft);
-                return;
-              }
-              run(tasbihCounters.changeCount(active.id, 1).then(vibrate => {
-                if (vibrate && Platform.OS !== 'web') Vibration.vibrate(100);
-              }));
-            }}
+            onCount={increment}
             actionLabel={!active ? t('tasbih.newCounter') : undefined}
           />
 
@@ -271,6 +273,14 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
               style={[styles.dialAction, active.count === 0 && styles.disabled]}
             >
               <Ionicons name="remove" size={22} color={theme.text} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('tasbih.addOne')}
+              onPress={increment}
+              style={[styles.dialAction, styles.addAction, { backgroundColor: accent + '26', borderColor: accent + '88' }]}
+            >
+              <Ionicons name="add" size={24} color={theme.text} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -524,6 +534,7 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
     width: 52, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14,
     backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border,
   },
+  addAction: { width: 76 },
   spread: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   listTitle: { color: theme.text, fontSize: 18, fontWeight: '700' },
   secondary: { color: theme.textSecondary, fontSize: 14 },

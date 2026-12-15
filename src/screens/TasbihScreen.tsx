@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LocalizedModal } from '../components/LocalizedModal';
@@ -46,9 +48,11 @@ const newDraft: Draft = {
 const formatDuration = (seconds: number) => [
   Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60,
 ].map(part => String(part).padStart(2, '0')).join(':');
+const AUTO_TAP_COUNT = 3;
 
 export default function TasbihScreen({ route }: NativeStackScreenProps<RootStackParamList, 'Tasbih'>) {
   const { t, direction } = useTranslation();
+  const focused = useIsFocused();
   const { bottom } = useSafeAreaInsets();
   const { theme } = useTheme();
   const styles = makeStyles(theme);
@@ -62,6 +66,11 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   const [canFloat, setCanFloat] = useState(false);
   const [openingFloat, setOpeningFloat] = useState(false);
   const [now, setNow] = useState(Date.now);
+  const [calibrating, setCalibrating] = useState(false);
+  const [tapCount, setTapCount] = useState(0);
+  const [delay, setDelay] = useState<number | null>(null);
+  const [automatic, setAutomatic] = useState<{ id: string; delay: number } | null>(null);
+  const tapTimes = useRef<number[]>([]);
   const savingDraft = useRef(false);
   const counterId = route.params?.counterId;
   const reminderKey = route.params?.reminderKey;
@@ -98,8 +107,67 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   const accents = { default: theme.primary, emerald: theme.green, violet: theme.purple, amber: theme.orange };
   const accent = accents[active?.accent ?? 'default'] ?? accents.default;
 
-  const reportError = () => Alert.alert(t('common.error'), t('tasbih.saveError'));
+  const reportError = React.useCallback(() => Alert.alert(t('common.error'), t('tasbih.saveError')), [t]);
   const run = (operation: Promise<unknown>) => { void operation.catch(reportError); };
+
+  useEffect(() => {
+    if (!automatic) return;
+    if (!focused || activeId !== automatic.id || AppState.currentState === 'background') {
+      setAutomatic(null);
+      return;
+    }
+
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const stop = () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+    const tick = async () => {
+      if (stopped || tasbihCounters.getSnapshot().activeId !== automatic.id) {
+        if (!stopped) setAutomatic(null);
+        return;
+      }
+      const startedAt = performance.now();
+      try {
+        const vibrate = await tasbihCounters.changeCount(automatic.id, 1);
+        if (stopped) return;
+        if (vibrate && Platform.OS !== 'web') Vibration.vibrate(100);
+        timer = setTimeout(tick, Math.max(0, automatic.delay - (performance.now() - startedAt)));
+      } catch {
+        if (stopped) return;
+        setAutomatic(null);
+        reportError();
+      }
+    };
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') return;
+      stop();
+      setAutomatic(null);
+    });
+    timer = setTimeout(tick, automatic.delay);
+    return () => {
+      stop();
+      subscription.remove();
+    };
+  }, [activeId, automatic, focused, reportError]);
+
+  const clearCalibration = () => {
+    tapTimes.current = [];
+    setTapCount(0);
+    setDelay(null);
+  };
+
+  const recordTap = () => {
+    const times = tapTimes.current;
+    if (times.length >= AUTO_TAP_COUNT) return;
+    times.push(performance.now());
+    setTapCount(times.length);
+    if (times.length === AUTO_TAP_COUNT) {
+      const average = (times[2] - times[0]) / 2;
+      setDelay(Math.min(2_147_483_647, Math.max(1, Math.round(average))));
+    }
+  };
 
   const openFloat = async (id: string) => {
     if (openingFloat) return;
@@ -288,7 +356,10 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
               disabled={active.count === 0}
               style={[styles.dialAction, active.count === 0 && styles.disabled]}
               onPress={() => confirm(t('tasbih.reset'), t('tasbih.confirmReset', { name: active.name }),
-                t('tasbih.reset'), () => tasbihCounters.reset(active.id))}
+                t('tasbih.reset'), () => {
+                  setAutomatic(null);
+                  return tasbihCounters.reset(active.id);
+                })}
             >
               <Ionicons name="refresh-outline" size={18} color={theme.text} />
             </Pressable>
@@ -304,6 +375,23 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
               </Pressable>
             )}
           </View>}
+          {active && (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.secondaryButton}
+              onPress={() => {
+                if (automatic) {
+                  setAutomatic(null);
+                  return;
+                }
+                clearCalibration();
+                setCalibrating(true);
+              }}
+            >
+              <Ionicons name={automatic ? 'stop-circle-outline' : 'repeat-outline'} size={20} color={theme.text} />
+              <Text style={styles.buttonLabel}>{t(automatic ? 'tasbih.autoStop' : 'tasbih.autoSetup')}</Text>
+            </Pressable>
+          )}
         </View>
         {active && (
           <View style={styles.panel}>
@@ -339,6 +427,50 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
         )}
 
       </ScrollView>
+
+      {calibrating && active && (
+        <LocalizedModal transparent animationType="fade" onRequestClose={() => setCalibrating(false)}>
+          <ScrollView style={styles.overlay} contentContainerStyle={styles.editorContent}>
+            <View accessibilityViewIsModal style={styles.panel}>
+              <Text accessibilityRole="header" style={styles.listTitle}>{t('tasbih.autoSetup')}</Text>
+              <Text style={styles.secondary}>{t('tasbih.autoInstructions')}</Text>
+              {delay === null ? (
+                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={recordTap}>
+                  <Text style={styles.buttonLabel}>
+                    {t('tasbih.autoTap', { count: format(tapCount), target: format(AUTO_TAP_COUNT) })}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={styles.spread}>
+                  <Text accessibilityLiveRegion="polite" style={styles.secondary}>
+                    {t('tasbih.autoDelay', { delay: format(delay / 1000) })}
+                  </Text>
+                  <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={clearCalibration}>
+                    <Text style={styles.buttonLabel}>{t('common.retry')}</Text>
+                  </Pressable>
+                </View>
+              )}
+              <View style={styles.spread}>
+                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => setCalibrating(false)}>
+                  <Text style={styles.buttonLabel}>{t('common.cancel')}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={delay === null}
+                  style={[styles.secondaryButton, delay === null && styles.disabled]}
+                  onPress={() => {
+                    if (delay === null) return;
+                    setAutomatic({ id: active.id, delay });
+                    setCalibrating(false);
+                  }}
+                >
+                  <Text style={styles.buttonLabel}>{t('tasbih.autoStart')}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+        </LocalizedModal>
+      )}
 
       {showCounters && (
         <LocalizedModal transparent animationType="slide" onRequestClose={() => setShowCounters(false)}>

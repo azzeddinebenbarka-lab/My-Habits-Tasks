@@ -1,5 +1,11 @@
 export const arabic = {
   tasbih: {
+    autoSetup: 'إعداد العدّ التلقائي',
+    autoInstructions: 'اضغط ثلاث مرات بالإيقاع الذي تريده لقياس الفاصل الزمني بين العدّات.',
+    autoTap: 'اضغط لتحديد الإيقاع ({count}/{target})',
+    autoDelay: 'الفاصل بين العدّات: {delay} ث',
+    autoStart: 'بدء العدّ التلقائي',
+    autoStop: 'إيقاف العدّ التلقائي',
     title: 'التسبيح',
     counters: 'عداداتي',
     newCounter: 'عداد جديد',

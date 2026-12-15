@@ -196,7 +196,9 @@ export function TasbihFace({ mode, count, progress, roundTarget, accent, onCount
       <View accessibilityElementsHidden style={styles.readout}>
         <Text adjustsFontSizeToFit minimumFontScale={0.2} numberOfLines={1}
           style={[styles.count, isDial && styles.dialCount]}>{formatted}</Text>
-        {isDial && roundTarget != null && <Text style={styles.target}>/ {roundTarget.toLocaleString(locale)}</Text>}
+        {isDial && roundTarget != null && (
+          <Text style={styles.target}>{t('tasbih.roundTarget', { target: roundTarget.toLocaleString(locale) })}</Text>
+        )}
       </View>
       <View style={[styles.action, isClassic && styles.classicAction, isDial && styles.dialAction]}>
         <Ionicons name={isDial ? 'finger-print-outline' : 'add'} size={15} color={isBeads ? '#124B38' : '#F8EAC4'} />
@@ -229,7 +231,7 @@ const styles = StyleSheet.create({
     borderColor: '#A8CCB9', borderWidth: 1, backgroundColor: '#D9EDDF',
   },
   dialCount: { color: '#FFF2CE', fontFamily: 'serif', fontSize: 70 },
-  target: { color: '#E1CE9D', fontSize: 14, marginTop: -4, marginBottom: 3, writingDirection: 'ltr' },
+  target: { color: '#E1CE9D', fontSize: 14, marginTop: -4, marginBottom: 3 },
   classicAction: { backgroundColor: '#07583D', borderColor: '#BC984C' },
   dialAction: { backgroundColor: '#103B30', borderColor: '#CFAB59' },
   hint: { color: '#123E31', fontSize: 11, flexShrink: 1, textAlign: 'center' },

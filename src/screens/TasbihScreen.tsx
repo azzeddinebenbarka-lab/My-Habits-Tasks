@@ -105,7 +105,13 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   const isDial = display === 'dial';
   const theme = isDial ? dialTheme : tasbihTheme;
   const styles = makeStyles(theme, isDial);
-  const format = (value: number) => value.toLocaleString(t('common.locale'));
+  const locale = t('common.locale');
+  const format = (value: number) => value.toLocaleString(locale);
+  const formatRatio = (count: number, target: number) =>
+    t('tasbih.ratio', { count: format(count), target: format(target) });
+  const progressPercent = progress
+    ? (progress.percent / 100).toLocaleString(locale, { style: 'percent' })
+    : '';
   const accents: Record<TasbihAccent, string> = {
     default: tasbihTheme.primary, emerald: theme.green, violet: theme.purple, amber: theme.orange,
     sky: '#63B8FF', mint: '#54E1C1', rose: '#F29AC8', coral: '#FF8071', gold: '#F6CD55',
@@ -272,7 +278,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   };
 
   const openCounterMenu = () => {
-    Alert.alert(t('tasbih.counters'), undefined, [
+    Alert.alert(t('tasbih.counterMenu'), undefined, [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('tasbih.newCounter'), onPress: () => openEditor(newDraft) },
       { text: t('tasbih.counters'), onPress: () => setShowCounters(true) },
@@ -384,7 +390,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('tasbih.counters')}
+            accessibilityLabel={active ? t('tasbih.activeCounter', { name: active.name }) : t('tasbih.counters')}
             onPress={() => setShowCounters(true)}
             style={styles.counterPicker}
           >
@@ -471,17 +477,17 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                     <View style={styles.dialMetric}>
                       <Ionicons name="stats-chart-outline" size={19} color={theme.primary} />
                       <Text style={styles.metricLabel}>{t('tasbih.progressLabel')}</Text>
-                      <Text style={styles.metricValue}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
+                      <Text style={styles.metricValue}>{progressPercent}</Text>
                     </View>
                     <View style={[styles.dialMetric, styles.metricDivider]}>
                       <Ionicons name="locate-outline" size={19} color={theme.primary} />
                       <Text style={styles.metricLabel}>{t('tasbih.roundLabel')}</Text>
-                      <Text style={styles.metricValue}>{format(progress.inRound)} / {format(active.repetitions ?? 0)}</Text>
+                      <Text style={styles.metricValue}>{formatRatio(progress.inRound, active.repetitions ?? 0)}</Text>
                     </View>
                     <View style={[styles.dialMetric, styles.metricDivider]}>
                       <Ionicons name="flag-outline" size={19} color={theme.primary} />
                       <Text style={styles.metricLabel}>{t('tasbih.roundsLabel')}</Text>
-                      <Text style={styles.metricValue}>{format(progress.completedRounds)} / {format(active.rounds)}</Text>
+                      <Text style={styles.metricValue}>{formatRatio(progress.completedRounds, active.rounds)}</Text>
                     </View>
                   </>
                 ) : (
@@ -492,7 +498,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                         {t('tasbih.roundProgress', { count: format(progress.inRound), target: format(active.repetitions ?? 0) })}
                       </Text>
                     </View>
-                    <Text style={styles.buttonLabel}>{t('tasbih.percent', { count: format(progress.percent) })}</Text>
+                    <Text style={styles.buttonLabel}>{progressPercent}</Text>
                   </>
                 )}
               </View>
@@ -592,7 +598,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
               <View style={styles.calibrationActions}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={t('common.retry')}
+                  accessibilityLabel={t('tasbih.autoRetry')}
                   disabled={tapCount === 0 || savingCalibration}
                   style={[styles.autoButton, (tapCount === 0 || savingCalibration) && styles.disabled]}
                   onPress={clearCalibration}
@@ -636,7 +642,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
             <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: Math.max(20, bottom) }]}>
               <View style={styles.spread}>
                 <Text accessibilityRole="header" style={styles.listTitle}>{t('tasbih.counters')}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={t('goalHistory.close')}
+                <Pressable accessibilityRole="button" accessibilityLabel={t('tasbih.closeCounters')}
                   onPress={() => setShowCounters(false)} style={styles.iconButton}>
                   <Ionicons name="close" size={22} color={theme.text} />
                 </Pressable>

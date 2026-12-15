@@ -21,6 +21,7 @@ export interface TasbihSettings {
 export interface TasbihCounter extends TasbihSettings {
   id: string;
   count: number;
+  autoDelayMs?: number;
   elapsedMs?: number;
   runningSince?: number;
 }
@@ -108,6 +109,10 @@ class TasbihCounters {
 
   setDisplay = (id: string, display: TasbihView) => this.updateCounter(id, counter =>
     counter.display === display ? counter : { ...counter, display }
+  );
+
+  setAutoDelay = (id: string, autoDelayMs: number) => this.updateCounter(id, counter =>
+    counter.autoDelayMs === autoDelayMs ? counter : { ...counter, autoDelayMs }
   );
 
   changeCount = async (id: string, delta: 1 | -1): Promise<boolean> => {

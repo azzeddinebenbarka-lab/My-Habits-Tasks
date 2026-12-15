@@ -62,11 +62,13 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   const [saving, setSaving] = useState(false);
   const [canFloat, setCanFloat] = useState(false);
   const [openingFloat, setOpeningFloat] = useState(false);
-  const [calibrating, setCalibrating] = useState(false);
+  const [calibratingId, setCalibratingId] = useState<string | null>(null);
+  const [savingCalibration, setSavingCalibration] = useState(false);
   const [tapCount, setTapCount] = useState(0);
   const [delay, setDelay] = useState<number | null>(null);
   const [automatic, setAutomatic] = useState<{ id: string; delay: number } | null>(null);
   const tapTimes = useRef<number[]>([]);
+  const savingCalibrationRef = useRef(false);
   const interrupted = useRef(false);
   const savingDraft = useRef(false);
   const counterId = route.params?.counterId;
@@ -87,6 +89,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   }, []);
 
   const active = counters.find(counter => counter.id === activeId);
+  const savedDelay = active?.autoDelayMs;
   const progress = active ? tasbihProgress(active) : null;
   const display = active ? active.display ?? 'dial' : emptyDisplay;
   const format = (value: number) => value.toLocaleString(t('common.locale'));
@@ -165,6 +168,34 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
     tapTimes.current = [];
     setTapCount(0);
     setDelay(null);
+  };
+
+  const openCalibration = (id: string) => {
+    clearCalibration();
+    setCalibratingId(id);
+  };
+
+  const closeCalibration = () => {
+    if (!savingCalibrationRef.current) setCalibratingId(null);
+  };
+
+  const saveCalibration = async (id: string, measuredDelay: number) => {
+    if (savingCalibrationRef.current) return;
+    savingCalibrationRef.current = true;
+    setSavingCalibration(true);
+    try {
+      await tasbihCounters.setAutoDelay(id, measuredDelay);
+      setCalibratingId(null);
+      if (tasbihCounters.getSnapshot().activeId === id && navigation.isFocused()
+        && (!AppState.currentState || AppState.currentState === 'active')) {
+        setAutomatic({ id, delay: measuredDelay });
+      }
+    } catch {
+      reportError();
+    } finally {
+      savingCalibrationRef.current = false;
+      setSavingCalibration(false);
+    }
   };
 
   const recordTap = () => {
@@ -385,21 +416,30 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
             )}
           </View>}
           {active && (
-            <Pressable
-              accessibilityRole="button"
-              style={styles.secondaryButton}
-              onPress={() => {
-                if (automatic) {
-                  setAutomatic(null);
-                  return;
-                }
-                clearCalibration();
-                setCalibrating(true);
-              }}
-            >
-              <Ionicons name={automatic ? 'stop-circle-outline' : 'repeat-outline'} size={20} color={theme.text} />
-              <Text style={styles.buttonLabel}>{t(automatic ? 'tasbih.autoStop' : 'tasbih.autoSetup')}</Text>
-            </Pressable>
+            <View style={styles.autoControls}>
+              {savedDelay !== undefined && (
+                <Text style={styles.secondary}>{t('tasbih.autoDelay', { delay: format(savedDelay / 1000) })}</Text>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                style={styles.secondaryButton}
+                onPress={() => {
+                  if (automatic) setAutomatic(null);
+                  else if (savedDelay === undefined) openCalibration(active.id);
+                  else setAutomatic({ id: active.id, delay: savedDelay });
+                }}
+              >
+                <Ionicons name={automatic ? 'stop-circle-outline' : 'repeat-outline'} size={20} color={theme.text} />
+                <Text style={styles.buttonLabel}>
+                  {t(automatic ? 'tasbih.autoStop' : savedDelay === undefined ? 'tasbih.autoSetup' : 'tasbih.autoStart')}
+                </Text>
+              </Pressable>
+              {!automatic && savedDelay !== undefined && (
+                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => openCalibration(active.id)}>
+                  <Text style={styles.buttonLabel}>{t('tasbih.autoSetup')}</Text>
+                </Pressable>
+              )}
+            </View>
           )}
         </View>
         {active?.reminderTime && Platform.OS !== 'web' && (
@@ -409,8 +449,8 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
         )}
       </ScrollView>
 
-      {calibrating && active && (
-        <LocalizedModal transparent animationType="fade" onRequestClose={() => setCalibrating(false)}>
+      {active && calibratingId === active.id && (
+        <LocalizedModal transparent animationType="fade" onRequestClose={closeCalibration}>
           <ScrollView style={styles.overlay} contentContainerStyle={styles.editorContent}>
             <View accessibilityViewIsModal style={styles.panel}>
               <Text accessibilityRole="header" style={styles.listTitle}>{t('tasbih.autoSetup')}</Text>
@@ -426,23 +466,22 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                   <Text accessibilityLiveRegion="polite" style={styles.secondary}>
                     {t('tasbih.autoDelay', { delay: format(delay / 1000) })}
                   </Text>
-                  <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={clearCalibration}>
+                  <Pressable accessibilityRole="button" disabled={savingCalibration} style={styles.secondaryButton} onPress={clearCalibration}>
                     <Text style={styles.buttonLabel}>{t('common.retry')}</Text>
                   </Pressable>
                 </View>
               )}
               <View style={styles.spread}>
-                <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => setCalibrating(false)}>
+                <Pressable accessibilityRole="button" disabled={savingCalibration} style={styles.secondaryButton} onPress={closeCalibration}>
                   <Text style={styles.buttonLabel}>{t('common.cancel')}</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  disabled={delay === null}
-                  style={[styles.secondaryButton, delay === null && styles.disabled]}
+                  disabled={delay === null || savingCalibration}
+                  style={[styles.secondaryButton, (delay === null || savingCalibration) && styles.disabled]}
                   onPress={() => {
                     if (delay === null) return;
-                    setAutomatic({ id: active.id, delay });
-                    setCalibrating(false);
+                    void saveCalibration(active.id, delay);
                   }}
                 >
                   <Text style={styles.buttonLabel}>{t('tasbih.autoStart')}</Text>
@@ -646,6 +685,7 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
     backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border,
   },
   addAction: { width: 76 },
+  autoControls: { gap: 8 },
   spread: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   listTitle: { color: theme.text, fontSize: 18, fontWeight: '700' },
   secondary: { color: theme.textSecondary, fontSize: 14 },

@@ -70,10 +70,10 @@ function BeadStrand({ count, accent }: { count: number; accent: string }) {
       <Svg width="100%" height="100%" viewBox="0 0 248 248">
         <Defs>
           <RadialGradient id="tasbihBead" cx="34%" cy="27%" r="73%">
-            <Stop offset="0" stopColor="#E6FFF2" />
+            <Stop offset="0" stopColor="#F7ECFF" />
             <Stop offset="0.34" stopColor={accent} />
             <Stop offset="0.7" stopColor={accent} />
-            <Stop offset="1" stopColor="#05382D" />
+            <Stop offset="1" stopColor="#3D2058" />
           </RadialGradient>
         </Defs>
         <Circle cx={124} cy={125} r={102} stroke="#554217" strokeWidth={5} strokeOpacity={0.19} fill="none" />
@@ -81,7 +81,7 @@ function BeadStrand({ count, accent }: { count: number; accent: string }) {
         <Circle cx={124} cy={123.6} r={102} stroke="#F3CF79" strokeWidth={1.6} fill="none" />
         {beads.map(({ x, y }, index) => (
           <React.Fragment key={index}>
-            <Circle cx={x} cy={y + 2} r={index === 0 ? 12 : 10.8} fill="#294638" opacity={0.19} />
+            <Circle cx={x} cy={y + 2} r={index === 0 ? 12 : 10.8} fill="#553761" opacity={0.19} />
             <Circle cx={x} cy={y} r={index === 0 ? 12 : 10.3}
               fill="url(#tasbihBead)" stroke={index === 0 ? '#D9AE59' : '#FFFFFF'} strokeOpacity={index === 0 ? 1 : 0.5}
               strokeWidth={index === 0 ? 2.8 : 0.75} />
@@ -147,19 +147,19 @@ export function TasbihFace({ mode, count, progress, roundTarget, accent, onCount
           <Svg width="100%" height="100%" viewBox="0 0 248 248">
             <Defs>
               <LinearGradient id="tasbihArch" x1="0%" y1="0%" x2="0%" y2="100%">
-                <Stop offset="0" stopColor="#B3D2C1" stopOpacity={0.75} />
+                <Stop offset="0" stopColor="#DCC5ED" stopOpacity={0.75} />
                 <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
               </LinearGradient>
             </Defs>
             {isBeads ? (
               <Path
                 d="M 56 184 V 118 Q 56 101 75 94 Q 77 77 98 68 Q 119 57 124 42 Q 130 57 150 68 Q 171 77 173 94 Q 192 101 192 118 V 184 Z"
-                fill="url(#tasbihArch)" stroke="#B8CEC0" strokeWidth={1}
+                fill="url(#tasbihArch)" stroke="#D5C1E4" strokeWidth={1}
               />
             ) : (
               <>
-                <Circle cx={124} cy={124} r={119} stroke="#28574C" strokeWidth={1.2} fill="#052C25" />
-                <Circle cx={124} cy={124} r={radius} stroke="#55766B" strokeWidth={6} fill="#062820" />
+                <Circle cx={124} cy={124} r={119} stroke="#573968" strokeWidth={1.2} fill="#2C1741" />
+                <Circle cx={124} cy={124} r={radius} stroke="#76588B" strokeWidth={6} fill="#261537" />
                 {dialMarks.map((mark, index) => (
                   <Line key={index} {...mark} stroke="#F3E2B8"
                     strokeWidth={index % 5 === 0 ? 1.1 : 0.55} strokeOpacity={0.75} />
@@ -185,8 +185,8 @@ export function TasbihFace({ mode, count, progress, roundTarget, accent, onCount
           <Svg width="38" height="62" viewBox="0 0 38 62">
             <Circle cx={19} cy={12} r={10} fill={accent} stroke="#CD9E47" strokeWidth={3} />
             <Path d="M 16 21 H 22 L 24 30 H 14 Z" fill="#BE8B35" />
-            <Path d="M 15 29 H 23 Q 26 45 34 56 Q 18 64 4 56 Q 12 45 15 29 Z" fill={accent} stroke="#174B39" />
-            <Path d="M 17 31 L 11 57 M 19 31 V 60 M 21 31 L 27 57" stroke="#164A38" strokeWidth={0.8} />
+            <Path d="M 15 29 H 23 Q 26 45 34 56 Q 18 64 4 56 Q 12 45 15 29 Z" fill={accent} stroke="#49255D" />
+            <Path d="M 17 31 L 11 57 M 19 31 V 60 M 21 31 L 27 57" stroke="#4D2867" strokeWidth={0.8} />
           </Svg>
         </View>
       )}
@@ -201,7 +201,7 @@ export function TasbihFace({ mode, count, progress, roundTarget, accent, onCount
         )}
       </View>
       <View style={[styles.action, isClassic && styles.classicAction, isDial && styles.dialAction]}>
-        <Ionicons name={isDial ? 'finger-print-outline' : 'add'} size={15} color={isBeads ? '#124B38' : '#F8EAC4'} />
+        <Ionicons name={isDial ? 'finger-print-outline' : 'add'} size={15} color={isBeads ? '#542C74' : '#F8EAC4'} />
         <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.hint, !isBeads && styles.inverseHint]}>
           {actionLabel ?? t('tasbih.tapToCount')}
         </Text>
@@ -222,19 +222,19 @@ const styles = StyleSheet.create({
   },
   readout: { width: '100%', alignItems: 'center', justifyContent: 'center' },
   count: {
-    color: '#075940', fontSize: 76, fontWeight: '900', width: '100%',
+    color: '#5D278A', fontSize: 76, fontWeight: '900', width: '100%',
     fontVariant: ['tabular-nums'], textAlign: 'center', writingDirection: 'ltr',
   },
   action: {
     maxWidth: '100%', alignItems: 'center', flexDirection: 'row', justifyContent: 'center',
     gap: 4, borderRadius: 24, paddingHorizontal: 9, paddingVertical: 7,
-    borderColor: '#A8CCB9', borderWidth: 1, backgroundColor: '#D9EDDF',
+    borderColor: '#CBB0DF', borderWidth: 1, backgroundColor: '#EFE2F8',
   },
   dialCount: { color: '#FFF2CE', fontFamily: 'serif', fontSize: 70 },
   target: { color: '#E1CE9D', fontSize: 14, marginTop: -4, marginBottom: 3 },
-  classicAction: { backgroundColor: '#07583D', borderColor: '#BC984C' },
-  dialAction: { backgroundColor: '#103B30', borderColor: '#CFAB59' },
-  hint: { color: '#123E31', fontSize: 11, flexShrink: 1, textAlign: 'center' },
+  classicAction: { backgroundColor: '#6331A0', borderColor: '#BC984C' },
+  dialAction: { backgroundColor: '#42265B', borderColor: '#CFAB59' },
+  hint: { color: '#4E2B64', fontSize: 11, flexShrink: 1, textAlign: 'center' },
   inverseHint: { color: '#FFF5DB' },
   tassel: { position: 'absolute', bottom: -18, alignSelf: 'center' },
 });

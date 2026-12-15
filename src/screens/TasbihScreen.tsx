@@ -48,12 +48,12 @@ const newDraft: Draft = {
 const AUTO_TAP_COUNT = 3;
 const tasbihTheme: Theme = {
   ...lightTheme, background: '#F7F5EB', cardBackground: '#FFFEF8',
-  text: '#103C31', textSecondary: '#36584C', primary: '#0B7955', border: '#E0E4D6',
+  text: '#351D4B', textSecondary: '#604568', primary: '#753BC2', border: '#E6DAEE',
   green: '#07845C',
 };
 const dialTheme: Theme = {
-  ...tasbihTheme, background: '#062C25', cardBackground: '#143D33',
-  text: '#FFF3D6', textSecondary: '#DCE6CD', primary: '#ECC56E', border: '#3F6559',
+  ...tasbihTheme, background: '#281438', cardBackground: '#382247',
+  text: '#FFF3D6', textSecondary: '#E9DDF0', primary: '#ECC56E', border: '#614775',
   danger: '#FFA399',
 };
 const modeIcons = { dial: 'scan-circle-outline', beads: 'aperture-outline', classic: 'list-outline' } as const;
@@ -339,17 +339,17 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   return (
     <>
       <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: 46 + bottom }]}>
-        <Image source={require('../../assets/tasbih-landscape.jpg')} resizeMode="stretch"
+        <Image source={require('../../assets/tasbih-landscape-mauve.jpg')} resizeMode="stretch"
           accessible={false} style={styles.wallpaper} />
         {isDial && (
           <View style={StyleSheet.absoluteFill} pointerEvents="none" importantForAccessibility="no-hide-descendants">
             <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
               <Defs>
                 <LinearGradient id="dialBackdrop" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <Stop offset="0" stopColor="#021E19" stopOpacity={0.55} />
-                  <Stop offset="0.21" stopColor="#042822" />
-                  <Stop offset="0.91" stopColor="#062C25" />
-                  <Stop offset="1" stopColor="#041E19" stopOpacity={0.55} />
+                  <Stop offset="0" stopColor="#1E102C" stopOpacity={0.55} />
+                  <Stop offset="0.21" stopColor="#261235" />
+                  <Stop offset="0.91" stopColor="#281438" />
+                  <Stop offset="1" stopColor="#20102D" stopOpacity={0.55} />
                 </LinearGradient>
               </Defs>
               <Rect width={100} height={100} fill="url(#dialBackdrop)" />
@@ -800,7 +800,7 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
 }
 
 const raisedSurface = {
-  shadowColor: '#244D35', shadowOpacity: 0.17, shadowRadius: 11,
+  shadowColor: '#563369', shadowOpacity: 0.17, shadowRadius: 11,
   shadowOffset: { width: 0, height: 5 }, elevation: 4,
 };
 
@@ -834,7 +834,7 @@ const makeStyles = (theme: Theme, isDial: boolean) => StyleSheet.create({
     padding: 4, borderRadius: 28, borderWidth: 1, borderColor: theme.border,
   },
   displayOption: { flex: 1, minHeight: 52, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, gap: 2 },
-  selectedMode: { backgroundColor: '#086145', borderColor: '#D4AB56', borderWidth: isDial ? 1.5 : 0, borderBottomWidth: 2 },
+  selectedMode: { backgroundColor: '#6630A9', borderColor: '#D4AB56', borderWidth: isDial ? 1.5 : 0, borderBottomWidth: 2 },
   modeLabel: { fontSize: 13, color: theme.text, fontWeight: '600', textAlign: 'center' },
   inverseLabel: { color: '#FFFFFF' },
   progress: {
@@ -842,7 +842,7 @@ const makeStyles = (theme: Theme, isDial: boolean) => StyleSheet.create({
     backgroundColor: theme.cardBackground, borderColor: theme.border, borderWidth: 1,
   },
   progressLabel: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 7 },
-  progressTrack: { height: 9, borderRadius: 6, backgroundColor: isDial ? '#416456' : '#DDE5DA', overflow: 'hidden' },
+  progressTrack: { height: 9, borderRadius: 6, backgroundColor: isDial ? '#624B74' : '#E4D7EF', overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 6 },
   progressFooter: { borderTopWidth: 1, borderColor: theme.border, paddingTop: 8 },
   dialMetrics: { width: '100%', flexDirection: 'row', alignItems: 'stretch' },
@@ -856,10 +856,10 @@ const makeStyles = (theme: Theme, isDial: boolean) => StyleSheet.create({
   },
   dialAction: {
     flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 21,
-    backgroundColor: isDial ? '#0C3128' : '#F2F4EB',
+    backgroundColor: isDial ? '#2E1940' : '#F4EDF8',
   },
   addAction: { flex: 1.22 },
-  primaryButton: { backgroundColor: '#087654', borderColor: '#DBBA68', borderBottomWidth: 2 },
+  primaryButton: { backgroundColor: '#7436C4', borderColor: '#DBBA68', borderBottomWidth: 2 },
   autoControls: {
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8,
   },

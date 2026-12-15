@@ -10,6 +10,8 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 
   Alert,
 } from 'react-native';
@@ -55,9 +57,11 @@ const GOAL_ICONS = [
   '🎵', '📝', '🏠', '🌍', '🚀', '⭐', '🌈', '🎁', '💎', '🔔',
   '📱', '☀️', '🌙', '🎪', '🎬', '📷', '🎮', '🏋️', '🧠', '💚',
 ];
+const FEATURED_ICONS = ['🎯', '✈️', '🏞️', '📍', '📷', '🧳', '🌴', '🌍'];
+const UNIT_KEYS = ['countries', 'books', 'days', 'kg', 'hours', 'dh'] as const;
 
 export default function GoalsScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Goals'>) {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const { t, language } = useTranslation();
   const [selectedYear, setSelectedYear] = useState(route.params?.createForYear ?? new Date().getFullYear());
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
@@ -88,6 +92,14 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
   const [formCurrentValue, setFormCurrentValue] = useState('0');
   const [formUnit, setFormUnit] = useState('');
   const [formIcon, setFormIcon] = useState('🎯');
+  const [showAllIcons, setShowAllIcons] = useState(false);
+  const [showUnits, setShowUnits] = useState(false);
+  const purple = isDark ? '#D0ABFF' : '#7131C3';
+  const formTint = isDark ? '#36264A' : '#F1E8FC';
+  const formSurface = isDark ? theme.cardBackground : '#FCF8FF';
+  const formBorder = isDark ? '#524063' : '#E5D7F5';
+  const shownIcons = showAllIcons ? [...new Set([...FEATURED_ICONS, ...GOAL_ICONS])] : FEATURED_ICONS;
+  const visibleIcons = shownIcons.includes(formIcon) ? shownIcons : [...shownIcons, formIcon];
 
   useEffect(() => {
     loadGoals();
@@ -110,6 +122,10 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
     setFormDescription('');
     setDescriptionItems([]);
     setNewDescriptionItem('');
+    setEditingItemIndex(null);
+    setEditingItemText('');
+    setShowAllIcons(false);
+    setShowUnits(false);
     setFormTargetValue('');
     setFormCurrentValue('0');
     setFormUnit('');
@@ -148,6 +164,10 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
       setDescriptionItems([]);
     }
     setNewDescriptionItem('');
+    setEditingItemIndex(null);
+    setEditingItemText('');
+    setShowAllIcons(false);
+    setShowUnits(false);
     setFormTargetValue(goal.target_value || '');
     setFormCurrentValue(goal.current_value || '0');
     setFormUnit(goal.unit || '');
@@ -164,6 +184,9 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
 
   const handleRemoveDescriptionItem = (index: number) => {
     setDescriptionItems(descriptionItems.filter((_, i) => i !== index));
+    if (editingItemIndex !== null && index < editingItemIndex) {
+      setEditingItemIndex(editingItemIndex - 1);
+    }
   };
 
   const handleToggleDescriptionItem = (index: number) => {
@@ -200,7 +223,12 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
 
     const categoryData = GOAL_CATEGORIES.find(c => c.name === formCategory);
     // Store description items as JSON string
-    const descriptionData = descriptionItems.length > 0 ? JSON.stringify(descriptionItems) : '';
+    const pendingStep = newDescriptionItem.trim();
+    const editingText = editingItemText.trim();
+    const steps = descriptionItems.map((item, index) =>
+      index === editingItemIndex && editingText ? { ...item, text: editingText } : item);
+    if (pendingStep) steps.push({ text: pendingStep, completed: false });
+    const descriptionData = steps.length > 0 ? JSON.stringify(steps) : '';
 
     const target = formTargetValue.trim();
     const shouldRecalculate = editingGoal && (
@@ -670,85 +698,6 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
       height: 80,
       textAlignVertical: 'top',
     },
-    itemsList: {
-      marginTop: 12,
-      gap: 8,
-    },
-    descriptionItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      backgroundColor: theme.background,
-      borderRadius: 10,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: theme.border,
-    },
-    itemContent: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      flex: 1,
-    },
-    itemText: {
-      fontSize: 14,
-      color: theme.text,
-      flex: 1,
-    },
-    itemTextCompleted: {
-      textDecorationLine: 'line-through',
-      color: theme.textSecondary,
-      opacity: 0.6,
-    },
-    categoryGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 10,
-    },
-    categoryOption: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: theme.border,
-      backgroundColor: theme.background,
-    },
-    categoryOptionActive: {
-      borderColor: theme.primary,
-      backgroundColor: theme.primary + '20',
-    },
-    categoryOptionIcon: {
-      fontSize: 20,
-      marginEnd: 6,
-    },
-    categoryOptionText: {
-      fontSize: 14,
-      color: theme.text,
-    },
-    iconGrid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 10,
-    },
-    iconOption: {
-      width: 50,
-      height: 50,
-      borderRadius: 25,
-      backgroundColor: theme.background,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 2,
-      borderColor: theme.border,
-    },
-    iconOptionSelected: {
-      borderColor: theme.primary,
-      backgroundColor: theme.primary + '20',
-    },
-    iconOptionText: {
-      fontSize: 24,
-    },
     modalButtons: {
       flexDirection: 'row',
       gap: 10,
@@ -1068,204 +1017,185 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
         <Ionicons name="add" size={32} color="#fff" />
       </TouchableOpacity>
 
-      {/* Create/Edit Modal */}
-      <LocalizedModal visible={showModal} transparent animationType="fade">
-        <View style={dynamicStyles.modalOverlay}>
-          <View style={dynamicStyles.modalContainer}>
-            <Text style={dynamicStyles.modalTitle}>
-              {editingGoal ? t('goals.editGoal') : t('goals.newGoal')}
-            </Text>
+      <LocalizedModal visible={showModal} transparent animationType="slide" onRequestClose={() => setShowModal(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={goalFormStyles.overlay}
+        >
+          <View accessibilityViewIsModal style={[goalFormStyles.panel, { backgroundColor: formSurface, borderColor: formBorder }]}>
+            <View style={[goalFormStyles.handle, { backgroundColor: purple }]} />
+            <View style={goalFormStyles.header}>
+              <View style={goalFormStyles.badge}>
+                <Ionicons name="locate-outline" size={29} color="#FFFFFF" />
+              </View>
+              <View style={goalFormStyles.flex}>
+                <Text accessibilityRole="header" style={[goalFormStyles.title, { color: theme.text }]}>
+                  {t(editingGoal ? 'goals.editGoal' : 'goals.newGoal')}
+                </Text>
+                <Text style={{ color: theme.textSecondary }}>{t('goals.formSubtitle')}</Text>
+              </View>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('goals.closeForm')}
+                style={[goalFormStyles.iconButton, { backgroundColor: formTint }]} onPress={() => setShowModal(false)}>
+                <Ionicons name="close" size={23} color={theme.text} />
+              </TouchableOpacity>
+            </View>
 
-            <ScrollView style={dynamicStyles.modalScroll}>
-              {/* Category */}
-              <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>{t('tasks.category')}</Text>
-                <View style={dynamicStyles.categoryGrid}>
-                  {GOAL_CATEGORIES.map((cat) => (
-                    <TouchableOpacity
-                      key={cat.name}
-                      style={[
-                        dynamicStyles.categoryOption,
-                        formCategory === cat.name && dynamicStyles.categoryOptionActive,
-                      ]}
-                      onPress={() => setFormCategory(cat.name)}
-                    >
-                      <Text style={dynamicStyles.categoryOptionIcon}>{cat.icon}</Text>
-                      <Text style={dynamicStyles.categoryOptionText}>{t('goals.category_' + cat.key)}</Text>
-                    </TouchableOpacity>
-                  ))}
+            <ScrollView style={goalFormStyles.scroll} contentContainerStyle={goalFormStyles.fields}
+              keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <View style={goalFormStyles.group}>
+                <GoalFormLabel icon="layers-outline" label={t('tasks.category')} accent={purple} ink={theme.text} />
+                <View style={goalFormStyles.categoryGrid}>
+                  {GOAL_CATEGORIES.map(cat => {
+                    const selected = formCategory === cat.name;
+                    const label = t('goals.category_' + cat.key);
+                    return (
+                      <TouchableOpacity key={cat.name} accessibilityRole="radio" accessibilityLabel={label}
+                        accessibilityState={{ checked: selected }} onPress={() => setFormCategory(cat.name)}
+                        style={[goalFormStyles.category, { backgroundColor: selected ? formTint : formSurface, borderColor: selected ? purple : formBorder }]}>
+                        <Text style={goalFormStyles.categoryIcon}>{cat.icon}</Text>
+                        <Text style={[goalFormStyles.categoryLabel, { color: theme.text }]}>{label}</Text>
+                        {selected && <Ionicons name="checkmark-circle" size={16} color={purple} style={goalFormStyles.selection} />}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               </View>
 
-              {/* Title */}
-              <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>{t('goals.titleRequired')}</Text>
-                <View style={dynamicStyles.inputContainer}>
-                  <Ionicons name="create-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
-                  <TextInput
-                    style={dynamicStyles.inputField}
-                    value={formTitle}
-                    onChangeText={setFormTitle}
-                    placeholder={t('goals.titleExample')}
-                    placeholderTextColor={theme.textSecondary}
-                  />
+              <View style={goalFormStyles.group}>
+                <GoalFormLabel icon="pencil-outline" label={t('goals.titleRequired')} accent={purple} ink={theme.text} />
+                <View style={[goalFormStyles.inputBox, { backgroundColor: formTint, borderColor: formBorder }]}>
+                  <TextInput accessibilityLabel={t('goals.titleRequired')} value={formTitle} onChangeText={setFormTitle}
+                    style={[goalFormStyles.input, { color: theme.text }]} placeholder={t('goals.titleExample')}
+                    placeholderTextColor={theme.textSecondary} />
                 </View>
               </View>
 
-              {/* Description Items */}
-              <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>{t('goals.subgoals')}</Text>
-                
-                {/* Add Item Input */}
-                <View style={dynamicStyles.inputContainer}>
-                  <Ionicons name="add-circle-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
-                  <TextInput
-                    style={dynamicStyles.inputField}
-                    value={newDescriptionItem}
-                    onChangeText={setNewDescriptionItem}
-                    placeholder={t('goals.addStep')}
-                    placeholderTextColor={theme.textSecondary}
-                    onSubmitEditing={handleAddDescriptionItem}
-                    returnKeyType="done"
-                  />
-                  {newDescriptionItem.trim() && (
-                    <TouchableOpacity onPress={handleAddDescriptionItem} style={{ marginStart: 8 }}>
-                      <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
+              <View style={goalFormStyles.group}>
+                <GoalFormLabel icon="list-outline" label={t('goals.subgoals')} accent={purple} ink={theme.text} />
+                {descriptionItems.map((item, index) => (
+                  <View key={index} style={[goalFormStyles.step, { borderColor: formBorder, backgroundColor: item.completed ? formTint : formSurface }]}>
+                    {editingItemIndex === index ? (
+                      <>
+                        <TextInput accessibilityLabel={t('goals.editStep')} style={[goalFormStyles.input, { color: theme.text }]}
+                          value={editingItemText} onChangeText={setEditingItemText} autoFocus onSubmitEditing={handleSaveEditItem}
+                          returnKeyType="done" />
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.save')}
+                          style={goalFormStyles.iconButton} onPress={handleSaveEditItem}>
+                          <Ionicons name="checkmark" size={20} color={purple} />
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.cancel')}
+                          style={goalFormStyles.iconButton} onPress={handleCancelEditItem}>
+                          <Ionicons name="close" size={20} color={theme.textSecondary} />
+                        </TouchableOpacity>
+                      </>
+                    ) : (
+                      <>
+                        <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{ checked: item.completed }}
+                          accessibilityLabel={item.text} style={goalFormStyles.stepLabel} onPress={() => handleToggleDescriptionItem(index)}>
+                          <Ionicons name={item.completed ? 'checkbox' : 'square-outline'} size={21}
+                            color={item.completed ? purple : theme.textSecondary} />
+                          <Text style={[goalFormStyles.stepText, { color: theme.text }]}>{item.text}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('goals.editStep')}
+                          style={goalFormStyles.iconButton} onPress={() => handleStartEditItem(index)}>
+                          <Ionicons name="create-outline" size={17} color={purple} />
+                        </TouchableOpacity>
+                        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('goals.deleteStep')}
+                          style={goalFormStyles.iconButton} onPress={() => handleRemoveDescriptionItem(index)}>
+                          <Ionicons name="trash-outline" size={17} color={theme.danger} />
+                        </TouchableOpacity>
+                      </>
+                    )}
+                  </View>
+                ))}
+                <View style={[goalFormStyles.inputBox, goalFormStyles.dashed, { borderColor: purple }]}>
+                  <Ionicons name="add-circle-outline" size={21} color={purple} />
+                  <TextInput accessibilityLabel={t('goals.addStep')} style={[goalFormStyles.input, { color: theme.text }]}
+                    value={newDescriptionItem} onChangeText={setNewDescriptionItem} placeholder={t('goals.addStep')}
+                    placeholderTextColor={purple} onSubmitEditing={handleAddDescriptionItem} returnKeyType="done" />
+                  {!!newDescriptionItem.trim() && (
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('goals.addStep')}
+                      style={goalFormStyles.iconButton} onPress={handleAddDescriptionItem}>
+                      <Ionicons name="checkmark-circle" size={20} color={purple} />
                     </TouchableOpacity>
                   )}
                 </View>
-
-                {/* Items List */}
-                {descriptionItems.length > 0 && (
-                  <View style={dynamicStyles.itemsList}>
-                    {descriptionItems.map((item, index) => (
-                      <View key={index} style={dynamicStyles.descriptionItem}>
-                        {editingItemIndex === index ? (
-                          <>
-                            <View style={[dynamicStyles.inputContainer, { flex: 1 }]}>
-                              <Ionicons name="create-outline" size={20} color={theme.primary} style={dynamicStyles.inputIcon} />
-                              <TextInput
-                                style={dynamicStyles.inputField}
-                                value={editingItemText}
-                                onChangeText={setEditingItemText}
-                                autoFocus
-                                onSubmitEditing={handleSaveEditItem}
-                                returnKeyType="done"
-                                placeholderTextColor={theme.textSecondary}
-                              />
-                            </View>
-                            <TouchableOpacity onPress={handleSaveEditItem} style={{ marginStart: 8 }}>
-                              <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={handleCancelEditItem} style={{ marginStart: 4 }}>
-                              <Ionicons name="close-circle" size={24} color="#FF3B30" />
-                            </TouchableOpacity>
-                          </>
-                        ) : (
-                          <>
-                            <TouchableOpacity 
-                              style={dynamicStyles.itemContent}
-                              onPress={() => handleToggleDescriptionItem(index)}
-                            >
-                              <Ionicons 
-                                name={item.completed ? "checkmark-circle" : "checkmark-circle-outline"} 
-                                size={22} 
-                                color={item.completed ? "#4CAF50" : theme.textSecondary} 
-                              />
-                              <Text style={[
-                                dynamicStyles.itemText,
-                                item.completed && dynamicStyles.itemTextCompleted
-                              ]}>
-                                {item.text}
-                              </Text>
-                            </TouchableOpacity>
-                            <View style={{ flexDirection: 'row', gap: 4 }}>
-                              <TouchableOpacity onPress={() => handleStartEditItem(index)}>
-                                <Ionicons name="create-outline" size={20} color={theme.primary} />
-                              </TouchableOpacity>
-                              <TouchableOpacity onPress={() => handleRemoveDescriptionItem(index)}>
-                                <Ionicons name="close-circle" size={20} color="#FF3B30" />
-                              </TouchableOpacity>
-                            </View>
-                          </>
-                        )}
-                      </View>
-                    ))}
-                  </View>
-                )}
               </View>
 
-              {/* Target & Unit */}
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={[dynamicStyles.formGroup, { flex: 1 }]}>
-                  <Text style={dynamicStyles.label}>{t('goals.target')}</Text>
-                  <View style={dynamicStyles.inputContainer}>
-                    <Ionicons name="flag-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
-                    <TextInput
-                      style={dynamicStyles.inputField}
-                      value={formTargetValue}
-                      onChangeText={setFormTargetValue}
-                      placeholder={t('goals.targetExample')}
-                      placeholderTextColor={theme.textSecondary}
-                      keyboardType="numeric"
-                    />
+              <View style={goalFormStyles.fieldPair}>
+                <View style={[goalFormStyles.group, goalFormStyles.flex]}>
+                  <GoalFormLabel icon="flag-outline" label={t('goals.target')} accent={purple} ink={theme.text} />
+                  <View style={[goalFormStyles.inputBox, { backgroundColor: formTint, borderColor: formBorder }]}>
+                    <TextInput accessibilityLabel={t('goals.target')} style={[goalFormStyles.input, { color: theme.text }]}
+                      value={formTargetValue} onChangeText={setFormTargetValue} placeholder={t('goals.targetExample')}
+                      placeholderTextColor={theme.textSecondary} keyboardType="decimal-pad" />
                   </View>
                 </View>
-                <View style={[dynamicStyles.formGroup, { flex: 1 }]}>
-                  <Text style={dynamicStyles.label}>{t('goals.unit')}</Text>
-                  <View style={dynamicStyles.inputContainer}>
-                    <Ionicons name="pricetag-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
-                    <TextInput
-                      style={dynamicStyles.inputField}
-                      value={formUnit}
-                      onChangeText={setFormUnit}
-                      placeholder={t('goals.unitExample')}
-                      placeholderTextColor={theme.textSecondary}
-                    />
-                  </View>
-                </View>
-              </View>
-
-              {/* Icon */}
-              <View style={dynamicStyles.formGroup}>
-                <Text style={dynamicStyles.label}>{t('habits.icon')}</Text>
-                <View style={dynamicStyles.iconGrid}>
-                  {GOAL_ICONS.map((icon) => (
-                    <TouchableOpacity
-                      key={icon}
-                      style={[
-                        dynamicStyles.iconOption,
-                        formIcon === icon && dynamicStyles.iconOptionSelected,
-                      ]}
-                      onPress={() => setFormIcon(icon)}
-                    >
-                      <Text style={dynamicStyles.iconOptionText}>{icon}</Text>
+                <View style={[goalFormStyles.group, goalFormStyles.flex]}>
+                  <GoalFormLabel icon="pricetag-outline" label={t('goals.unit')} accent={purple} ink={theme.text} />
+                  <View style={[goalFormStyles.inputBox, { backgroundColor: formTint, borderColor: formBorder }]}>
+                    <TextInput accessibilityLabel={t('goals.unit')} style={[goalFormStyles.input, { color: theme.text }]}
+                      value={formUnit} onChangeText={setFormUnit} placeholder={t('goals.unitExample')} placeholderTextColor={theme.textSecondary} />
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('goals.unitSuggestions')}
+                      accessibilityState={{ expanded: showUnits }} style={goalFormStyles.iconButton} onPress={() => setShowUnits(value => !value)}>
+                      <Ionicons name={showUnits ? 'chevron-up' : 'chevron-down'} size={17} color={purple} />
                     </TouchableOpacity>
-                  ))}
+                  </View>
                 </View>
+              </View>
+              {showUnits && (
+                <View style={goalFormStyles.unitGrid}>
+                  {UNIT_KEYS.map(key => {
+                    const unit = t('goals.unit_' + key);
+                    return (
+                      <TouchableOpacity key={key} accessibilityRole="button" style={[goalFormStyles.unit, { backgroundColor: formTint }]}
+                        onPress={() => { setFormUnit(unit); setShowUnits(false); }}>
+                        <Text style={{ color: purple }}>{unit}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              <View style={goalFormStyles.group}>
+                <GoalFormLabel icon="image-outline" label={t('habits.icon')} accent={purple} ink={theme.text} />
+                <View style={goalFormStyles.iconGrid}>
+                  {visibleIcons.map(icon => {
+                    const selected = formIcon === icon;
+                    return (
+                      <TouchableOpacity key={icon} accessibilityRole="radio" accessibilityLabel={icon}
+                        accessibilityState={{ checked: selected }} onPress={() => setFormIcon(icon)}
+                        style={[goalFormStyles.iconOption, { backgroundColor: selected ? formTint : formSurface, borderColor: selected ? purple : formBorder }]}>
+                        <Text style={goalFormStyles.categoryIcon}>{icon}</Text>
+                        {selected && <Ionicons name="checkmark-circle" size={15} color={purple} style={goalFormStyles.selection} />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: showAllIcons }}
+                  style={goalFormStyles.moreIcons} onPress={() => setShowAllIcons(value => !value)}>
+                  <Text style={{ color: purple }}>{t(showAllIcons ? 'goals.fewerIcons' : 'goals.moreIcons')}</Text>
+                  <Ionicons name={showAllIcons ? 'chevron-up' : 'chevron-down'} size={16} color={purple} />
+                </TouchableOpacity>
               </View>
             </ScrollView>
 
-            <View style={dynamicStyles.modalButtons}>
-              <TouchableOpacity
-                style={[dynamicStyles.modalButton, dynamicStyles.cancelButton]}
-                onPress={() => setShowModal(false)}
-              >
-                <Text style={dynamicStyles.buttonText}>{t('common.cancel')}</Text>
+            <View style={[goalFormStyles.footer, { borderColor: formBorder }]}>
+              <TouchableOpacity accessibilityRole="button" style={[goalFormStyles.footerButton, { backgroundColor: formTint }]}
+                onPress={() => setShowModal(false)}>
+                <Text style={[goalFormStyles.footerText, { color: purple }]}>{t('common.cancel')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[dynamicStyles.modalButton, dynamicStyles.saveButton]}
-                onPress={handleSaveGoal}
-              >
-                <Text style={dynamicStyles.buttonText}>
-                  {t(editingGoal ? 'common.edit' : 'goals.create')}
+              <TouchableOpacity accessibilityRole="button" style={[goalFormStyles.footerButton, goalFormStyles.saveButton]}
+                onPress={handleSaveGoal}>
+                <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                <Text style={[goalFormStyles.footerText, { color: '#FFFFFF' }]}>
+                  {t(editingGoal ? 'common.save' : 'goals.createGoal')}
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </LocalizedModal>
-
       <LocalizedModal visible={milestoneGoal !== null} transparent animationType="fade" onRequestClose={() => setMilestoneGoal(null)}>
         <View style={dynamicStyles.modalOverlay}>
           <View style={[dynamicStyles.modalContainer, { padding: 24 }]}>
@@ -1473,3 +1403,56 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
     </View>
   );
 }
+function GoalFormLabel({ icon, label, accent, ink }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  accent: string;
+  ink: string;
+}) {
+  return (
+    <View style={goalFormStyles.labelRow}>
+      <Ionicons name={icon} size={19} color={accent} />
+      <Text accessibilityRole="header" style={[goalFormStyles.label, { color: ink }]}>{label}</Text>
+    </View>
+  );
+}
+
+const goalFormStyles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: '#2B164F83', paddingHorizontal: 9, paddingBottom: 8 },
+  panel: { width: '100%', maxWidth: 620, maxHeight: '94%', borderRadius: 26, borderWidth: 1, overflow: 'hidden' },
+  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, opacity: 0.45, marginTop: 9 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 13, paddingVertical: 11 },
+  badge: { width: 50, height: 50, borderRadius: 15, backgroundColor: '#7736CB', justifyContent: 'center', alignItems: 'center' },
+  title: { fontSize: 22, fontWeight: '800' },
+  flex: { flex: 1, minWidth: 0 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  fields: { paddingHorizontal: 13, paddingBottom: 12, gap: 13 },
+  group: { gap: 6 },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  label: { flexShrink: 1, fontSize: 15, fontWeight: '800' },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  category: {
+    width: '23.5%', minHeight: 61, borderWidth: 1, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center', gap: 2, padding: 3,
+  },
+  categoryIcon: { fontSize: 22 },
+  categoryLabel: { fontSize: 10, lineHeight: 13, textAlign: 'center', fontWeight: '600' },
+  selection: { position: 'absolute', top: 1, end: 2 },
+  inputBox: { minHeight: 44, borderRadius: 11, borderWidth: 1, paddingStart: 8, gap: 4, flexDirection: 'row', alignItems: 'center' },
+  input: { flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 3, paddingVertical: 7, fontSize: 14 },
+  dashed: { borderStyle: 'dashed' },
+  step: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingStart: 6, borderWidth: 1, borderRadius: 10 },
+  stepLabel: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44 },
+  stepText: { flex: 1, fontSize: 13 },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  fieldPair: { flexDirection: 'row', gap: 9 },
+  unitGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: -6 },
+  unit: { borderRadius: 10, minHeight: 38, justifyContent: 'center', paddingHorizontal: 9 },
+  iconGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  iconOption: { width: 46, height: 46, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  moreIcons: { minHeight: 42, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5 },
+  footer: { flexDirection: 'row', gap: 8, padding: 12, borderTopWidth: 1 },
+  footerButton: { flex: 1, minHeight: 46, padding: 7, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  saveButton: { flex: 1.25, backgroundColor: '#7230C9' },
+  footerText: { fontSize: 14, fontWeight: '800', textAlign: 'center', flexShrink: 1 },
+});

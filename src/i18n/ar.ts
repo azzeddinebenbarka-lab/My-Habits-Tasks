@@ -151,6 +151,8 @@ export const arabic = {
     regularityTip: 'حاول تناول وجباتك في أوقات منتظمة.',
   },
   mealPlan: {
+    plannedMeals: 'الوجبات المخططة',
+    plannedDays: 'الأيام التي تتضمن وجبات: {count} من ٧',
     mealsAvailable: 'الوجبات المتاحة ({count})',
     newMealType: 'وجبة جديدة · {type}',
     availableForType: 'ستظهر هذه الوجبة في فئة «{type}».',
@@ -527,6 +529,7 @@ export const arabic = {
     }
   },
   shopping: {
+    checkedProgress: 'العناصر المؤشّر عليها',
     categoryProduce: 'الفواكه والخضروات',
     categoryMeat: 'اللحوم والأسماك',
     categoryDairy: 'منتجات الألبان',
@@ -654,6 +657,12 @@ export const arabic = {
     }
   },
   focus: {
+    pomodoroPreset: 'بومودورو',
+    customPreset: 'مخصّص',
+    durationStat: 'المدّة',
+    focusedStat: 'وقت التركيز',
+    minutesShort: '{count} د',
+    restartTimer: 'إعادة البدء',
     title: 'التركيز',
     timerUnits: {
       hours: 'ساعات',
@@ -907,6 +916,8 @@ export const arabic = {
     closeProfileError: 'تعذر إغلاق الملف الشخصي.',
   },
   weeklyChallenges: {
+    intro: 'جرّب تحدّيًا جديدًا كل أسبوع!',
+    emptyFilter: 'لا توجد تحدّيات في هذه القائمة.',
     editChallenge: 'تعديل التحدي',
     addChallenge: 'إضافة تحدٍ',
     deleteChallenge: 'حذف التحدي',

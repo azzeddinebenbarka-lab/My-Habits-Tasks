@@ -124,6 +124,11 @@ class FocusTimerService {
 
   reset = (): Promise<void> => this.update(timer => setMode(timer, timer.mode, timer.duration));
 
+  restart = (): Promise<void> => this.update((timer, now) => timer.duration > 0 &&
+    (timer.endsAt !== null || timer.pausedMs !== undefined || timer.remaining < timer.duration)
+    ? { ...setMode(timer, timer.mode, timer.duration), endsAt: now + timer.duration * 1000 }
+    : timer);
+
   changeDuration = (seconds: number): Promise<void> => this.update(timer => (
     timer.endsAt === null && Number.isSafeInteger(seconds) && seconds >= 0 && seconds <= MAX_DURATION
       ? setMode(timer, timer.mode, seconds)

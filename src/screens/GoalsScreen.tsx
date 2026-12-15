@@ -1,3 +1,4 @@
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
@@ -61,7 +62,8 @@ const FEATURED_ICONS = ['🎯', '✈️', '🏞️', '📍', '📷', '🧳', '�
 const UNIT_KEYS = ['countries', 'books', 'days', 'kg', 'hours', 'dh'] as const;
 
 export default function GoalsScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Goals'>) {
-  const { theme, isDark } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const { t, language } = useTranslation();
   const [selectedYear, setSelectedYear] = useState(route.params?.createForYear ?? new Date().getFullYear());
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
@@ -417,61 +419,60 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
       backgroundColor: theme.background,
     },
     header: {
-      paddingHorizontal: 20,
-      paddingTop: 60,
-      paddingBottom: 20,
-      backgroundColor: theme.primary,
+      paddingHorizontal: 14,
+      paddingTop: 13,
+      paddingBottom: 9,
+      gap: 8,
     },
     headerTitle: {
-      fontSize: 28,
+      fontSize: 21,
       fontWeight: 'bold',
-      color: '#fff',
-      marginBottom: 10,
+      color: theme.text,
     },
     yearSelector: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      backgroundColor: 'rgba(255,255,255,0.2)',
-      borderRadius: 12,
-      padding: 12,
-      marginBottom: 15,
+      ...lavenderCard,
+      backgroundColor: theme.cardBackground,
+      borderRadius: 16,
+      paddingHorizontal: 6,
     },
     yearButton: {
-      padding: 8,
+      padding: 10,
     },
     yearText: {
-      fontSize: 20,
+      fontSize: 17,
       fontWeight: '600',
-      color: '#fff',
+      color: theme.text,
     },
     statsContainer: {
       flexDirection: 'row',
-      justifyContent: 'space-around',
-      backgroundColor: 'rgba(255,255,255,0.2)',
-      borderRadius: 12,
-      padding: 15,
+      gap: 8,
     },
     statItem: {
+      ...lavenderCard,
+      flex: 1,
+      backgroundColor: theme.cardBackground,
+      borderRadius: 14,
+      padding: 8,
       alignItems: 'center',
     },
     statValue: {
-      fontSize: 24,
+      fontSize: 20,
       fontWeight: 'bold',
-      color: '#fff',
+      color: theme.text,
     },
     statLabel: {
       fontSize: 12,
-      color: '#fff',
+      color: theme.textSecondary,
+      textAlign: 'center',
       opacity: 0.9,
       marginTop: 4,
     },
     categoryFilters: {
-      paddingVertical: 15,
-      paddingStart: 20,
-      backgroundColor: theme.cardBackground,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.border,
+      paddingVertical: 8,
+      paddingHorizontal: 14,
     },
     categoryScroll: {
       flexDirection: 'row',
@@ -481,13 +482,13 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
       paddingVertical: 8,
       borderRadius: 20,
       marginEnd: 10,
-      backgroundColor: theme.background,
+      backgroundColor: theme.cardBackground,
       borderWidth: 1,
       borderColor: theme.border,
     },
     categoryChipActive: {
-      backgroundColor: theme.primary,
-      borderColor: theme.primary,
+      backgroundColor: lavenderAction,
+      borderColor: lavenderAction,
     },
     categoryChipText: {
       fontSize: 14,
@@ -501,14 +502,16 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
       flex: 1,
     },
     goalsList: {
-      padding: 20,
+      padding: 14,
+      paddingBottom: 96,
     },
     goalCard: {
+      ...lavenderCard,
       backgroundColor: theme.cardBackground,
-      borderRadius: 12,
-      padding: 16,
-      marginBottom: 15,
-      borderStartWidth: 4,
+      borderRadius: 16,
+      padding: 12,
+      marginBottom: 9,
+      borderStartWidth: 2,
     },
     goalHeader: {
       flexDirection: 'row',
@@ -622,9 +625,9 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
     },
     fab: {
       position: 'absolute',
-      right: 20,
+      end: 20,
       bottom: 20,
-      backgroundColor: theme.primary,
+      backgroundColor: lavenderAction,
       width: 60,
       height: 60,
       borderRadius: 30,
@@ -758,8 +761,9 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
       {/* Header */}
       <View style={dynamicStyles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <DrawerMenuButton color="#FFFFFF" />
+          <DrawerMenuButton />
           <Text style={[dynamicStyles.headerTitle, { flex: 1 }]}>{t('goals.title')}</Text>
+          <Ionicons name="stats-chart-outline" size={23} color={theme.primary} />
         </View>
         
         {/* Year Selector */}
@@ -768,28 +772,31 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
             style={dynamicStyles.yearButton}
             onPress={() => setSelectedYear(selectedYear - 1)}
           >
-            <DirectionalIcon name="chevron-back" size={24} color="#fff" />
+            <DirectionalIcon name="chevron-back" size={24} color={theme.primary} />
           </TouchableOpacity>
           <Text style={dynamicStyles.yearText}>{selectedYear}</Text>
           <TouchableOpacity
             style={dynamicStyles.yearButton}
             onPress={() => setSelectedYear(selectedYear + 1)}
           >
-            <DirectionalIcon name="chevron-forward" size={24} color="#fff" />
+            <DirectionalIcon name="chevron-forward" size={24} color={theme.primary} />
           </TouchableOpacity>
         </View>
 
         {/* Stats */}
         <View style={dynamicStyles.statsContainer}>
           <View style={dynamicStyles.statItem}>
+            <Ionicons name="locate-outline" size={21} color={theme.primary} />
             <Text style={dynamicStyles.statValue}>{totalGoals}</Text>
             <Text style={dynamicStyles.statLabel}>{t('goals.goalCount')}</Text>
           </View>
           <View style={dynamicStyles.statItem}>
+            <Ionicons name="checkmark-circle-outline" size={21} color={theme.primary} />
             <Text style={dynamicStyles.statValue}>{completedGoals}</Text>
             <Text style={dynamicStyles.statLabel}>{t('goals.completed')}</Text>
           </View>
           <View style={dynamicStyles.statItem}>
+            <Ionicons name="stats-chart-outline" size={21} color={theme.primary} />
             <Text style={dynamicStyles.statValue}>{overallProgress}%</Text>
             <Text style={dynamicStyles.statLabel}>{t('goals.progress')}</Text>
           </View>
@@ -1013,7 +1020,8 @@ export default function GoalsScreen({ route, navigation }: NativeStackScreenProp
       </ScrollView>
 
       {/* FAB */}
-      <TouchableOpacity style={dynamicStyles.fab} onPress={handleOpenCreateModal}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('goals.newGoal')}
+        style={dynamicStyles.fab} onPress={handleOpenCreateModal}>
         <Ionicons name="add" size={32} color="#fff" />
       </TouchableOpacity>
 

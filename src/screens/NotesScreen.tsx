@@ -1,10 +1,11 @@
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Animated, PanResponder } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, typography } from '../theme';
+import { typography } from '../theme';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
 import { getAllNotes, createNote, updateNote, deleteNote as deleteNoteDB } from '../database';
@@ -15,8 +16,12 @@ import type { Theme } from '../theme/themes';
 
 const noteTags = ['Working', 'Blogging', 'Personal', 'Study', 'Ideas', 'Todo'];
 const noteColors = ['#FF6B6B', '#4ECDC4', '#95E1D3', '#AA96DA', '#FFD93D', '#F38181'];
+const tagIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
+  Working: 'briefcase-outline', Blogging: 'book-outline', Study: 'school-outline',
+  Personal: 'person-outline', Ideas: 'bulb-outline', Todo: 'checkbox-outline',
+};
 
-const SwipeableNote = ({ note, tagLabel, locale, onEdit, onDelete, isSelected, deleteLabel, theme }: {
+const SwipeableNote = ({ note, tagLabel, locale, onEdit, onDelete, isSelected, deleteLabel, editLabel, cancelLabel, theme }: {
   note: Note;
   tagLabel: string;
   locale: string;
@@ -24,6 +29,8 @@ const SwipeableNote = ({ note, tagLabel, locale, onEdit, onDelete, isSelected, d
   onDelete: () => void;
   isSelected: boolean;
   deleteLabel: string;
+  editLabel: string;
+  cancelLabel: string;
   theme: Theme;
 }) => {
   const pan = useRef(new Animated.Value(0)).current;
@@ -65,15 +72,18 @@ const SwipeableNote = ({ note, tagLabel, locale, onEdit, onDelete, isSelected, d
           activeOpacity={0.95}
           delayLongPress={500}
         >
-          <Text style={dynamicStyles.noteTitle} numberOfLines={1}>
-            {note.title}
-          </Text>
+          <View style={dynamicStyles.noteHeading}>
+            <View style={[dynamicStyles.noteIcon, { backgroundColor: theme.border }]}>
+              <Ionicons name={tagIcons[note.tag] ?? 'document-text-outline'} size={20} color={theme.primary} />
+            </View>
+            <Text style={dynamicStyles.noteTitle} numberOfLines={2}>{note.title}</Text>
+          </View>
           <Text style={dynamicStyles.noteContent} numberOfLines={3}>
             {note.content}
           </Text>
           <View style={dynamicStyles.noteFooter}>
-            <View style={[dynamicStyles.noteTag, { backgroundColor: note.color }]}>
-              <Ionicons name="pricetag" size={12} color="#FFFFFF" />
+            <View style={[dynamicStyles.noteTag, { backgroundColor: theme.border }]}>
+              <Ionicons name="pricetag" size={12} color={theme.primary} />
               <Text style={dynamicStyles.noteTagText}>{tagLabel}</Text>
             </View>
             <Text style={dynamicStyles.noteDate}>
@@ -81,9 +91,13 @@ const SwipeableNote = ({ note, tagLabel, locale, onEdit, onDelete, isSelected, d
             </Text>
           </View>
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={deleteLabel}
-          style={dynamicStyles.deleteAction} onPress={onDelete}>
-          <Ionicons name="trash-outline" size={18} color={theme.textSecondary} />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${editLabel} / ${deleteLabel} · ${note.title}`}
+          style={dynamicStyles.deleteAction} onPress={() => Alert.alert(note.title, undefined, [
+            { text: cancelLabel, style: 'cancel' },
+            { text: editLabel, onPress: onEdit },
+            { text: deleteLabel, style: 'destructive', onPress: onDelete },
+          ])}>
+          <Ionicons name="ellipsis-vertical" size={18} color={theme.textSecondary} />
         </TouchableOpacity>
       </Animated.View>
     </View>
@@ -92,8 +106,10 @@ const SwipeableNote = ({ note, tagLabel, locale, onEdit, onDelete, isSelected, d
 
 export default function NotesScreen() {
   const { t, language } = useTranslation();
-  const { theme } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
@@ -213,14 +229,18 @@ export default function NotesScreen() {
   const dynamicStyles = styles(theme);
 
   return (
-    <SafeAreaView style={dynamicStyles.container}>
+    <SafeAreaView style={dynamicStyles.container} edges={['bottom']}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
           <DrawerMenuButton />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={dynamicStyles.welcomeText}>{t('notes.title')}</Text>
             <Text style={dynamicStyles.title}>{t('notes.myNotes')}</Text>
           </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('notes.search')}
+            accessibilityState={{ expanded: searchOpen }} style={dynamicStyles.searchButton}
+            onPress={() => { setSearchOpen(value => !value); setSearch(''); }}>
+            <Ionicons name={searchOpen ? 'close' : 'search-outline'} size={22} color={theme.primary} />
+          </TouchableOpacity>
           <TouchableOpacity 
             style={dynamicStyles.addButton}
             accessibilityRole="button"
@@ -231,7 +251,7 @@ export default function NotesScreen() {
           </TouchableOpacity>
         </View>
 
-        {notes.length > 0 && (
+        {searchOpen && (
           <View style={[dynamicStyles.inputContainer, { marginHorizontal: 20, marginTop: 16, marginBottom: 0 }]}>
             <Ionicons name="search-outline" size={20} color={theme.textSecondary} style={dynamicStyles.inputIcon} />
             <TextInput
@@ -242,6 +262,7 @@ export default function NotesScreen() {
               accessibilityLabel={t('notes.search')}
               placeholderTextColor={theme.textSecondary}
               returnKeyType="search"
+              autoFocus
             />
           </View>
         )}
@@ -435,7 +456,9 @@ export default function NotesScreen() {
             isSelected={editingId === note.id}
             tagLabel={tagLabel(note.tag)}
             locale={language}
-            deleteLabel={t('notes.deleteConfirmTitle')}
+            deleteLabel={t('common.delete')}
+            editLabel={t('common.edit')}
+            cancelLabel={t('common.cancel')}
             theme={theme}
           />
         ))}
@@ -465,18 +488,17 @@ const styles = (theme: any) => StyleSheet.create({
   },
   headerContainer: {
     paddingTop: 10,
-    paddingBottom: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border + '20',
+    paddingBottom: 8,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 13,
+    gap: 5,
   },
   tagsFilterContainer: {
-    marginTop: 16,
+    marginTop: 9,
     marginBottom: 8,
   },
   tagsFilterContent: {
@@ -489,14 +511,14 @@ const styles = (theme: any) => StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: theme.background,
+    backgroundColor: theme.cardBackground,
     borderWidth: 1,
     borderColor: theme.border,
     gap: 6,
   },
   tagFilterChipActive: {
-    backgroundColor: theme.primary,
-    borderColor: theme.primary,
+    backgroundColor: lavenderAction,
+    borderColor: lavenderAction,
   },
   tagFilterDot: {
     width: 8,
@@ -512,25 +534,17 @@ const styles = (theme: any) => StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '600',
   },
-  welcomeText: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    fontSize: 14,
-    marginBottom: 4,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
   title: {
     ...typography.h1,
     color: theme.text,
-    fontSize: 28,
+    fontSize: 21,
     fontWeight: '700',
   },
   addButton: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: theme.primary,
+    backgroundColor: lavenderAction,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: theme.primary,
@@ -541,8 +555,8 @@ const styles = (theme: any) => StyleSheet.create({
   },
   content: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingHorizontal: 13,
+    paddingTop: 6,
   },
   newNoteCard: {
     backgroundColor: theme.cardBackground,
@@ -693,27 +707,31 @@ const styles = (theme: any) => StyleSheet.create({
     width: '100%',
   },
   noteCard: {
+    ...lavenderCard,
     borderRadius: 16,
-    padding: 20,
+    padding: 12,
     backgroundColor: theme.cardBackground,
     borderWidth: 1,
-    borderColor: theme.cardBackground,
+    borderColor: theme.border,
   },
+  searchButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  noteHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingEnd: 31 },
+  noteIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   deleteAction: { position: 'absolute', top: 4, right: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   noteTitle: {
-    paddingEnd: 30,
+    flex: 1,
     ...typography.h4,
     fontSize: 16,
     fontWeight: '600',
     color: theme.text,
-    marginBottom: 8,
+    marginBottom: 2,
   },
   noteContent: {
     ...typography.body,
     fontSize: 13,
     lineHeight: 20,
     color: theme.textSecondary,
-    marginBottom: 16,
+    marginBottom: 8,
   },
   noteFooter: {
     flexDirection: 'row',
@@ -731,7 +749,7 @@ const styles = (theme: any) => StyleSheet.create({
   noteTagText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: theme.text,
   },
   noteDate: {
     ...typography.caption,

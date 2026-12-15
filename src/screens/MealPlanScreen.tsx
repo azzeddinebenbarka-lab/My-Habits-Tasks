@@ -1,3 +1,4 @@
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
@@ -17,6 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle } from 'react-native-svg';
 import { typography } from '../theme';
 import { addMealToHistory, getDb, getMealsByWeek, createMeal, updateMeal, deleteMeal, copyRecurringMealsToWeek, copyWeekMeals, deleteMealsByDay, createMealTemplate, getMealTemplatesByType } from '../database';
 import { generateId, formatDate } from '../utils';
@@ -33,7 +35,8 @@ const mealTypeOrder: readonly MealType[] = ['breakfast', 'lunch', 'dinner', 'sna
 
 export default function MealPlanScreen({ navigation, route }: BottomTabScreenProps<TabParamList, 'MealPlan'>) {
   const { t, language } = useTranslation();
-  const { theme } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const [meals, setMeals] = useState<Meal[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedDay, setSelectedDay] = useState(0);
@@ -49,6 +52,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
   const [showShopping, setShowShopping] = useState(false);
   const [showMealSelectionModal, setShowMealSelectionModal] = useState(false);
   const [selectedDayForMeal, setSelectedDayForMeal] = useState(0);
+  const [visibleDay, setVisibleDay] = useState(() => (new Date().getDay() + 6) % 7);
   const [selectedMealTypeForSelection, setSelectedMealTypeForSelection] = useState<MealType>('breakfast');
 
   const getWeekStartDate = (offset = 0) => {
@@ -66,6 +70,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
     if (!calendarDate) return;
     const selected = new Date(`${calendarDate}T12:00:00`);
     if (Number.isFinite(selected.getTime())) {
+      setVisibleDay((selected.getDay() + 6) % 7);
       selected.setDate(selected.getDate() - (selected.getDay() + 6) % 7);
       const origin = Date.parse(getWeekStartDate());
       const target = Date.parse(formatDate(selected));
@@ -75,6 +80,14 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
   }, [calendarDate, navigation]);
 
   const weekStartDate = getWeekStartDate(currentWeekOffset);
+  const locale = t('common.locale');
+  const dates = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(`${weekStartDate}T12:00:00`);
+    date.setDate(date.getDate() + index);
+    return date;
+  });
+  const plannedDays = new Set(meals.map(meal => meal.day_of_week)).size;
+  const ringLength = 2 * Math.PI * 31;
 
   const loadMeals = () => {
     try {
@@ -98,7 +111,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
   const dayNames = Array.from({ length: 7 }, (_, day) =>
     new Date(2024, 0, 1 + day, 12).toLocaleDateString(language, { weekday: 'long' })
   );
-  const mealIcons = { breakfast: '??', lunch: '???', dinner: '??', snack: '??' };
+  const mealIcons = { breakfast: '🥐', lunch: '🥗', dinner: '🍲', snack: '🍎' };
   const mealTypes = mealTypeOrder.map(key => ({ key, icon: mealIcons[key], label: t(`mealPlan.${key}`) }));
 
   const closeMealForm = () => {
@@ -241,28 +254,11 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
   const dynamicStyles = styles(theme);
 
   return (
-    <SafeAreaView style={dynamicStyles.container}>
+    <SafeAreaView style={dynamicStyles.container} edges={['bottom']}>
       <View style={dynamicStyles.header}>
         <DrawerMenuButton />
         <View style={{ flex: 1 }}>
           <Text style={dynamicStyles.title}>{t('mealPlan.title')}</Text>
-          <View style={dynamicStyles.weekNavigation}>
-            <TouchableOpacity
-              style={dynamicStyles.weekNavButton}
-              onPress={() => setCurrentWeekOffset(currentWeekOffset - 1)}
-            >
-              <DirectionalIcon name="chevron-back" size={24} color={theme.primary} />
-            </TouchableOpacity>
-            <View style={dynamicStyles.weekInfo}>
-              <Text style={dynamicStyles.subtitle}>{t('mealPlan.weekOf', { date: formatWeekDate(weekStartDate) })}</Text>
-            </View>
-            <TouchableOpacity
-              style={dynamicStyles.weekNavButton}
-              onPress={() => setCurrentWeekOffset(currentWeekOffset + 1)}
-            >
-              <DirectionalIcon name="chevron-forward" size={24} color={theme.primary} />
-            </TouchableOpacity>
-          </View>
         </View>
         <View style={dynamicStyles.headerActions}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('mealPlan.copyWeek')}
@@ -280,13 +276,64 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
       </View>
 
       <ScrollView style={dynamicStyles.content}>
+        <View style={dynamicStyles.weekNavigation}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('weeklyReview.previous')}
+            style={dynamicStyles.weekNavButton} onPress={() => setCurrentWeekOffset(value => value - 1)}>
+            <DirectionalIcon name="chevron-back" size={22} color={theme.primary} />
+          </TouchableOpacity>
+          <View style={dynamicStyles.weekInfo}>
+            <Ionicons name="calendar-outline" size={19} color={theme.primary} />
+            <Text style={dynamicStyles.subtitle}>{t('mealPlan.weekOf', { date: formatWeekDate(weekStartDate) })}</Text>
+          </View>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('weeklyReview.next')}
+            style={dynamicStyles.weekNavButton} onPress={() => setCurrentWeekOffset(value => value + 1)}>
+            <DirectionalIcon name="chevron-forward" size={22} color={theme.primary} />
+          </TouchableOpacity>
+        </View>
+        <View style={dynamicStyles.weekSummary}>
+          <View style={dynamicStyles.mealRing}>
+            <Svg width={76} height={76} viewBox="0 0 76 76" style={StyleSheet.absoluteFill} accessible={false}>
+              <Circle cx={38} cy={38} r={31} stroke={theme.border} strokeWidth={5} fill="none" />
+              {plannedDays > 0 && <Circle cx={38} cy={38} r={31} stroke={theme.primary} strokeWidth={5}
+                fill="none" strokeLinecap="round" rotation={-90} origin="38,38"
+                strokeDasharray={[ringLength, ringLength]} strokeDashoffset={ringLength * (1 - plannedDays / 7)} />}
+            </Svg>
+            <Ionicons name="restaurant-outline" size={19} color={theme.primary} />
+            <Text style={dynamicStyles.mealCount}>{meals.length.toLocaleString(locale)}</Text>
+          </View>
+          <View style={dynamicStyles.summaryDetails}>
+            <Text style={dynamicStyles.dayName}>{t('mealPlan.plannedMeals')}</Text>
+            <Text style={dynamicStyles.subtitle}>{t('mealPlan.plannedDays', { count: plannedDays.toLocaleString(locale) })}</Text>
+          </View>
+        </View>
+        <View style={dynamicStyles.dayStrip}>
+          {dates.map((date, index) => {
+            const selected = index === visibleDay;
+            return (
+              <TouchableOpacity key={index} accessibilityRole="tab" accessibilityState={{ selected }}
+                accessibilityLabel={date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+                onPress={() => setVisibleDay(index)} style={[dynamicStyles.dayChip, selected && dynamicStyles.dayChipSelected]}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[dynamicStyles.dayChipText, selected && dynamicStyles.dayChipTextSelected]}>
+                  {date.toLocaleDateString(locale, { weekday: 'short' })}
+                </Text>
+                <Text style={[dynamicStyles.dayChipText, selected && dynamicStyles.dayChipTextSelected]}>
+                  {date.getDate().toLocaleString(locale)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
         {dayNames.map((dayName, dayIndex) => {
+          if (dayIndex !== visibleDay) return null;
           const dayMeals = getMealsForDay(dayIndex);
           
           return (
             <View key={dayIndex} style={dynamicStyles.dayCard}>
               <View style={dynamicStyles.dayHeader}>
-                <Text style={dynamicStyles.dayName}>{dayName}</Text>
+                <View style={dynamicStyles.weekInfo}>
+                  <Ionicons name="calendar-outline" size={19} color={theme.primary} />
+                  <Text style={dynamicStyles.dayName}>{dates[dayIndex].toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' })}</Text>
+                </View>
                 <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                   <TouchableOpacity
                     accessibilityRole="button" accessibilityLabel={t('mealPlan.clearDay')}
@@ -351,6 +398,11 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
             </View>
           );
         })}
+        <TouchableOpacity accessibilityRole="button" style={dynamicStyles.addDayMeal}
+          onPress={() => handleQuickAddMeal(visibleDay)}>
+          <Ionicons name="add" size={22} color={theme.primary} />
+          <Text style={dynamicStyles.addMealText}>{t('mealPlan.addMeal')}</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       {/* Add/Edit Meal Modal */}
@@ -574,24 +626,32 @@ const styles = (theme: any) =>
     header: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      padding: 20,
+      alignItems: 'center',
+      paddingHorizontal: 12,
+      paddingTop: 12,
+      paddingBottom: 8,
       borderBottomWidth: 1,
       borderBottomColor: theme.border + '20',
     },
     weekNavigation: {
+      ...lavenderCard,
       flexDirection: 'row',
       alignItems: 'center',
-      marginTop: 8,
-      gap: 12,
+      marginHorizontal: 13,
+      marginTop: 6,
+      gap: 5,
+      backgroundColor: theme.cardBackground,
+      borderRadius: 15,
     },
     weekNavButton: {
-      padding: 4,
+      padding: 11,
       borderRadius: 8,
       backgroundColor: theme.primary + '15',
     },
     weekInfo: {
       flex: 1,
+      flexDirection: 'row',
+      gap: 5,
       alignItems: 'center',
     },
     weekOffset: {
@@ -622,11 +682,8 @@ const styles = (theme: any) =>
       flex: 1,
     },
     dayCard: {
-      marginHorizontal: 20,
-      marginVertical: 10,
-      backgroundColor: theme.cardBackground,
-      borderRadius: 16,
-      padding: 16,
+      marginHorizontal: 13,
+      marginVertical: 8,
     },
     dayHeader: {
       flexDirection: 'row',
@@ -639,10 +696,11 @@ const styles = (theme: any) =>
       color: theme.text,
     },
     mealRow: {
-      marginVertical: 8,
-      paddingVertical: 8,
-      borderBottomWidth: 1,
-      borderBottomColor: theme.border + '10',
+      ...lavenderCard,
+      marginBottom: 7,
+      padding: 10,
+      borderRadius: 14,
+      backgroundColor: theme.cardBackground,
     },
     mealTypeLabel: {
       ...typography.bodyBold,
@@ -680,6 +738,23 @@ const styles = (theme: any) =>
     addMealText: {
       ...typography.caption,
       color: theme.primary,
+      fontWeight: '700',
+    },
+    weekSummary: {
+      ...lavenderCard, marginHorizontal: 13, marginTop: 10, backgroundColor: theme.cardBackground,
+      borderRadius: 17, padding: 11, flexDirection: 'row', alignItems: 'center', gap: 13,
+    },
+    mealRing: { width: 76, height: 76, alignItems: 'center', justifyContent: 'center', gap: 1 },
+    mealCount: { color: theme.text, fontSize: 20, fontWeight: '800' },
+    summaryDetails: { flex: 1, minWidth: 0 },
+    dayStrip: { margin: 13, padding: 4, flexDirection: 'row', gap: 2, borderRadius: 15, backgroundColor: theme.cardBackground },
+    dayChip: { flex: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 11, padding: 2 },
+    dayChipSelected: { backgroundColor: lavenderAction },
+    dayChipText: { color: theme.text, fontSize: 11, fontWeight: '700' },
+    dayChipTextSelected: { color: '#FFF' },
+    addDayMeal: {
+      marginHorizontal: 13, marginBottom: 20, minHeight: 44, flexDirection: 'row',
+      alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 18, backgroundColor: theme.border,
     },
     modalOverlay: {
       flex: 1,

@@ -1,8 +1,9 @@
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, AppState, Image, PanResponder, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -28,11 +29,12 @@ const stepsForDrag = (dy: number) => Math.sign(-dy) * Math.floor((Math.abs(dy) +
 const ringRadius = 109;
 const circumference = 2 * Math.PI * ringRadius;
 
-function SessionDial({ remaining, duration, theme, label, onEdit }: {
+function SessionDial({ remaining, duration, theme, label, phase, onEdit }: {
   remaining: number;
   duration: number;
   theme: Theme;
   label: string;
+  phase: string;
   onEdit?: () => void;
 }) {
   const hours = Math.floor(remaining / 3600);
@@ -49,8 +51,8 @@ function SessionDial({ remaining, duration, theme, label, onEdit }: {
         <Svg width="100%" height="100%" viewBox="0 0 248 248">
           <Defs>
             <LinearGradient id="focusRing" x1="10%" y1="0%" x2="95%" y2="90%">
-              <Stop offset="0" stopColor="#59B7FF" />
-              <Stop offset="1" stopColor="#1757D2" />
+              <Stop offset="0" stopColor="#C991FF" />
+              <Stop offset="1" stopColor="#7131C8" />
             </LinearGradient>
           </Defs>
           <Circle cx={124} cy={124} r={ringRadius} stroke={theme.primary} strokeOpacity={0.17} strokeWidth={11} fill="none" />
@@ -62,6 +64,7 @@ function SessionDial({ remaining, duration, theme, label, onEdit }: {
         </Svg>
       </View>
       <Text style={[styles.dialTime, { color: theme.text }]} adjustsFontSizeToFit numberOfLines={1}>{time}</Text>
+      <Text style={[styles.mode, { color: theme.textSecondary }]}>{phase}</Text>
       {onEdit && <Ionicons name="pencil-outline" size={17} color={theme.primary} />}
     </Dial>
   );
@@ -119,7 +122,8 @@ function TimeWheel({ label, value, count, onAdjust, theme }: {
 
 export default function FocusScreen() {
   const { t } = useTranslation();
-  const { theme } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const navigation = useNavigation<BottomTabNavigationProp<TabParamList, 'Focus'>>();
   const timer = useSyncExternalStore(focusTimerService.subscribe, focusTimerService.getSnapshot);
   const isRunning = timer.endsAt !== null;
@@ -152,9 +156,13 @@ export default function FocusScreen() {
   const paused = !isRunning && (timer.pausedMs !== undefined || timer.remaining < timer.duration);
   const sessionOpen = isRunning || paused;
   const phase = t(`focus.${timer.mode}`);
+  const focusDuration = timer.mode === 'focus' ? timer.duration : timer.focusDuration ?? 1500;
+  const minuteLabel = (seconds: number) => t('focus.minutesShort', {
+    count: (seconds / 60).toLocaleString(t('common.locale'), { maximumFractionDigits: 1 }),
+  });
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['bottom']}>
       <View style={styles.header}>
         <DrawerMenuButton />
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')}
@@ -164,15 +172,37 @@ export default function FocusScreen() {
         <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{t('focus.title')}</Text>
       </View>
       <ScrollView contentContainerStyle={styles.sessionContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.phase}>
-          <View style={[styles.phaseDot, { backgroundColor: theme.primary }]} />
-          <Text style={[styles.mode, { color: theme.textSecondary }]}>{phase}</Text>
+        <View style={styles.presets}>
+          {([
+            { label: 'focus.focus', icon: 'locate-outline', seconds: 3600 },
+            { label: 'focus.pomodoroPreset', icon: 'timer-outline', seconds: 1500 },
+            { label: 'focus.customPreset', icon: 'options-outline', seconds: null },
+          ] as const).map(preset => {
+            const selected = preset.seconds === null ? focusDuration !== 3600 && focusDuration !== 1500 : focusDuration === preset.seconds;
+            const disabled = isRunning || (timer.mode !== 'focus' && preset.seconds !== null);
+            return (
+              <TouchableOpacity key={preset.label} accessibilityRole="button" accessibilityState={{ selected, disabled }}
+                disabled={disabled} style={[styles.preset, { backgroundColor: selected ? lavenderAction : theme.cardBackground }, disabled && !selected && styles.disabled]}
+                onPress={() => {
+                  if (preset.seconds === null) setDraftDuration(timer.duration);
+                  else if (!selected) update(focusTimerService.changeDuration(preset.seconds));
+                }}>
+                <Ionicons name={preset.icon} size={22} color={selected ? '#FFF' : theme.primary} />
+                <Text style={[styles.presetText, { color: selected ? '#FFF' : theme.text }]}>{t(preset.label)}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
-        <SessionDial remaining={timeLeft} duration={timer.duration} theme={theme}
-          label={t(isRunning ? 'focus.timeRemaining' : 'focus.editDuration')}
-          onEdit={isRunning ? undefined : () => setDraftDuration(timer.duration)} />
+        <View style={styles.dialScene}>
+          <Image source={require('../../assets/home-mountains.jpg')} style={[styles.landscape, { opacity: isDark ? 0.22 : 0.68 }]}
+            accessible={false} resizeMode="cover" />
+          <SessionDial remaining={timeLeft} duration={timer.duration} theme={theme} phase={phase}
+            label={t(isRunning ? 'focus.timeRemaining' : 'focus.editDuration')}
+            onEdit={isRunning ? undefined : () => setDraftDuration(timer.duration)} />
+        </View>
         <View style={styles.sessionActions}>
           {([
+            { icon: 'refresh', label: 'focus.restartTimer', action: focusTimerService.restart, disabled: !sessionOpen },
             {
               icon: isRunning ? 'pause' : 'play',
               label: isRunning ? 'focus.pauseTimer' : paused ? 'focus.resumeTimer' : 'focus.startTimer',
@@ -184,11 +214,27 @@ export default function FocusScreen() {
             <TouchableOpacity key={label} accessibilityRole="button" accessibilityLabel={t(label)}
               accessibilityState={{ disabled }} disabled={disabled}
               style={[styles.sessionAction, disabled && { opacity: 0.4 }]} onPress={() => update(action())}>
-              <View style={[styles.roundAction, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
-                <Ionicons name={icon} color={theme.text} size={23} />
+              <View style={[
+                styles.roundAction,
+                { backgroundColor: icon === 'play' || icon === 'pause' ? lavenderAction : theme.cardBackground, borderColor: theme.border },
+              ]}>
+                <Ionicons name={icon} color={icon === 'play' || icon === 'pause' ? '#FFF' : theme.primary} size={23} />
               </View>
               <Text style={[styles.sessionLabel, { color: theme.textSecondary }]}>{t(label)}</Text>
             </TouchableOpacity>
+          ))}
+        </View>
+        <View style={styles.presets}>
+          {([
+            { icon: 'timer-outline', label: t('focus.durationStat'), value: minuteLabel(timer.duration) },
+            { icon: 'hourglass-outline', label: t('focus.focusedStat'), value: minuteLabel(timer.focusedSeconds) },
+            { icon: 'stats-chart-outline', label: t('home.focusSessions'), value: timer.sessions.toLocaleString(t('common.locale')) },
+          ] as const).map(item => (
+            <View key={item.icon} style={[styles.preset, { backgroundColor: theme.cardBackground }]}>
+              <Ionicons name={item.icon} size={21} color={theme.primary} />
+              <Text style={[styles.statValue, { color: theme.text }]}>{item.value}</Text>
+              <Text style={[styles.presetText, { color: theme.textSecondary }]}>{item.label}</Text>
+            </View>
           ))}
         </View>
       </ScrollView>
@@ -223,7 +269,7 @@ export default function FocusScreen() {
                 <TouchableOpacity accessibilityRole="button" style={styles.editorButton} onPress={() => setDraftDuration(null)}>
                   <Text style={[styles.sessionLabel, { color: theme.textSecondary }]}>{t('common.cancel')}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" style={[styles.editorButton, { backgroundColor: '#1757D2' }]}
+                <TouchableOpacity accessibilityRole="button" style={[styles.editorButton, { backgroundColor: lavenderAction }]}
                   onPress={async () => {
                     if (draftDuration === null) return;
                     try {
@@ -246,19 +292,24 @@ export default function FocusScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 6 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 12, gap: 6 },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 19, fontWeight: '700', flex: 1 },
-  sessionContent: { flexGrow: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 30 },
-  phase: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  phaseDot: { width: 8, height: 8, borderRadius: 4 },
-  dial: { width: '100%', maxWidth: 300, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
+  sessionContent: { flexGrow: 1, padding: 14, alignItems: 'center', gap: 14 },
+  presets: { width: '100%', maxWidth: 450, flexDirection: 'row', gap: 8 },
+  preset: { ...lavenderCard, flex: 1, minWidth: 0, minHeight: 61, gap: 4, justifyContent: 'center', alignItems: 'center', padding: 6, borderRadius: 15 },
+  presetText: { textAlign: 'center', fontSize: 11, fontWeight: '700' },
+  statValue: { textAlign: 'center', fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  disabled: { opacity: 0.5 },
+  dialScene: { width: '100%', maxWidth: 450, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 23 },
+  landscape: { position: 'absolute', bottom: 0, width: '100%', height: '54%' },
+  dial: { width: '91%', maxWidth: 290, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
   dialTime: { width: '76%', textAlign: 'center', fontSize: 53, fontWeight: '700', fontVariant: ['tabular-nums'] },
   sessionActions: { width: '100%', maxWidth: 300, flexDirection: 'row', justifyContent: 'space-around', gap: 16 },
   sessionAction: { flex: 1, alignItems: 'center', gap: 8 },
   roundAction: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   sessionLabel: { fontSize: 14, textAlign: 'center' },
-  mode: { textAlign: 'center', marginBottom: 12, fontSize: 15 },
+  mode: { textAlign: 'center', marginBottom: 5, fontSize: 14, fontWeight: '600' },
   wheels: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   overlay: { flex: 1, backgroundColor: '#0008' },
   editorContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 16 },

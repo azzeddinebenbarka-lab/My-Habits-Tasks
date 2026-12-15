@@ -1,3 +1,4 @@
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
@@ -26,6 +27,7 @@ type ShoppingItemUI = {
 
 type RouteProps = RouteProp<RootStackParamList, 'ShoppingListDetails'>;
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'ShoppingListDetails'>;
+const ITEM_PITCH = 60;
 
 const DraggableItem = ({ 
   item, 
@@ -57,6 +59,8 @@ const DraggableItem = ({
   const opacity = useRef(new Animated.Value(1)).current;
   const isDragging = useRef(false);
   const currentIndex = useRef(index);
+  const drag = useRef({ index, onDragStart, onDragMove, onDragEnd, onMove });
+  drag.current = { index, onDragStart, onDragMove, onDragEnd, onMove };
 
   const panResponder = useRef(
     PanResponder.create({
@@ -66,8 +70,8 @@ const DraggableItem = ({
       },
       onPanResponderGrant: () => {
         isDragging.current = true;
-        currentIndex.current = index;
-        onDragStart();
+        currentIndex.current = drag.current.index;
+        drag.current.onDragStart();
         
         // Animation de début de drag
         Animated.parallel([
@@ -84,20 +88,19 @@ const DraggableItem = ({
       },
       onPanResponderMove: (_, gestureState) => {
         translateY.setValue(gestureState.dy);
-        onDragMove(gestureState.dy);
+        drag.current.onDragMove(gestureState.dy);
       },
       onPanResponderRelease: (_, gestureState) => {
         isDragging.current = false;
         
-        const itemHeight = 60;
-        const displacement = Math.round(gestureState.dy / itemHeight);
+        const displacement = Math.round(gestureState.dy / ITEM_PITCH);
         const newIndex = Math.max(0, currentIndex.current + displacement);
         
         if (displacement !== 0) {
-          onMove(currentIndex.current, newIndex);
+          drag.current.onMove(currentIndex.current, newIndex);
         }
         
-        onDragEnd();
+        drag.current.onDragEnd();
         
         // Animation de fin de drag
         Animated.parallel([
@@ -116,6 +119,13 @@ const DraggableItem = ({
             useNativeDriver: true,
           }),
         ]).start();
+      },
+      onPanResponderTerminate: () => {
+        isDragging.current = false;
+        translateY.setValue(0);
+        scale.setValue(1);
+        opacity.setValue(1);
+        drag.current.onDragEnd();
       },
     })
   ).current;
@@ -138,6 +148,9 @@ const DraggableItem = ({
     >
       <TouchableOpacity 
         style={dynamicStyles.checkbox}
+        accessibilityRole="checkbox"
+        accessibilityLabel={item.text}
+        accessibilityState={{ checked: item.checked }}
         onPress={onToggle}
       >
         <View style={[
@@ -154,7 +167,7 @@ const DraggableItem = ({
         style={dynamicStyles.itemTextContainer}
         onPress={onEdit}
       >
-        <Text style={[
+        <Text numberOfLines={2} style={[
           dynamicStyles.itemText,
           item.checked && dynamicStyles.itemTextChecked
         ]}>
@@ -164,7 +177,7 @@ const DraggableItem = ({
 
       <View style={dynamicStyles.itemActions}>
         <View style={dynamicStyles.dragHandle}>
-          <Ionicons name="reorder-three" size={24} color={theme.textSecondary} />
+          <Ionicons name="reorder-two" size={23} color={theme.textSecondary} />
         </View>
         
         <TouchableOpacity 
@@ -182,7 +195,8 @@ export default function ShoppingListDetailsScreen() {
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavigationProp>();
   const { t } = useTranslation();
-  const { theme } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const { listId } = route.params;
 
   const [listName, setListName] = useState('');
@@ -497,43 +511,48 @@ export default function ShoppingListDetailsScreen() {
   };
 
   const updateDropIndicator = (dragIndex: number, offsetY: number) => {
-    const itemHeight = 60;
-    const displacement = Math.round(offsetY / itemHeight);
+    const displacement = Math.round(offsetY / ITEM_PITCH);
     const newDropIndex = Math.max(0, Math.min(items.length - 1, dragIndex + displacement));
     setDropIndex(newDropIndex);
   };
 
   const dynamicStyles = styles(theme);
+  const checkedCount = items.filter(item => item.checked).length;
+  const percentage = items.length > 0 ? Math.round((checkedCount / items.length) * 100) : 0;
+  const locale = t('common.locale');
 
   return (
-    <SafeAreaView style={dynamicStyles.container} edges={['top']}>
+    <SafeAreaView style={dynamicStyles.container} edges={['bottom']}>
       <View style={dynamicStyles.header}>
-        <DrawerMenuButton color="#FFFFFF" />
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <DirectionalIcon name="arrow-back" size={24} color="#FFFFFF" />
+        <DrawerMenuButton />
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => navigation.goBack()}>
+          <DirectionalIcon name="arrow-back" size={23} color={theme.text} />
         </TouchableOpacity>
         <TouchableOpacity onPress={startEditingName} style={dynamicStyles.titleContainer}>
-          <Text style={dynamicStyles.title}>{listName}</Text>
-          <Ionicons name="pencil" size={16} color="rgba(255,255,255,0.7)" style={dynamicStyles.editIcon} />
+          <Text numberOfLines={2} style={dynamicStyles.title}>{listName}</Text>
+          <Ionicons name="pencil" size={16} color={theme.primary} style={dynamicStyles.editIcon} />
         </TouchableOpacity>
         <View style={dynamicStyles.headerActions}>
           <TouchableOpacity 
+            accessibilityRole="button" accessibilityLabel={t('shopping.share')}
             style={dynamicStyles.headerButton}
             onPress={handleShareList}
           >
-            <Ionicons name="share-outline" size={20} color="#FFFFFF" />
+            <Ionicons name="share-outline" size={20} color={theme.primary} />
           </TouchableOpacity>
           <TouchableOpacity 
+            accessibilityRole="button" accessibilityLabel={t('shopping.clearCompleted')}
             style={dynamicStyles.headerButton}
             onPress={clearCompleted}
           >
-            <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
+            <Ionicons name="trash-outline" size={20} color={theme.danger} />
           </TouchableOpacity>
           <TouchableOpacity 
+            accessibilityRole="button" accessibilityLabel={t('shopping.saveAsTemplate')}
             style={dynamicStyles.headerButton}
             onPress={startSaveAsTemplate}
           >
-            <Ionicons name="bookmark-outline" size={20} color="#FFFFFF" />
+            <Ionicons name="bookmark-outline" size={20} color={theme.primary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -581,13 +600,25 @@ export default function ShoppingListDetailsScreen() {
         )}
       </ScrollView>
 
-      {/* FAB Button */}
-      <TouchableOpacity 
-        style={dynamicStyles.fab}
-        onPress={() => setShowAddModal(true)}
-      >
-        <Ionicons name="add" size={28} color="#FFFFFF" />
-      </TouchableOpacity>
+      <View style={dynamicStyles.shoppingProgress}>
+        <View style={dynamicStyles.progressContent}>
+          <View style={dynamicStyles.progressLabels}>
+            <Text style={dynamicStyles.progressTitle}>{t('shopping.checkedProgress')}</Text>
+            <Text style={dynamicStyles.progressTitle}>{checkedCount.toLocaleString(locale)} / {items.length.toLocaleString(locale)}</Text>
+          </View>
+          <View accessibilityRole="progressbar" accessibilityLabel={t('shopping.checkedProgress')}
+            accessibilityValue={{ min: 0, max: 100, now: percentage }} style={dynamicStyles.progressLabels}>
+            <View style={dynamicStyles.progressTrack}>
+              <View style={[dynamicStyles.progressFill, { width: `${percentage}%` }]} />
+            </View>
+            <Text style={dynamicStyles.progressTitle}>{(percentage / 100).toLocaleString(locale, { style: 'percent' })}</Text>
+          </View>
+        </View>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('shopping.addItem')}
+          style={dynamicStyles.addProgressButton} onPress={() => setShowAddModal(true)}>
+          <Ionicons name="add" size={26} color="#FFF" />
+        </TouchableOpacity>
+      </View>
 
       {/* Add Item Modal */}
       <LocalizedModal
@@ -919,48 +950,51 @@ const styles = (theme: any) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: theme.primary,
+    paddingHorizontal: 8,
+    paddingTop: 12,
+    paddingBottom: 8,
+    backgroundColor: theme.background,
   },
   titleContainer: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginStart: 16,
+    minWidth: 0,
+    marginStart: 6,
     paddingVertical: 8,
   },
   title: {
-    fontSize: 20,
+    fontSize: 17,
+    flexShrink: 1,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: theme.text,
   },
   editIcon: {
     marginStart: 8,
   },
   headerActions: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 2,
   },
   headerButton: {
-    width: 32,
-    height: 32,
+    width: 33,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   content: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingHorizontal: 13,
+    paddingTop: 6,
   },
   itemContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 16,
+    height: ITEM_PITCH - 4,
     paddingHorizontal: 8,
     backgroundColor: theme.cardBackground,
-    marginBottom: 8,
-    borderRadius: 8,
+    marginBottom: 4,
+    borderRadius: 10,
   },
   itemContainerDragging: {
     backgroundColor: theme.primary + '20',
@@ -986,7 +1020,9 @@ const styles = (theme: any) => StyleSheet.create({
     borderRadius: 2,
   },
   checkbox: {
-    marginEnd: 12,
+    width: 37,
+    height: 44,
+    justifyContent: 'center',
   },
   checkboxBox: {
     width: 24,
@@ -998,15 +1034,15 @@ const styles = (theme: any) => StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxChecked: {
-    backgroundColor: theme.primary,
-    borderColor: theme.primary,
+    backgroundColor: lavenderAction,
+    borderColor: lavenderAction,
   },
   itemTextContainer: {
     flex: 1,
     paddingVertical: 4,
   },
   itemText: {
-    fontSize: 16,
+    fontSize: 14,
     color: theme.text,
   },
   itemTextChecked: {
@@ -1018,6 +1054,16 @@ const styles = (theme: any) => StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
+  shoppingProgress: {
+    ...lavenderCard, marginHorizontal: 13, marginVertical: 8, padding: 10,
+    borderRadius: 16, backgroundColor: theme.cardBackground, flexDirection: 'row', alignItems: 'center', gap: 9,
+  },
+  progressContent: { flex: 1, minWidth: 0, gap: 6 },
+  progressLabels: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 7 },
+  progressTitle: { color: theme.text, fontSize: 12, fontWeight: '700' },
+  progressTrack: { flex: 1, height: 7, borderRadius: 5, backgroundColor: theme.border, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 5, backgroundColor: lavenderAction },
+  addProgressButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: lavenderAction },
   dragHandle: {
     padding: 8,
   },
@@ -1038,22 +1084,6 @@ const styles = (theme: any) => StyleSheet.create({
   emptySubtext: {
     ...typography.body,
     color: theme.textSecondary,
-  },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 20,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: theme.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
   },
   modalOverlay: {
     flex: 1,

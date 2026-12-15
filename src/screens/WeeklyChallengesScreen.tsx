@@ -1,8 +1,10 @@
+import { lavenderAction, lavenderCard, lavenderTheme } from '../theme/lavender';
 import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
+  Image,
   Text,
   StyleSheet,
   ScrollView,
@@ -26,7 +28,8 @@ import {
 } from '../services/weeklyChallenges';
 
 export default function WeeklyChallengesScreen() {
-  const { theme } = useTheme();
+  const { theme: appTheme, isDark } = useTheme();
+  const theme = lavenderTheme(appTheme, isDark);
   const { t, language } = useTranslation();
   const [completedChallenges, setCompletedChallenges] = useState<number[]>([]);
   const [customChallenges, setCustomChallenges] = useState<CustomChallenge[]>([]);
@@ -36,9 +39,15 @@ export default function WeeklyChallengesScreen() {
   const [formArabic, setFormArabic] = useState('');
   const [formText, setFormText] = useState('');
   const [formCategory, setFormCategory] = useState('');
+  const [filter, setFilter] = useState<'pending' | 'completed' | 'all'>('pending');
 
   const { year, week: currentWeek } = getChallengeWeek(new Date());
   const weekCount = getChallengeWeekCount(year);
+  const completed = new Set(completedChallenges);
+  const weeks = Array.from({ length: weekCount }, (_, index) => index + 1)
+    .filter(week => filter === 'all' || completed.has(week) === (filter === 'completed'));
+  const progress = Math.min(1, completed.size / weekCount);
+  const locale = t('common.locale');
 
   useEffect(() => {
     let active = true;
@@ -151,59 +160,55 @@ export default function WeeklyChallengesScreen() {
       backgroundColor: theme.background,
     },
     header: {
-      paddingHorizontal: 20,
-      paddingTop: 60,
-      paddingBottom: 20,
-      backgroundColor: theme.primary,
+      paddingHorizontal: 14,
+      paddingTop: 13,
+      paddingBottom: 8,
+      gap: 8,
     },
     headerTitle: {
-      fontSize: 28,
+      fontSize: 20,
       fontWeight: 'bold',
-      color: '#fff',
+      color: theme.text,
       textAlign: isRTL ? 'right' : 'left',
     },
     currentWeekBadge: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: 'rgba(255,255,255,0.2)',
-      borderRadius: 12,
-      padding: 12,
-      marginTop: 10,
+      ...lavenderCard,
+      backgroundColor: theme.cardBackground,
+      borderRadius: 16,
+      padding: 11,
       gap: 8,
     },
     currentWeekText: {
-      fontSize: 16,
+      fontSize: 13,
       fontWeight: '600',
-      color: '#fff',
+      color: theme.text,
     },
     content: {
       flex: 1,
     },
     challengesList: {
-      padding: 15,
+      paddingHorizontal: 14,
+      paddingBottom: 90,
     },
     challengeCard: {
+      ...lavenderCard,
       backgroundColor: theme.cardBackground,
       borderRadius: 12,
-      padding: 15,
-      marginBottom: 12,
-      borderStartWidth: 4,
+      padding: 11,
+      marginBottom: 8,
+      borderStartWidth: 2,
+      borderStartColor: theme.border,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      shadowColor: '#000',
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.1,
-      shadowRadius: 3,
-      elevation: 2,
     },
     currentChallengeCard: {
       borderColor: theme.primary,
-      borderWidth: 2,
-      borderStartWidth: 4,
+      borderWidth: 1,
+      borderStartWidth: 3,
     },
     completedChallengeCard: {
-      opacity: 0.7,
+      borderStartColor: theme.success,
     },
     checkboxContainer: {
       width: 32,
@@ -229,15 +234,14 @@ export default function WeeklyChallengesScreen() {
       textAlign: isRTL ? 'right' : 'left',
     },
     challengeText: {
-      fontSize: 16,
+      fontSize: 14,
       fontWeight: '600',
       color: theme.text,
       marginBottom: 2,
       textAlign: isRTL ? 'right' : 'left',
     },
     challengeTextCompleted: {
-      textDecorationLine: 'line-through',
-      opacity: 0.6,
+      color: theme.textSecondary,
     },
     categoryText: {
       fontSize: 11,
@@ -246,7 +250,7 @@ export default function WeeklyChallengesScreen() {
       textAlign: isRTL ? 'right' : 'left',
     },
     currentBadge: {
-      backgroundColor: theme.primary,
+      backgroundColor: lavenderAction,
       paddingHorizontal: 8,
       paddingVertical: 4,
       borderRadius: 6,
@@ -261,11 +265,11 @@ export default function WeeklyChallengesScreen() {
     fab: {
       position: 'absolute',
       bottom: 30,
-      right: 30,
+      end: 18,
       width: 60,
       height: 60,
       borderRadius: 30,
-      backgroundColor: theme.primary,
+      backgroundColor: lavenderAction,
       alignItems: 'center',
       justifyContent: 'center',
       shadowColor: '#000',
@@ -339,6 +343,16 @@ export default function WeeklyChallengesScreen() {
       fontWeight: '600',
       color: '#fff',
     },
+    intro: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingStart: 9 },
+    introText: { flex: 1, color: theme.textSecondary, fontSize: 14 },
+    trophy: { width: 69, height: 61, resizeMode: 'contain' },
+    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+    track: { height: 7, overflow: 'hidden', borderRadius: 5, backgroundColor: theme.border },
+    fill: { height: '100%', borderRadius: 5, backgroundColor: lavenderAction },
+    summaryTotals: { flexDirection: 'row', justifyContent: 'space-between' },
+    filters: { flexDirection: 'row', padding: 3, gap: 3, borderRadius: 19, backgroundColor: theme.cardBackground },
+    filter: { flex: 1, minHeight: 37, justifyContent: 'center', alignItems: 'center', borderRadius: 16 },
+    filterText: { textAlign: 'center', fontSize: 12, fontWeight: '700', color: theme.text },
   });
 
   const renderChallenge = (weekNumber: number) => {
@@ -357,6 +371,9 @@ export default function WeeklyChallengesScreen() {
         ]}
       >
         <TouchableOpacity
+          accessibilityRole="checkbox"
+          accessibilityLabel={isRTL ? challenge.ar : challenge.text}
+          accessibilityState={{ checked: isCompleted }}
           style={[
             dynamicStyles.checkboxContainer,
             isCompleted && dynamicStyles.checkboxCompleted,
@@ -386,8 +403,11 @@ export default function WeeklyChallengesScreen() {
                 dynamicStyles.challengeText,
                 isCompleted && dynamicStyles.challengeTextCompleted,
               ]}>
-                {isRTL ? challenge.ar : `${challenge.ar} | ${challenge.text}`}
+                {isRTL ? challenge.ar : challenge.text}
               </Text>
+              {!isRTL && challenge.ar !== challenge.text && (
+                <Text style={dynamicStyles.challengeText}>{challenge.ar}</Text>
+              )}
               <Text style={dynamicStyles.categoryText} numberOfLines={1}>
                 {challenge.category}
               </Text>
@@ -419,20 +439,39 @@ export default function WeeklyChallengesScreen() {
       {/* Header */}
       <View style={dynamicStyles.header}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <DrawerMenuButton color="#FFFFFF" />
+          <DrawerMenuButton />
           <Text style={[dynamicStyles.headerTitle, { flex: 1 }]}>
             {t('weeklyChallenges.title')}
           </Text>
         </View>
+        <View style={dynamicStyles.intro}>
+          <Text style={dynamicStyles.introText}>{t('weeklyChallenges.intro')}</Text>
+          <Image accessible={false} source={require('../../assets/home-trophy.png')} style={dynamicStyles.trophy} />
+        </View>
         <View style={dynamicStyles.currentWeekBadge}>
-          <Ionicons name="calendar-outline" size={20} color="#fff" />
-          <Text style={dynamicStyles.currentWeekText}>
-            {t('weeklyChallenges.week')} {currentWeek} / {weekCount} ? {year}
-          </Text>
-          <Text style={dynamicStyles.currentWeekText}>•</Text>
-          <Text style={dynamicStyles.currentWeekText}>
-            {completedChallenges.length} / {weekCount} {t('weeklyChallenges.completed')}
-          </Text>
+          <View style={dynamicStyles.summaryRow}>
+            <Ionicons name="calendar-outline" size={20} color={theme.primary} />
+            <Text style={dynamicStyles.currentWeekText}>
+              {t('weeklyChallenges.week')} {currentWeek} / {weekCount} · {year}
+            </Text>
+          </View>
+          <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: weekCount, now: Math.min(completed.size, weekCount) }} style={dynamicStyles.track}>
+            <View style={[dynamicStyles.fill, { width: `${progress * 100}%` }]} />
+          </View>
+          <View style={dynamicStyles.summaryTotals}>
+            <Text style={dynamicStyles.currentWeekText}>{completed.size} / {weekCount} {t('weeklyChallenges.completed')}</Text>
+            <Text style={dynamicStyles.currentWeekText}>{progress.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 0 })}</Text>
+          </View>
+        </View>
+        <View style={dynamicStyles.filters}>
+          {(['pending', 'completed', 'all'] as const).map(option => (
+            <TouchableOpacity key={option} accessibilityRole="tab" accessibilityState={{ selected: filter === option }}
+              style={[dynamicStyles.filter, filter === option && { backgroundColor: lavenderAction }]} onPress={() => setFilter(option)}>
+              <Text style={[dynamicStyles.filterText, filter === option && { color: '#FFF' }]}>
+                {t(option === 'pending' ? 'goalHistory.inProgress' : option === 'completed' ? 'weeklyChallenges.completed' : 'tasks.all')}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
 
@@ -442,12 +481,13 @@ export default function WeeklyChallengesScreen() {
         contentContainerStyle={dynamicStyles.challengesList}
         showsVerticalScrollIndicator={false}
       >
-        {Array.from({ length: weekCount }, (_, i) => i + 1).map(weekNumber =>
-          renderChallenge(weekNumber)
-        )}
+        {weeks.map(renderChallenge)}
+        {weeks.length === 0 && <Text style={dynamicStyles.introText}>{t('weeklyChallenges.emptyFilter')}</Text>}
       </ScrollView>
       {/* FAB */}
       <TouchableOpacity 
+        accessibilityRole="button"
+        accessibilityLabel={t('weeklyChallenges.addChallenge')}
         style={dynamicStyles.fab}
         onPress={handleOpenAddModal}
       >
@@ -526,6 +566,7 @@ export default function WeeklyChallengesScreen() {
             </View>
           </View>
         </View>
-      </LocalizedModal>    </View>
+      </LocalizedModal>
+    </View>
   );
 }

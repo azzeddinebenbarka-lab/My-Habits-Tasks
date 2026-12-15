@@ -157,6 +157,8 @@ export const translations = {
       regularityTip: 'Mangez à des heures régulières pour un meilleur métabolisme',
     },
     mealPlan: {
+      plannedMeals: 'Repas planifiés',
+      plannedDays: 'Jours avec des repas : {count} / 7',
       mealsAvailable: 'Repas disponibles ({count})',
       newMealType: 'Nouveau repas · {type}',
       availableForType: 'Ce repas sera disponible dans la catégorie « {type} ».',
@@ -536,6 +538,7 @@ export const translations = {
       },
     },
     shopping: {
+      checkedProgress: 'Articles cochés',
       categoryProduce: 'Fruits et légumes',
       categoryMeat: 'Viande et poisson',
       categoryDairy: 'Produits laitiers',
@@ -663,6 +666,12 @@ export const translations = {
       },
     },
     focus: {
+      pomodoroPreset: 'Pomodoro',
+      customPreset: 'Personnalisé',
+      durationStat: 'Durée',
+      focusedStat: 'Temps concentré',
+      minutesShort: '{count} min',
+      restartTimer: 'Relancer',
       title: 'Minuteur Focus',
       timerUnits: { hours: 'Heures', minutes: 'Minutes', seconds: 'Secondes' },
       startTimer: 'Démarrer',
@@ -912,6 +921,8 @@ export const translations = {
       closeProfileError: 'Impossible de fermer le profil local.',
     },
     weeklyChallenges: {
+      intro: 'Relevez un nouveau défi chaque semaine !',
+      emptyFilter: 'Aucun défi dans cette vue.',
       editChallenge: 'Modifier le défi',
       addChallenge: 'Ajouter un défi',
       deleteChallenge: 'Supprimer le défi',
@@ -1141,6 +1152,8 @@ export const translations = {
       regularityTip: 'Try to eat at regular times.',
     },
     mealPlan: {
+      plannedMeals: 'Planned meals',
+      plannedDays: 'Days with meals: {count} / 7',
       mealsAvailable: 'Available meals ({count})',
       newMealType: 'New meal · {type}',
       availableForType: 'This meal will be available under “{type}”.',
@@ -1520,6 +1533,7 @@ export const translations = {
       },
     },
     shopping: {
+      checkedProgress: 'Items checked',
       categoryProduce: 'Fruit & vegetables',
       categoryMeat: 'Meat & fish',
       categoryDairy: 'Dairy',
@@ -1647,6 +1661,12 @@ export const translations = {
       },
     },
     focus: {
+      pomodoroPreset: 'Pomodoro',
+      customPreset: 'Custom',
+      durationStat: 'Duration',
+      focusedStat: 'Focus time',
+      minutesShort: '{count} min',
+      restartTimer: 'Restart',
       title: 'Focus Timer',
       timerUnits: { hours: 'Hours', minutes: 'Minutes', seconds: 'Seconds' },
       startTimer: 'Start',
@@ -1896,6 +1916,8 @@ export const translations = {
       closeProfileError: 'Could not close the local profile.',
     },
     weeklyChallenges: {
+      intro: 'Take on a new challenge every week!',
+      emptyFilter: 'No challenges in this view.',
       editChallenge: 'Edit challenge',
       addChallenge: 'Add challenge',
       deleteChallenge: 'Delete challenge',

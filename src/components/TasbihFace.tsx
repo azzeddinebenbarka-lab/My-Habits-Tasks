@@ -143,11 +143,7 @@ export function TasbihFace({ mode, count, progress, accent, onCount, actionLabel
       )}
       {mode === 'beads' && <BeadStrand count={count} accent={accent} />}
       <View style={[styles.readout, isClassic && styles.classicReadout]}>
-        {mode === 'beads' ? (
-          <Text style={styles.count} adjustsFontSizeToFit numberOfLines={1}>{formatted}</Text>
-        ) : (
-          <DigitalCount count={count} color={accent} />
-        )}
+        <DigitalCount count={count} color={accent} />
       </View>
       <View style={[styles.action, isClassic && { backgroundColor: accent + '33' }]}>
         <Ionicons name="add" size={isClassic ? 25 : 18} color={isClassic ? '#FFFFFF' : accent} />
@@ -171,7 +167,6 @@ const styles = StyleSheet.create({
   readout: { width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 64 },
   classicReadout: { borderRadius: 14, padding: 10, backgroundColor: '#090F20', borderWidth: 1, borderColor: '#273756' },
   digital: { width: '100%', maxHeight: 77, alignSelf: 'center' },
-  count: { color: '#F0F7FF', fontVariant: ['tabular-nums'], fontSize: 62, fontWeight: '700', maxWidth: '100%' },
   action: { alignItems: 'center', flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 5, borderRadius: 14, paddingHorizontal: 9, paddingVertical: 6 },
   hint: { color: '#D8E7F8', fontSize: 14, fontWeight: '600', textAlign: 'center' },
 });

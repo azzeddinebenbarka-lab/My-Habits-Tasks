@@ -28,8 +28,8 @@ const digitSegments = ['012345', '12', '01643', '01236', '5612', '05623', '05623
 function DigitalCount({ count, color }: { count: number; color: string }) {
   const digits = String(count);
   return (
-    <View style={[styles.digital, { aspectRatio: digits.length * 48 / 74 }]} accessibilityElementsHidden>
-      <Svg width="100%" height="100%" viewBox={`0 0 ${digits.length * 48} 74`}>
+    <View style={styles.digital} accessibilityElementsHidden>
+      <Svg width="100%" height={77} viewBox={`0 0 ${digits.length * 48} 74`}>
         {digits.split('').map((digit, index) => (
           <React.Fragment key={index}>
             {segmentPaths.map((path, segment) => (
@@ -120,6 +120,7 @@ export function TasbihFace({ mode, count, progress, accent, onCount, actionLabel
 
   return (
     <Pressable
+      key={mode}
       accessibilityRole="button"
       accessibilityLabel={actionLabel ?? t('tasbih.increment', { count: formatted })}
       onPress={onCount}
@@ -166,7 +167,7 @@ const styles = StyleSheet.create({
   },
   readout: { width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 64 },
   classicReadout: { borderRadius: 14, padding: 10, backgroundColor: '#090F20', borderWidth: 1, borderColor: '#273756' },
-  digital: { width: '100%', maxHeight: 77, alignSelf: 'center' },
+  digital: { width: '100%', height: 77, alignSelf: 'center' },
   action: { alignItems: 'center', flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 5, borderRadius: 14, paddingHorizontal: 9, paddingVertical: 6 },
   hint: { color: '#D8E7F8', fontSize: 14, fontWeight: '600', textAlign: 'center' },
 });

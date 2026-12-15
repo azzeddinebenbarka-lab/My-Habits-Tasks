@@ -309,6 +309,8 @@ export default function HomeScreen() {
           onOpenHabit={habitId => navigation.navigate('HabitDetails', { habitId })}
           onOpenFocus={() => navigation.navigate('MainTabs', { screen: 'Focus' })}
           onOpenWeeklyReview={() => navigation.navigate('WeeklyReview')}
+          onAddTask={() => navigation.navigate('NewTask', { date: today })}
+          onAddHabit={() => navigation.navigate('NewHabit')}
         />
 
         <TouchableOpacity accessibilityRole="button" style={dynamicStyles.challengeCard}

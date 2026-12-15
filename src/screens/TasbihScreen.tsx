@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused, usePreventRemove } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LocalizedModal } from '../components/LocalizedModal';
@@ -27,7 +27,7 @@ import { getHabitReminderPlan, notificationService } from '../services/notificat
 import { canFloatTasbih, floatTasbih } from '../services/floatingTasbih';
 import { syncTasbihReminders } from '../services/tasbihReminders';
 import {
-  normalizeTasbihDigits, parseTasbihNumber, TASBIH_ACCENTS, TASBIH_VIEWS, tasbihCounters, tasbihElapsed, tasbihProgress,
+  normalizeTasbihDigits, parseTasbihNumber, TASBIH_ACCENTS, TASBIH_VIEWS, tasbihCounters, tasbihProgress,
   type TasbihAccent, type TasbihView,
 } from '../services/tasbihCounters';
 import type { Theme } from '../theme/themes';
@@ -45,12 +45,9 @@ interface Draft {
 const newDraft: Draft = {
   name: '', repetitions: '', rounds: '1', reminderTime: '', vibrate: false, accent: 'default',
 };
-const formatDuration = (seconds: number) => [
-  Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60,
-].map(part => String(part).padStart(2, '0')).join(':');
 const AUTO_TAP_COUNT = 3;
 
-export default function TasbihScreen({ route }: NativeStackScreenProps<RootStackParamList, 'Tasbih'>) {
+export default function TasbihScreen({ navigation, route }: NativeStackScreenProps<RootStackParamList, 'Tasbih'>) {
   const { t, direction } = useTranslation();
   const focused = useIsFocused();
   const { bottom } = useSafeAreaInsets();
@@ -65,12 +62,12 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   const [saving, setSaving] = useState(false);
   const [canFloat, setCanFloat] = useState(false);
   const [openingFloat, setOpeningFloat] = useState(false);
-  const [now, setNow] = useState(Date.now);
   const [calibrating, setCalibrating] = useState(false);
   const [tapCount, setTapCount] = useState(0);
   const [delay, setDelay] = useState<number | null>(null);
   const [automatic, setAutomatic] = useState<{ id: string; delay: number } | null>(null);
   const tapTimes = useRef<number[]>([]);
+  const interrupted = useRef(false);
   const savingDraft = useRef(false);
   const counterId = route.params?.counterId;
   const reminderKey = route.params?.reminderKey;
@@ -90,25 +87,36 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
   }, []);
 
   const active = counters.find(counter => counter.id === activeId);
-  const runningSince = active?.runningSince;
-  const showLiveTime = runningSince !== undefined
-    || (showCounters && counters.some(counter => counter.runningSince !== undefined));
-  useEffect(() => {
-    if (!showLiveTime) return;
-    setNow(Date.now());
-    const interval = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(interval);
-  }, [showLiveTime]);
   const progress = active ? tasbihProgress(active) : null;
   const display = active ? active.display ?? 'dial' : emptyDisplay;
-  const elapsed = active ? Math.floor(tasbihElapsed(active, now) / 1000) : 0;
-  const elapsedLabel = formatDuration(elapsed);
   const format = (value: number) => value.toLocaleString(t('common.locale'));
   const accents = { default: theme.primary, emerald: theme.green, violet: theme.purple, amber: theme.orange };
   const accent = accents[active?.accent ?? 'default'] ?? accents.default;
 
   const reportError = React.useCallback(() => Alert.alert(t('common.error'), t('tasbih.saveError')), [t]);
   const run = (operation: Promise<unknown>) => { void operation.catch(reportError); };
+
+  usePreventRemove(automatic !== null, ({ data }) => {
+    Alert.alert(t('tasbih.autoExitTitle'), t('tasbih.autoExitMessage'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('tasbih.autoStopAndLeave'),
+        onPress: () => {
+          setAutomatic(null);
+          navigation.dispatch(data.action);
+        },
+      },
+    ]);
+  });
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' || !interrupted.current) return;
+      interrupted.current = false;
+      Alert.alert(t('tasbih.autoExitTitle'), t('tasbih.autoInterrupted'));
+    });
+    return () => subscription.remove();
+  }, [t]);
 
   useEffect(() => {
     if (!automatic) return;
@@ -142,6 +150,7 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
     };
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') return;
+      interrupted.current = true;
       stop();
       setAutomatic(null);
     });
@@ -393,39 +402,11 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
             </Pressable>
           )}
         </View>
-        {active && (
+        {active?.reminderTime && Platform.OS !== 'web' && (
           <View style={styles.panel}>
-            <View style={styles.timer}>
-              <View>
-                <Text style={styles.secondary}>{t('tasbih.timer')}</Text>
-                <Text style={styles.timerValue}>{elapsedLabel}</Text>
-              </View>
-              <View style={styles.timerActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t(runningSince === undefined ? 'tasbih.startTimer' : 'tasbih.pauseTimer')}
-                  style={styles.iconButton}
-                  onPress={() => run(tasbihCounters.toggleTimer(active.id))}
-                >
-                  <Ionicons name={runningSince === undefined ? 'play-outline' : 'pause-outline'} size={24} color={theme.text} />
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('tasbih.resetTimer')}
-                  disabled={elapsed === 0 && runningSince === undefined}
-                  style={[styles.iconButton, elapsed === 0 && runningSince === undefined && styles.disabled]}
-                  onPress={() => run(tasbihCounters.resetTimer(active.id))}
-                >
-                  <Ionicons name="refresh-outline" size={20} color={theme.textSecondary} />
-                </Pressable>
-              </View>
-            </View>
-            {active.reminderTime && Platform.OS !== 'web' && (
-              <Text style={styles.secondary}>{t('tasbih.reminderAt', { time: active.reminderTime })}</Text>
-            )}
+            <Text style={styles.secondary}>{t('tasbih.reminderAt', { time: active.reminderTime })}</Text>
           </View>
         )}
-
       </ScrollView>
 
       {calibrating && active && (
@@ -488,7 +469,6 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
                 {counters.length === 0 && <Text style={styles.secondary}>{t('tasbih.empty')}</Text>}
                 {counters.map(counter => {
                   const savedProgress = tasbihProgress(counter);
-                  const savedElapsed = Math.floor(tasbihElapsed(counter, now) / 1000);
                   return (
                     <View key={counter.id} style={[styles.row, counter.id === activeId && styles.selectedRow]}>
                       <Pressable
@@ -507,7 +487,6 @@ export default function TasbihScreen({ route }: NativeStackScreenProps<RootStack
                               count: format(savedProgress.completedRounds), target: format(counter.rounds),
                             })}</Text>
                           )}
-                          {savedElapsed > 0 && <Text style={styles.savedTime}>{formatDuration(savedElapsed)}</Text>}
                         </View>
                       </Pressable>
                       <Pressable
@@ -687,14 +666,8 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
   savedName: { flex: 1, minWidth: 0 },
   savedCount: { color: theme.text, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'], maxWidth: '50%' },
   savedDetails: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 3 },
-  savedTime: { color: theme.textSecondary, fontSize: 14, fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  timer: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    flexWrap: 'wrap', gap: 6,
-  },
   timerActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  timerValue: { color: theme.text, fontSize: 20, fontWeight: '600', fontVariant: ['tabular-nums'], writingDirection: 'ltr' },
   swatch: { width: 26, height: 26, borderWidth: 2, borderRadius: 13 },
   overlay: { flex: 1, backgroundColor: '#0006' },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0006' },

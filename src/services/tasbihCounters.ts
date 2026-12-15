@@ -3,7 +3,7 @@ import { generateId } from '../utils/helpers';
 
 const STORAGE_KEY = '@tasbih_counters';
 export const MAX_TASBIH_TARGET = 9999;
-export const TASBIH_ACCENTS = ['default', 'emerald', 'violet', 'amber'] as const;
+export const TASBIH_ACCENTS = ['default', 'emerald', 'violet', 'amber', 'sky', 'mint', 'rose', 'coral', 'gold'] as const;
 export type TasbihAccent = typeof TASBIH_ACCENTS[number];
 export const TASBIH_VIEWS = ['dial', 'beads', 'classic'] as const;
 export type TasbihView = typeof TASBIH_VIEWS[number];

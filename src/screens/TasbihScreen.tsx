@@ -23,11 +23,10 @@ import { TasbihFace } from '../components/TasbihFace';
 import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from '../i18n';
 import type { RootStackParamList } from '../navigation/types';
-import { getHabitReminderPlan, notificationService } from '../services/notificationService';
 import { canFloatAutomaticTasbih, canFloatTasbih, floatTasbih } from '../services/floatingTasbih';
 import { syncTasbihReminders } from '../services/tasbihReminders';
 import {
-  normalizeTasbihDigits, parseTasbihNumber, TASBIH_ACCENTS, TASBIH_VIEWS, tasbihCounters, tasbihProgress,
+  parseTasbihNumber, TASBIH_ACCENTS, TASBIH_VIEWS, tasbihCounters, tasbihProgress,
   type TasbihAccent, type TasbihView,
 } from '../services/tasbihCounters';
 import type { Theme } from '../theme/themes';
@@ -37,13 +36,12 @@ interface Draft {
   name: string;
   repetitions: string;
   rounds: string;
-  reminderTime: string;
   vibrate: boolean;
   accent: TasbihAccent;
 }
 
 const newDraft: Draft = {
-  name: '', repetitions: '', rounds: '1', reminderTime: '', vibrate: false, accent: 'default',
+  name: '', repetitions: '', rounds: '1', vibrate: false, accent: 'default',
 };
 const AUTO_TAP_COUNT = 3;
 
@@ -94,7 +92,10 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
   const progress = active ? tasbihProgress(active) : null;
   const display = active ? active.display ?? 'dial' : emptyDisplay;
   const format = (value: number) => value.toLocaleString(t('common.locale'));
-  const accents = { default: theme.primary, emerald: theme.green, violet: theme.purple, amber: theme.orange };
+  const accents: Record<TasbihAccent, string> = {
+    default: theme.primary, emerald: theme.green, violet: theme.purple, amber: theme.orange,
+    sky: '#63B8FF', mint: '#54E1C1', rose: '#F29AC8', coral: '#FF8071', gold: '#F6CD55',
+  };
   const accent = accents[active?.accent ?? 'default'] ?? accents.default;
 
   const reportError = React.useCallback(() => Alert.alert(t('common.error'), t('tasbih.saveError')), [t]);
@@ -235,13 +236,8 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
     Alert.alert(t('tasbih.float'), t('tasbih.floatUnavailable'));
   };
 
-  const refreshReminders = async (needsPermission = false) => {
+  const refreshReminders = async () => {
     try {
-      if (needsPermission && (!notificationService.areRemindersEnabled()
-        || !(await notificationService.requestPermissions()))) {
-        Alert.alert(t('common.info'), t('tasbih.reminderPermission'));
-        return;
-      }
       await syncTasbihReminders();
     } catch {
       Alert.alert(t('common.error'), t('tasbih.reminderError'));
@@ -281,25 +277,13 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
       setValidationError('tasbih.invalid');
       return;
     }
-    const reminder = normalizeTasbihDigits(draft.reminderTime);
-    const plan = reminder ? getHabitReminderPlan(reminder) : null;
-    if (reminder && !plan) {
-      setValidationError('tasbih.invalidTime');
-      return;
-    }
-
     savingDraft.current = true;
     setSaving(true);
     try {
-      const reminderTime = plan?.time;
-      const previous = counters.find(counter => counter.id === draft.id);
-      const settings = { name, repetitions, rounds, reminderTime, vibrate: draft.vibrate, accent: draft.accent };
+      const settings = { name, repetitions, rounds, vibrate: draft.vibrate, accent: draft.accent };
       if (draft.id) await tasbihCounters.edit(draft.id, settings);
       else await tasbihCounters.create({ ...settings, display: emptyDisplay });
       setDraft(null);
-      if (reminderTime || previous?.reminderTime) {
-        await refreshReminders(reminderTime !== undefined && reminderTime !== previous?.reminderTime);
-      }
     } catch {
       reportError();
     } finally {
@@ -585,7 +569,6 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                           name: counter.name,
                           repetitions: counter.repetitions?.toString() ?? '',
                           rounds: String(counter.rounds),
-                          reminderTime: counter.reminderTime ?? '',
                           vibrate: counter.vibrate ?? false,
                           accent: counter.accent ?? 'default',
                         })}
@@ -663,17 +646,6 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                       onValueChange={vibrate => setDraft({ ...draft, vibrate })}
                     />
                   </View>
-                )}
-                {Platform.OS !== 'web' && (
-                  <TextInput
-                    accessibilityLabel={t('tasbih.reminderTime')}
-                    placeholder={t('tasbih.reminderTime')}
-                    placeholderTextColor={theme.textSecondary}
-                    value={draft.reminderTime}
-                    maxLength={5}
-                    style={styles.input}
-                    onChangeText={reminderTime => setDraft({ ...draft, reminderTime })}
-                  />
                 )}
                 <Text style={styles.secondary}>{t('tasbih.accent')}</Text>
                 <View style={styles.timerActions}>

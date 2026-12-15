@@ -126,7 +126,7 @@ export function TasbihFace({ mode, count, progress, accent, onCount, actionLabel
       onPress={onCount}
       style={({ pressed }) => [
         styles.face, isClassic && [styles.classic, { borderColor: accent + '66' }],
-        pressed && styles.pressed,
+        pressed && isClassic && styles.pressed,
       ]}
     >
       {mode === 'dial' && (
@@ -158,12 +158,12 @@ const styles = StyleSheet.create({
   face: {
     width: '100%', maxWidth: 292, aspectRatio: 1, alignSelf: 'center',
     alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 40,
-    borderRadius: 150, overflow: 'hidden', backgroundColor: '#10182B',
+    backgroundColor: '#000000',
   },
   pressed: { backgroundColor: '#1A2943' },
   classic: {
     maxWidth: 318, aspectRatio: 1.38, borderRadius: 30, padding: 20,
-    justifyContent: 'space-evenly', gap: 12, borderWidth: 1,
+    justifyContent: 'space-evenly', gap: 12, borderWidth: 1, backgroundColor: '#10182B',
   },
   readout: { width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 64 },
   classicReadout: { borderRadius: 14, padding: 10, backgroundColor: '#090F20', borderWidth: 1, borderColor: '#273756' },

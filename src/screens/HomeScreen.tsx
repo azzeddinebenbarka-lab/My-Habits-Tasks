@@ -230,8 +230,16 @@ export default function HomeScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={t('calendar.openMenu')}
-            style={[dynamicStyles.iconButton, dynamicStyles.avatar]}
+            style={dynamicStyles.iconButton}
             onPress={() => setDrawerVisible(true)}
+          >
+            <Ionicons name="menu" size={24} color={theme.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t('drawer.profile')}
+            style={[dynamicStyles.iconButton, dynamicStyles.avatar]}
+            onPress={() => navigation.navigate('Profile')}
           >
             {avatarUri
               ? <Image source={{ uri: avatarUri }} style={dynamicStyles.avatarImage} />

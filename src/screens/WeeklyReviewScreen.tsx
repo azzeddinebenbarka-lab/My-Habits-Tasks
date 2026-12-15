@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -119,6 +120,7 @@ export default function WeeklyReviewScreen() {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={['bottom']}>
       <View style={styles.header}>
+        <DrawerMenuButton />
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')} onPress={() => navigation.goBack()} style={styles.button}>
           <DirectionalIcon name="arrow-back" size={23} color={theme.text} />
         </TouchableOpacity>

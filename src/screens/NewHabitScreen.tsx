@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import React, { useState, useRef } from 'react';
 import {
   View,
@@ -198,6 +199,7 @@ export default function NewHabitScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
+        <DrawerMenuButton disabled={saving} />
         <TouchableOpacity onPress={() => navigation.goBack()} disabled={saving}>
           <Text style={dynamicStyles.cancelButton}>{t('newHabit.cancel')}</Text>
         </TouchableOpacity>
@@ -388,6 +390,8 @@ const styles = (theme: any) => StyleSheet.create({
     color: theme.primary,
   },
   headerTitle: {
+    flexShrink: 1,
+    textAlign: 'center',
     ...typography.h4,
     color: theme.text,
   },

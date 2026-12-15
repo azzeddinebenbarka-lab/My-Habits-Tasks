@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Animated, PanResponder } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -215,7 +216,8 @@ export default function NotesScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
-          <View>
+          <DrawerMenuButton />
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={dynamicStyles.welcomeText}>{t('notes.title')}</Text>
             <Text style={dynamicStyles.title}>{t('notes.myNotes')}</Text>
           </View>

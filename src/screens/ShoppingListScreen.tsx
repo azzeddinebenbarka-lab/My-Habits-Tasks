@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useRef } from 'react';
@@ -170,7 +171,8 @@ export default function ShoppingListScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
-          <View>
+          <DrawerMenuButton />
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={dynamicStyles.welcomeText}>{t('shopping.title')}</Text>
             <Text style={dynamicStyles.title}>{t('shopping.myLists')}</Text>
           </View>

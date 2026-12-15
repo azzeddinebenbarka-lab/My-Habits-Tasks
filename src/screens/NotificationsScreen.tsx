@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
@@ -189,6 +190,7 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.header}>
+        <DrawerMenuButton />
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')}
           style={dynamicStyles.iconButton} onPress={() => navigation.goBack()}>
           <DirectionalIcon name="arrow-back" size={23} color={theme.text} />

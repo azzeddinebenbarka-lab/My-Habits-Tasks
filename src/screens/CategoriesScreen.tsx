@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useRef } from 'react';
@@ -121,6 +122,7 @@ export default function CategoriesScreen() {
   return (
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.header}>
+        <DrawerMenuButton />
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
         </TouchableOpacity>

@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -417,9 +418,12 @@ export default function WeeklyChallengesScreen() {
     <View style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.headerTitle}>
-          {t('weeklyChallenges.title')}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <DrawerMenuButton color="#FFFFFF" />
+          <Text style={[dynamicStyles.headerTitle, { flex: 1 }]}>
+            {t('weeklyChallenges.title')}
+          </Text>
+        </View>
         <View style={dynamicStyles.currentWeekBadge}>
           <Ionicons name="calendar-outline" size={20} color="#fff" />
           <Text style={dynamicStyles.currentWeekText}>

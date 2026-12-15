@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect } from 'react';
@@ -797,7 +798,10 @@ export default function GoalsScreen() {
     <View style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
-        <Text style={dynamicStyles.headerTitle}>{t('goals.title')}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <DrawerMenuButton color="#FFFFFF" />
+          <Text style={[dynamicStyles.headerTitle, { flex: 1 }]}>{t('goals.title')}</Text>
+        </View>
         
         {/* Year Selector */}
         <View style={dynamicStyles.yearSelector}>

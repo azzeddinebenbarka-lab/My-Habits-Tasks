@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import {
@@ -229,6 +230,7 @@ export default function ProfileScreen() {
     <SafeAreaView style={dynamicStyles.container} edges={['top']}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
+          <DrawerMenuButton />
           <TouchableOpacity
             style={dynamicStyles.backButton}
             onPress={() => navigation.goBack()}

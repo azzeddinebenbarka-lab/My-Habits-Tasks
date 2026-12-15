@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
@@ -358,10 +359,13 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
         )}
         <View style={styles.hero}>
           <View style={styles.masthead}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} style={styles.headerButton}
-              onPress={() => navigation.goBack()}>
-              <Ionicons name={direction === 'rtl' ? 'arrow-forward' : 'arrow-back'} color={theme.text} size={22} />
-            </Pressable>
+            <View style={styles.headerActions}>
+              <DrawerMenuButton color={theme.text} style={styles.headerButton} />
+              <Pressable accessibilityRole="button" accessibilityLabel={t('common.back')} style={styles.headerButton}
+                onPress={() => navigation.goBack()}>
+                <Ionicons name={direction === 'rtl' ? 'arrow-forward' : 'arrow-back'} color={theme.text} size={22} />
+              </Pressable>
+            </View>
             <View pointerEvents="none" style={styles.titleBlock}>
               <Svg width={50} height={29} viewBox="0 0 54 31" accessible={false}>
                 <Path d="M 4 28 V 19 Q 4 13 12 11 Q 21 8 27 2 Q 33 8 42 11 Q 50 13 50 19 V 28"

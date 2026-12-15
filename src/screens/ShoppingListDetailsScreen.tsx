@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useRef, useEffect } from 'react';
@@ -507,6 +508,7 @@ export default function ShoppingListDetailsScreen() {
   return (
     <SafeAreaView style={dynamicStyles.container} edges={['top']}>
       <View style={dynamicStyles.header}>
+        <DrawerMenuButton color="#FFFFFF" />
         <TouchableOpacity onPress={() => navigation.goBack()}>
           <DirectionalIcon name="arrow-back" size={24} color="#FFFFFF" />
         </TouchableOpacity>

@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -155,6 +156,7 @@ export default function FocusScreen() {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
+        <DrawerMenuButton />
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('common.back')}
           style={styles.iconButton} onPress={back}>
           <DirectionalIcon name="arrow-back" size={24} color={theme.text} />

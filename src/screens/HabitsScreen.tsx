@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import React, { useState, useCallback } from 'react';
 import {
   AppState,
@@ -83,7 +84,8 @@ export default function HabitsScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
-          <View>
+          <DrawerMenuButton />
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={dynamicStyles.title}>{t('habits.myHabits')}</Text>
             <Text style={dynamicStyles.subtitle}>{new Date().toLocaleDateString(t('common.locale'), { month: 'long', year: 'numeric' })}</Text>
           </View>

@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useCallback, useEffect } from 'react';
@@ -242,6 +243,7 @@ export default function MealPlanScreen({ navigation, route }: BottomTabScreenPro
   return (
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.header}>
+        <DrawerMenuButton />
         <View style={{ flex: 1 }}>
           <Text style={dynamicStyles.title}>{t('mealPlan.title')}</Text>
           <View style={dynamicStyles.weekNavigation}>

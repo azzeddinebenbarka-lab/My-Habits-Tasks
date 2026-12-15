@@ -22,7 +22,7 @@ import { getNextAgendaReminder } from '../services/nextReminder';
 import { getTaskReminderDate, postponeTaskUntilTomorrow, syncTaskReminder } from '../services/taskReminders';
 import { getAgendaTasks } from '../utils/dailyAgenda';
 import { getChallengeWeek, loadCustomChallenges, resolveChallenge, type CustomChallenge } from '../services/weeklyChallenges';
-import { DrawerMenu } from '../components/DrawerMenu';
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DailyAgenda } from '../components/DailyAgenda';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
@@ -34,7 +34,6 @@ export default function HomeScreen() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [drawerVisible, setDrawerVisible] = useState(false);
   const [progressView, setProgressView] = useState<'today' | 'weekly' | 'overall'>('today');
   const [customChallenges, setCustomChallenges] = useState<CustomChallenge[]>([]);
   const [notificationCount, setNotificationCount] = useState(0);
@@ -227,14 +226,7 @@ export default function HomeScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
       >
         <View style={dynamicStyles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={t('calendar.openMenu')}
-            style={dynamicStyles.iconButton}
-            onPress={() => setDrawerVisible(true)}
-          >
-            <Ionicons name="menu" size={24} color={theme.text} />
-          </TouchableOpacity>
+          <DrawerMenuButton style={dynamicStyles.iconButton} />
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={t('drawer.profile')}
@@ -391,7 +383,6 @@ export default function HomeScreen() {
           </View>
         </View>
       </ScrollView>
-      <DrawerMenu visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
     </SafeAreaView>
   );
 }

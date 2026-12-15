@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import React, { useState, useCallback } from 'react';
 import {
   Alert,
@@ -76,7 +77,8 @@ export default function TasksScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       <View style={dynamicStyles.headerContainer}>
         <View style={dynamicStyles.header}>
-          <View>
+          <DrawerMenuButton />
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={dynamicStyles.title}>{t('tasks.title')}</Text>
             <Text style={dynamicStyles.subtitle}>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString(language, { month: 'long', year: 'numeric' })}</Text>
           </View>

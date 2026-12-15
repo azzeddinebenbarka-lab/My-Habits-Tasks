@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -294,6 +295,7 @@ export default function NewTaskScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
+        <DrawerMenuButton disabled={saving} />
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: saving }}
           disabled={saving} onPress={() => navigation.goBack()}>
           <Text style={dynamicStyles.cancelButton}>{t('newTask.cancel')}</Text>
@@ -841,6 +843,8 @@ const styles = (theme: any) => StyleSheet.create({
     color: theme.primary,
   },
   headerTitle: {
+    flexShrink: 1,
+    textAlign: 'center',
     ...typography.h4,
     color: theme.text,
   },

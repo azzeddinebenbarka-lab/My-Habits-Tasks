@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import React, { useState, useCallback } from 'react';
 import {
@@ -93,6 +94,7 @@ export default function TaskDetailsScreen() {
     return (
       <SafeAreaView style={dynamicStyles.container}>
         <View style={dynamicStyles.header}>
+          <DrawerMenuButton />
           <TouchableOpacity onPress={() => navigation.goBack()}>
             <DirectionalIcon name="arrow-back" size={24} color={theme.text} />
           </TouchableOpacity>
@@ -110,6 +112,7 @@ export default function TaskDetailsScreen() {
     <SafeAreaView style={dynamicStyles.container}>
       {/* Header */}
       <View style={dynamicStyles.header}>
+        <DrawerMenuButton />
         <TouchableOpacity
           style={dynamicStyles.backButton}
           onPress={() => navigation.goBack()}

@@ -1,3 +1,4 @@
+import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
 import React, { useState, useCallback } from 'react';
@@ -20,7 +21,6 @@ import { getTasksInDateRange, getHabitLogsInDateRange, getMealsInWeekRange, getA
 import { Task, Habit, HabitLog, Meal } from '../types';
 import { formatDate } from '../utils';
 import { habitOccursOn } from '../utils/habitSchedule';
-import { DrawerMenu } from '../components/DrawerMenu';
 
 interface DayData {
   date: Date;
@@ -257,7 +257,6 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
   const { theme } = useTheme();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [drawerVisible, setDrawerVisible] = useState(false);
   const [monthData, setMonthData] = useState<Map<string, DayData>>(new Map());
   const dayData = selectedDate ? monthData.get(formatDate(selectedDate)) ?? null : null;
 
@@ -410,11 +409,7 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('calendar.openMenu')}
-          accessibilityState={{ expanded: drawerVisible }} style={styles.headerButton}
-          onPress={() => setDrawerVisible(true)}>
-          <Ionicons name="menu" size={24} color={theme.text} />
-        </TouchableOpacity>
+        <DrawerMenuButton style={styles.headerButton} />
         <Text accessibilityRole="header" style={[styles.headerTitle, { color: theme.text }]}>
           {t('calendar.title')}
         </Text>
@@ -531,7 +526,6 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
         onClose={() => setSelectedDate(null)}
         onNavigate={handleNavigate}
       />
-      <DrawerMenu visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
     </SafeAreaView>
   );
 }

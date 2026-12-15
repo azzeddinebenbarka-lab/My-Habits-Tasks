@@ -1,238 +1,121 @@
-import { DirectionalIcon } from './DirectionalIcon';
-import { LocalizedModal } from './LocalizedModal';
-import React from 'react';
+﻿import React, { useEffect, useRef } from 'react';
 import {
-  View,
-  Image,
-  Text,
-  StyleSheet,
-
-  TouchableOpacity,
-  Animated,
-  Dimensions,
-  TouchableWithoutFeedback,
-  ScrollView,
+  Animated, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from '../i18n';
-import { typography } from '../theme';
-import { RootStackParamList } from '../navigation';
+import type { RootStackParamList } from '../navigation/types';
+import { accountDestinations, homeDestination, navigateToMenuDestination, quickDestinations } from '../navigation/menuDestinations';
+import { LocalizedModal } from './LocalizedModal';
 
-const { width } = Dimensions.get('window');
-const DRAWER_WIDTH = width * 0.75;
-
-type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
-
-interface DrawerMenuProps {
+interface Props {
   visible: boolean;
   onClose: () => void;
+  focusedRoute?: string;
 }
 
-interface MenuItem {
-  id: string;
-  title: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  screen: keyof RootStackParamList;
-  tabScreen?: 'Home' | 'Tasks' | 'Habits' | 'Notes' | 'Shopping' | 'Focus' | 'Calendar' | 'MealPlan';
-}
+const destinations = [homeDestination, ...quickDestinations, ...accountDestinations] as const;
 
-export const DrawerMenu: React.FC<DrawerMenuProps> = ({ visible, onClose }) => {
-  const navigation = useNavigation<NavigationProp>();
-  const { theme } = useTheme();
+export function DrawerMenu({ visible, onClose, focusedRoute }: Props) {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { theme, isDark } = useTheme();
   const { t, direction } = useTranslation();
-  const hiddenOffset = direction === 'rtl' ? DRAWER_WIDTH : -DRAWER_WIDTH;
-  const translateX = React.useRef(new Animated.Value(hiddenOffset)).current;
+  const { width } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
+  const drawerWidth = Math.min(315, width * 0.83);
+  const offset = direction === 'rtl' ? drawerWidth : -drawerWidth;
+  const translateX = useRef(new Animated.Value(offset)).current;
+  const purple = isDark ? '#D5AEFF' : '#6225A7';
+  const surface = isDark ? '#241C35' : '#FAF6FF';
+  const muted = isDark ? '#39284D' : '#F1E6FB';
 
-  React.useEffect(() => {
-    Animated.timing(translateX, {
-      toValue: visible ? 0 : hiddenOffset,
-      duration: 300,
-      useNativeDriver: true,
-    }).start();
-  }, [visible, hiddenOffset, translateX]);
-
-  const menuItems: MenuItem[] = [
-    { id: 'home', title: t('drawer.home'), icon: 'home', screen: 'MainTabs', tabScreen: 'Home' },
-    { id: 'calendar', title: t('drawer.calendar'), icon: 'calendar', screen: 'MainTabs', tabScreen: 'Calendar' },
-    { id: 'tasks', title: t('drawer.tasks'), icon: 'checkmark-circle', screen: 'MainTabs', tabScreen: 'Tasks' },
-    { id: 'habits', title: t('drawer.habits'), icon: 'infinite', screen: 'MainTabs', tabScreen: 'Habits' },
-    { id: 'notes', title: t('drawer.notes'), icon: 'document-text', screen: 'MainTabs', tabScreen: 'Notes' },
-    { id: 'shopping', title: t('drawer.shopping'), icon: 'cart', screen: 'MainTabs', tabScreen: 'Shopping' },
-    { id: 'focus', title: t('drawer.focus'), icon: 'timer', screen: 'MainTabs', tabScreen: 'Focus' },
-    { id: 'tasbih', title: t('tasbih.title'), icon: 'add-circle-outline', screen: 'Tasbih' },
-    { id: 'meals', title: t('drawer.meals'), icon: 'restaurant', screen: 'MainTabs', tabScreen: 'MealPlan' },
-    { id: 'goals', title: t('goals.goalCount'), icon: 'trophy', screen: 'Goals' },
-    { id: 'challenges', title: t('weeklyChallenges.title'), icon: 'flash', screen: 'WeeklyChallenges' },
-    { id: 'notifications', title: t('drawer.notifications'), icon: 'notifications', screen: 'Notifications' },
-    { id: 'profile', title: t('drawer.profile'), icon: 'person', screen: 'Profile' },
-    { id: 'settings', title: t('drawer.settings'), icon: 'settings', screen: 'Settings' },
-  ];
-
-  const handleNavigate = (item: MenuItem) => {
-    onClose();
-    setTimeout(() => {
-      if (item.tabScreen) {
-        navigation.navigate('MainTabs', { screen: item.tabScreen } as any);
-      } else {
-        navigation.navigate(item.screen as any);
-      }
-    }, 300);
-  };
-
-  const dynamicStyles = styles(theme);
+  useEffect(() => {
+    if (!visible) {
+      translateX.setValue(offset);
+      return;
+    }
+    const animation = Animated.timing(translateX, { toValue: 0, duration: 220, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [offset, translateX, visible]);
 
   return (
-    <LocalizedModal
-      visible={visible}
-      transparent
-      animationType="none"
-      onRequestClose={onClose}
-    >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={dynamicStyles.overlay}>
-          <TouchableWithoutFeedback>
-            <Animated.View
-              style={[
-                dynamicStyles.drawer,
-                { transform: [{ translateX }] },
-              ]}
-            >
-              {/* Header */}
-              <View style={dynamicStyles.drawerHeader}>
-                <View style={dynamicStyles.logoContainer}>
-                  <Image source={require('../../assets/icon.png')} style={dynamicStyles.brandIcon} />
-                  <Text style={dynamicStyles.appName}>{t('drawer.appName')}</Text>
-                </View>
-                <TouchableOpacity
-                  style={dynamicStyles.closeButton}
-                  onPress={onClose}
+    <LocalizedModal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View accessibilityViewIsModal style={[
+          styles.drawer, { width: drawerWidth, backgroundColor: surface, transform: [{ translateX }] },
+        ]}>
+          <View style={styles.header}>
+            <View style={styles.brandTile}>
+              <Ionicons name="checkmark-done-circle-outline" size={28} color="#FFF" />
+            </View>
+            <Text accessibilityRole="header" style={[styles.appName, { color: theme.text }]}>{t('drawer.appName')}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('drawer.closeMenu')} onPress={onClose}
+              style={[styles.close, { backgroundColor: muted }]}>
+              <Ionicons name="close" size={22} color={purple} />
+            </Pressable>
+          </View>
+          <ScrollView style={styles.menu} contentContainerStyle={styles.menuContent} showsVerticalScrollIndicator={false}>
+            {destinations.map(item => {
+              const active = focusedRoute === item.route;
+              const accountStart = item.route === 'Notifications';
+              return (
+                <Pressable
+                  key={item.route} accessibilityRole="button" accessibilityState={{ selected: active }}
+                  onPress={() => {
+                    onClose();
+                    if (!active) navigateToMenuDestination(navigation, item);
+                  }}
+                  style={({ pressed }) => [
+                    styles.menuItem, accountStart && { marginTop: 9 },
+                    (pressed || active) && { backgroundColor: active ? '#702CC1' : muted },
+                  ]}
                 >
-                  <Ionicons name="close" size={24} color={theme.text} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Menu Items */}
-              <ScrollView 
-                style={dynamicStyles.menuContainer}
-                showsVerticalScrollIndicator={false}
-              >
-                {menuItems.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={dynamicStyles.menuItem}
-                    onPress={() => handleNavigate(item)}
-                  >
-                    <View style={dynamicStyles.menuIconContainer}>
-                      <Ionicons name={item.icon} size={24} color={theme.primary} />
-                    </View>
-                    <Text style={dynamicStyles.menuText}>{item.title}</Text>
-                    <DirectionalIcon name="chevron-forward" size={20} color={theme.textSecondary} />
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* Footer */}
-              <View style={dynamicStyles.footer}>
-                <Text style={dynamicStyles.footerText}>Version 1.0.0</Text>
-              </View>
-            </Animated.View>
-          </TouchableWithoutFeedback>
-        </View>
-      </TouchableWithoutFeedback>
+                  <Ionicons name={item.icon} size={21} color={active ? '#FFF' : purple} />
+                  <Text style={[styles.menuText, { color: active ? '#FFF' : theme.text }, active && styles.selectedText]}>
+                    {t(item.label)}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <View style={[styles.footer, { paddingBottom: Math.max(12, bottom) }]}>
+            <Image source={require('../../assets/home-mountains.jpg')} accessible={false}
+              resizeMode="cover" style={[StyleSheet.absoluteFill, styles.scenery, { opacity: isDark ? 0.24 : 0.65 }]} />
+            {Constants.expoConfig?.version && (
+              <Text style={[styles.footerText, { color: theme.textSecondary }]}>
+                {t('drawer.version', { version: Constants.expoConfig.version })}
+              </Text>
+            )}
+          </View>
+        </Animated.View>
+      </View>
     </LocalizedModal>
   );
-};
+}
 
-const styles = (theme: any) => StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-  },
+const styles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: '#16102275' },
   drawer: {
-    position: 'absolute',
-    start: 0,
-    top: 0,
-    bottom: 0,
-    width: DRAWER_WIDTH,
-    backgroundColor: theme.background,
-    shadowColor: '#000',
-    shadowOffset: { width: 2, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 10,
+    position: 'absolute', start: 0, top: 0, bottom: 0,
+    borderTopEndRadius: 23, borderBottomEndRadius: 23, overflow: 'hidden', elevation: 10,
   },
-  drawerHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border + '20',
-  },
-  logoContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  brandIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-  },
-  appName: {
-    ...typography.h3,
-    color: theme.text,
-    fontWeight: '700',
-  },
-  closeButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuContainer: {
-    flex: 1,
-    paddingTop: 20,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    gap: 16,
-  },
-  menuIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.primary + '15',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuText: {
-    flex: 1,
-    ...typography.body,
-    color: theme.text,
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  footer: {
-    paddingHorizontal: 20,
-    paddingVertical: 20,
-    borderTopWidth: 1,
-    borderTopColor: theme.border + '20',
-    alignItems: 'center',
-  },
-  footerText: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    fontSize: 12,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingTop: 20, paddingHorizontal: 13, paddingBottom: 14 },
+  brandTile: { width: 43, height: 43, borderRadius: 14, justifyContent: 'center', alignItems: 'center', backgroundColor: '#7739CC' },
+  appName: { flex: 1, fontSize: 16, fontWeight: '800' },
+  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  menu: { flex: 1 },
+  menuContent: { paddingHorizontal: 9, gap: 3 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
+  menuText: { flex: 1, fontSize: 14, fontWeight: '500' },
+  selectedText: { fontWeight: '700' },
+  footer: { minHeight: 53, overflow: 'hidden', paddingTop: 14, paddingHorizontal: 16, justifyContent: 'flex-end' },
+  scenery: { width: '100%', height: '100%' },
+  footerText: { fontSize: 11, fontWeight: '600' },
 });

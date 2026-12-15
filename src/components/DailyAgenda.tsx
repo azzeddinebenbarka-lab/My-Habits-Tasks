@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle } from 'react-native-svg';
 import { useTheme } from '../contexts/ThemeContext';
 import { useTranslation } from '../i18n';
 import type { Habit, Task } from '../types';
@@ -27,15 +28,17 @@ export const DailyAgenda = ({
 }: Props) => {
   const { theme, isDark } = useTheme();
   const { t, language } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [showAll, setShowAll] = useState(false);
   const taskLimit = showAll ? tasks.length : 4;
   const habitLimit = showAll ? habits.length : 4;
   const hidden = tasks.length + habits.length - Math.min(tasks.length, taskLimit) - Math.min(habits.length, habitLimit);
 
   const total = tasks.length + habits.length;
-  const doneCount = tasks.filter(task => task.status === 'completed').length +
-    habits.filter(habit => completedHabits.has(habit.id)).length;
+  const doneTasks = tasks.filter(task => task.status === 'completed').length;
+  const doneHabits = habits.filter(habit => completedHabits.has(habit.id)).length;
+  const doneCount = doneTasks + doneHabits;
+  const progress = total ? doneCount / total : 0;
   const format = (value: number) => value.toLocaleString(t('common.locale'));
 
   const violet = isDark ? '#D1AEFD' : '#681DB4';
@@ -97,6 +100,35 @@ export const DailyAgenda = ({
         <View style={styles.body}>
           {tasks.length === 0 && habits.length === 0 && (
             <Text style={{ color: theme.textSecondary }}>{t('home.agendaEmpty')}</Text>
+          )}
+          {total > 0 && (
+            <View style={styles.summary}>
+              <View style={styles.ring} accessibilityRole="progressbar" accessibilityLabel={t('home.agendaCompletion')}
+                accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
+                <Svg width={84} height={84} viewBox="0 0 84 84" style={StyleSheet.absoluteFill}>
+                  <Circle cx={42} cy={42} r={36} stroke={tint} strokeWidth={6} fill="none" />
+                  {progress > 0 && <Circle cx={42} cy={42} r={36} stroke={violet} strokeWidth={6}
+                    fill="none" strokeLinecap="round" rotation={-90} origin="42,42"
+                    strokeDasharray={[2 * Math.PI * 36, 2 * Math.PI * 36]}
+                    strokeDashoffset={2 * Math.PI * 36 * (1 - progress)} />}
+                </Svg>
+                <Text style={[styles.percent, { color: theme.text }]}>
+                  {progress.toLocaleString(t('common.locale'), { style: 'percent', maximumFractionDigits: 0 })}
+                </Text>
+              </View>
+              <View style={styles.summaryCounts}>
+                {([
+                  { key: 'home.habits', count: doneHabits, target: habits.length, icon: 'infinite-outline' },
+                  { key: 'home.tasks', count: doneTasks, target: tasks.length, icon: 'checkbox-outline' },
+                ] as const).map(item => (
+                  <View key={item.key} style={[styles.summaryRow, { borderColor: tint }]}>
+                    <Ionicons name={item.icon} size={18} color={violet} />
+                    <Text style={[styles.summaryText, { color: theme.text }]}>{t(item.key)}</Text>
+                    <Text style={{ color: theme.textSecondary }}>{format(item.count)}/{format(item.target)}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
           )}
 
           {habits.length > 0 && <Text accessibilityRole="header" style={[styles.section, { color: violet, backgroundColor: tint }]}>{t('home.habits')}</Text>}
@@ -202,6 +234,12 @@ const styles = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 16, paddingVertical: 8 },
   headingIcon: { width: 35, height: 35, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
   body: { paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 2 },
+  ring: { width: 84, height: 84, alignItems: 'center', justifyContent: 'center' },
+  percent: { fontSize: 19, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  summaryCounts: { flex: 1, minWidth: 0 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', minHeight: 33, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  summaryText: { flex: 1, fontSize: 13, fontWeight: '600' },
   shortcuts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
   reminder: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6 },
   title: { fontSize: 20, fontWeight: '700', flex: 1 },

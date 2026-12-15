@@ -1,7 +1,7 @@
 import { useTranslation } from '../i18n';
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
@@ -35,7 +35,7 @@ import {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-function NavigationContent() {
+function NavigationContent({ focusedRoute }: { focusedRoute?: string }) {
   useNotificationHandler();
   const { t } = useTranslation();
   const { theme } = useTheme();
@@ -144,19 +144,22 @@ function NavigationContent() {
           options={{ headerShown: false }}
         />
       </Stack.Navigator>
-      <DrawerMenu visible={menuVisible} onClose={closeMenu} />
+      <DrawerMenu visible={menuVisible} onClose={closeMenu} focusedRoute={focusedRoute} />
     </DrawerMenuContext.Provider>
   );
 }
 
 export default function RootNavigator() {
   const { direction } = useTranslation();
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const [focusedRoute, setFocusedRoute] = React.useState<string>();
+  const syncFocusedRoute = () => setFocusedRoute(navigationRef.getCurrentRoute()?.name);
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <NavigationContainer direction={direction}>
-          <NavigationContent />
+        <NavigationContainer ref={navigationRef} direction={direction} onReady={syncFocusedRoute} onStateChange={syncFocusedRoute}>
+          <NavigationContent focusedRoute={focusedRoute} />
         </NavigationContainer>
       </SafeAreaView>
     </SafeAreaProvider>

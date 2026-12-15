@@ -407,7 +407,7 @@ export default function MonthlyCalendarScreen({ navigation }: any) {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
         <DrawerMenuButton style={styles.headerButton} />
         <Text accessibilityRole="header" style={[styles.headerTitle, { color: theme.text }]}>

@@ -483,29 +483,43 @@ export default function TasbihScreen({ navigation, route }: NativeStackScreenPro
                 </View>
               </Pressable>
               {delay !== null && (
-                <View style={styles.spread}>
-                  <Text accessibilityLiveRegion="polite" style={styles.secondary}>
-                    {t('tasbih.autoDelay', { delay: format(delay / 1000) })}
-                  </Text>
-                  <Pressable accessibilityRole="button" disabled={savingCalibration} style={styles.secondaryButton} onPress={clearCalibration}>
-                    <Text style={styles.buttonLabel}>{t('common.retry')}</Text>
-                  </Pressable>
-                </View>
+                <Text accessibilityLiveRegion="polite" style={[styles.secondary, styles.centerText]}>
+                  {t('tasbih.autoDelay', { delay: format(delay / 1000) })}
+                </Text>
               )}
-              <View style={styles.spread}>
-                <Pressable accessibilityRole="button" disabled={savingCalibration} style={styles.secondaryButton} onPress={closeCalibration}>
-                  <Text style={styles.buttonLabel}>{t('common.cancel')}</Text>
+              <View style={styles.calibrationActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('common.retry')}
+                  disabled={tapCount === 0 || savingCalibration}
+                  style={[styles.autoButton, (tapCount === 0 || savingCalibration) && styles.disabled]}
+                  onPress={clearCalibration}
+                >
+                  <Ionicons name="refresh-outline" size={22} color={theme.text} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={t('common.cancel')}
+                  disabled={savingCalibration}
+                  style={[styles.autoButton, savingCalibration && styles.disabled]}
+                  onPress={closeCalibration}
+                >
+                  <Ionicons name="close" size={22} color={theme.text} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('tasbih.autoStart')}
                   disabled={delay === null || savingCalibration}
-                  style={[styles.secondaryButton, (delay === null || savingCalibration) && styles.disabled]}
+                  style={[
+                    styles.autoButton, { backgroundColor: accent + '26', borderColor: accent + '75' },
+                    (delay === null || savingCalibration) && styles.disabled,
+                  ]}
                   onPress={() => {
                     if (delay === null) return;
                     void saveCalibration(active.id, delay);
                   }}
                 >
-                  <Text style={styles.buttonLabel}>{t('tasbih.autoStart')}</Text>
+                  <Ionicons name="play" size={18} color={theme.text} />
                 </Pressable>
               </View>
             </View>
@@ -723,6 +737,7 @@ const makeStyles = (theme: Theme) => StyleSheet.create({
   pressed: { opacity: 0.73 },
   delayLabel: { color: theme.textSecondary, fontSize: 14, fontVariant: ['tabular-nums'], paddingHorizontal: 8 },
   calibrationPanel: { width: '100%', maxWidth: 400, alignSelf: 'center', padding: 20, gap: 16, borderRadius: 24 },
+  calibrationActions: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 14 },
   centerText: { textAlign: 'center' },
   tapPad: {
     width: 148, height: 148, borderRadius: 74, borderWidth: 2,

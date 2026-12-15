@@ -1,7 +1,8 @@
 import { DrawerMenuButton } from '../components/DrawerMenuButton';
 import { DirectionalIcon } from '../components/DirectionalIcon';
 import { LocalizedModal } from '../components/LocalizedModal';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   View,
   Text,
@@ -16,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../contexts/ThemeContext';
 import { YearlyGoal, GoalCategory, GoalMilestone, GoalProgressEntry } from '../types';
 import { useTranslation } from '../i18n';
+import type { RootStackParamList } from '../navigation/types';
 import {
   createYearlyGoal,
   getYearlyGoals,
@@ -54,10 +56,10 @@ const GOAL_ICONS = [
   '📱', '☀️', '🌙', '🎪', '🎬', '📷', '🎮', '🏋️', '🧠', '💚',
 ];
 
-export default function GoalsScreen() {
+export default function GoalsScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, 'Goals'>) {
   const { theme } = useTheme();
   const { t, language } = useTranslation();
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState(route.params?.createForYear ?? new Date().getFullYear());
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
   const [goals, setGoals] = useState<YearlyGoal[]>([]);
   const [showModal, setShowModal] = useState(false);
@@ -101,7 +103,7 @@ export default function GoalsScreen() {
     ? goals 
     : goals.filter(g => g.category === selectedCategory);
 
-  const handleOpenCreateModal = () => {
+  const handleOpenCreateModal = useCallback(() => {
     setEditingGoal(null);
     setFormCategory('Voyage');
     setFormTitle('');
@@ -113,7 +115,15 @@ export default function GoalsScreen() {
     setFormUnit('');
     setFormIcon('🎯');
     setShowModal(true);
-  };
+  }, []);
+
+  const createForYear = route.params?.createForYear;
+  useEffect(() => {
+    if (createForYear === undefined) return;
+    setSelectedYear(createForYear);
+    handleOpenCreateModal();
+    navigation.setParams({ createForYear: undefined });
+  }, [createForYear, handleOpenCreateModal, navigation]);
 
   const handleOpenEditModal = (goal: YearlyGoal) => {
     setEditingGoal(goal);

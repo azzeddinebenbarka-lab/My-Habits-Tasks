@@ -14,7 +14,7 @@ export type RootStackParamList = {
   Notifications: undefined;
   Profile: undefined;
   Settings: undefined;
-  Goals: undefined;
+  Goals: { createForYear?: number } | undefined;
   WeeklyChallenges: undefined;
   WeeklyReview: undefined;
   Tasbih: { counterId: string; reminderKey: string } | undefined;

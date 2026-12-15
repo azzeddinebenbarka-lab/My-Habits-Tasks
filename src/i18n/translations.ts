@@ -456,6 +456,10 @@ export const translations = {
 
     weeklyReview: {
       title: 'Bilan hebdomadaire',
+      overview: 'Vue d’ensemble de la semaine',
+      trend: 'Évolution de la semaine',
+      period: '{start} – {end}',
+      addGoal: 'Ajouter un objectif',
       previous: 'Semaine précédente',
       next: 'Semaine suivante',
       completedVsPlanned: 'Terminés / Prévus',
@@ -1422,6 +1426,10 @@ export const translations = {
 
     weeklyReview: {
       title: 'Weekly review',
+      overview: 'Week at a glance',
+      trend: 'Weekly progress',
+      period: '{start} – {end}',
+      addGoal: 'Add a goal',
       previous: 'Previous week',
       next: 'Next week',
       completedVsPlanned: 'Completed / Planned',

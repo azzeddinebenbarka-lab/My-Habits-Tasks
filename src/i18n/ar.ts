@@ -448,6 +448,10 @@ export const arabic = {
     saveError: 'تعذر حفظ المرحلة.',
   },
   weeklyReview: {
+    overview: 'نظرة عامة على الأسبوع',
+    trend: 'التقدّم خلال الأسبوع',
+    period: '{start} – {end}',
+    addGoal: 'إضافة هدف',
     title: 'المراجعة الأسبوعية',
     previous: 'الأسبوع السابق',
     next: 'الأسبوع التالي',

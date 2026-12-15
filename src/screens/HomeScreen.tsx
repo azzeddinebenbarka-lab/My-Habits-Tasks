@@ -1,18 +1,18 @@
 import { DirectionalIcon } from '../components/DirectionalIcon';
-import React, { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
+import React, { useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { Alert, AppState, View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import { colors, typography } from '../theme';
+import type { Theme } from '../theme';
 import { getUserProfile, getAllHabits, getAllTasks, getAllHabitLogs, getTaskById, toggleTaskStatus, toggleHabitLog } from '../database';
-import { calculateStreakFromDates, formatDate } from '../utils';
+import { calculateBestStreakFromDates, formatDate } from '../utils';
 import { habitOccursOn } from '../utils/habitSchedule';
-import { UserProfile, Stats } from '../types';
+import type { UserProfile } from '../types';
 import { RootStackParamList } from '../navigation';
 import { useTranslation } from '../i18n';
 import { useTheme } from '../contexts/ThemeContext';
@@ -30,7 +30,7 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 export default function HomeScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { t, language } = useTranslation();
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -133,32 +133,12 @@ export default function HomeScreen() {
     let topStreak = 0;
     for (const habit of habits) {
       const dates = completedDates.get(habit.id);
-      if (dates?.size) topStreak = Math.max(topStreak, calculateStreakFromDates(habit, dates, today));
+      if (dates?.size) topStreak = Math.max(topStreak, calculateBestStreakFromDates(habit, dates));
     }
 
-    const taskCounts = new Map<string, number>();
-    let tasksDone = 0;
-    for (const task of allTasks) {
-      if (task.status !== 'completed') continue;
-      const date = task.due_date.slice(0, 10);
-      taskCounts.set(date, (taskCounts.get(date) ?? 0) + 1);
-      tasksDone++;
-    }
-
-    const weeklyTasks = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(today + 'T12:00:00');
-      date.setDate(date.getDate() - 6 + index);
-      return taskCounts.get(formatDate(date)) ?? 0;
-    });
-
-    const stats: Omit<Stats, 'focus_sessions'> = {
-      tasks_done: tasksDone,
-      habits_done: habitsDone,
-      top_streak: topStreak,
-      weekly_tasks: weeklyTasks,
-    };
-    return { completedDates, stats };
-  }, [habits, allTasks, logs, today]);
+    const tasksDone = allTasks.filter(task => task.status === 'completed').length;
+    return { completedDates, stats: { tasksDone, habitsDone, topStreak } };
+  }, [habits, allTasks, logs]);
   const habitsToday = habits.filter(habit => habitOccursOn(habit, today));
   const completedHabitIds = new Set(habitsToday.filter(habit => completedDates.get(habit.id)?.has(today)).map(habit => habit.id));
   const completedToday = completedHabitIds.size;
@@ -200,86 +180,118 @@ export default function HomeScreen() {
       Alert.alert(t('common.error'), t('home.agendaActionError'));
     }
   };
-  let expected = habitsToday.length;
-  let completed = completedToday;
-
+  let habitTotal = habitsToday.length;
+  let habitsDone = completedToday;
+  let periodTasks = tasksToday;
   if (progressView === 'weekly') {
-    expected = 0;
-    completed = 0;
+    const weekStart = new Date(now);
+    weekStart.setDate(weekStart.getDate() - 6);
+    const start = formatDate(weekStart);
+    periodTasks = allTasks.filter(task => {
+      const due = task.due_date.slice(0, 10);
+      return task.status !== 'cancelled' && due >= start && due <= today;
+    });
+    habitTotal = 0;
+    habitsDone = 0;
     for (let offset = 0; offset < 7; offset++) {
       const day = new Date(now);
       day.setDate(now.getDate() - offset);
       const date = formatDate(day);
       for (const habit of habits) {
         if (!habitOccursOn(habit, date)) continue;
-        expected++;
-        if (completedDates.get(habit.id)?.has(date)) completed++;
+        habitTotal++;
+        if (completedDates.get(habit.id)?.has(date)) habitsDone++;
       }
     }
   } else if (progressView === 'overall') {
-    expected = logs.filter(log => completedDates.has(log.habit_id)).length;
-    completed = stats.habits_done;
+    habitTotal = logs.filter(log => completedDates.has(log.habit_id)).length;
+    habitsDone = stats.habitsDone;
+    periodTasks = allTasks.filter(task => task.status !== 'cancelled');
   }
 
-  const progress = expected ? completed / expected : 0;
-  const dynamicStyles = styles(theme);
+  const tasksDone = periodTasks.filter(task => task.status === 'completed').length;
+  const expected = habitTotal + periodTasks.length;
+  const progress = expected ? Math.min(1, (habitsDone + tasksDone) / expected) : 0;
+  const locale = t('common.locale');
+  const format = (value: number) => value.toLocaleString(locale);
+  const percent = progress.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 0 });
+  const dynamicStyles = styles(theme, isDark);
+  const name = currentUser?.name || user?.name || t('drawer.profile');
 
   return (
-    <SafeAreaView style={dynamicStyles.container}>
-      <ScrollView 
+    <SafeAreaView edges={['left', 'right']} style={dynamicStyles.container}>
+      <GradientBackground from={isDark ? '#181C37' : '#DDE9FF'} to={isDark ? '#101322' : '#EEF0FF'} />
+      <ScrollView
+        contentContainerStyle={dynamicStyles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={theme.primary}
-            colors={[theme.primary]}
-          />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
       >
-        {/* Header */}
-        <View style={dynamicStyles.headerContainer}>
-          <View style={dynamicStyles.header}>
-            <View style={dynamicStyles.headerLeft}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={t('calendar.openMenu')}
-                style={dynamicStyles.menuButton}
-                onPress={() => setDrawerVisible(true)}
-              >
-                <Ionicons name="menu" size={28} color={theme.text} />
-              </TouchableOpacity>
-              <View style={dynamicStyles.headerTextContainer}>
-                <Text style={dynamicStyles.welcomeText}>{t('home.greeting')}</Text>
-                <Text style={dynamicStyles.title}>{currentUser?.name || t('drawer.profile')}</Text>
+        <View style={dynamicStyles.header}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t('calendar.openMenu')}
+            style={[dynamicStyles.iconButton, dynamicStyles.avatar]}
+            onPress={() => setDrawerVisible(true)}
+          >
+            {avatarUri
+              ? <Image source={{ uri: avatarUri }} style={dynamicStyles.avatarImage} />
+              : <Ionicons name="person" size={23} color={theme.text} />}
+          </TouchableOpacity>
+          <View style={dynamicStyles.headerName}>
+            <Text style={dynamicStyles.greeting}>{t('home.greeting')}</Text>
+            <Text numberOfLines={1} style={dynamicStyles.title}>{name}</Text>
+          </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={t('drawer.notifications')}
+            style={dynamicStyles.iconButton}
+            onPress={() => navigation.navigate('Notifications')}
+          >
+            <Ionicons name="notifications-outline" size={22} color={theme.text} />
+            {notificationCount > 0 && (
+              <View style={dynamicStyles.notificationBadge}>
+                <Text style={dynamicStyles.notificationCount}>{notificationCount > 99 ? '99+' : format(notificationCount)}</Text>
               </View>
-            </View>
-            <View style={dynamicStyles.headerButtons}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={t('drawer.notifications')}
-                style={dynamicStyles.iconButton}
-                onPress={() => navigation.navigate('Notifications')}
-              >
-                {notificationCount > 0 && (
-                  <View style={dynamicStyles.notificationBadge}>
-                    <Text style={dynamicStyles.notificationBadgeText}>
-                      {notificationCount > 99 ? '99+' : notificationCount}
-                    </Text>
-                  </View>
-                )}
-                <Ionicons name="notifications-outline" size={22} color={theme.text} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={t('settings.title')}
-                style={dynamicStyles.iconButton}
-                onPress={() => navigation.navigate('Settings')}
-              >
-                <Ionicons name="settings-outline" size={22} color={theme.text} />
-              </TouchableOpacity>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={t('settings.title')}
+            style={dynamicStyles.iconButton} onPress={() => navigation.navigate('Settings')}>
+            <Ionicons name="settings-outline" size={22} color={theme.text} />
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity accessibilityRole="button" accessibilityHint={t('drawer.profile')}
+          style={dynamicStyles.xpCard} onPress={() => navigation.navigate('Profile')} activeOpacity={0.88}>
+          <GradientBackground from="#3D3BB4" to="#6945CD" />
+          <View style={dynamicStyles.levelBadge}>
+            <Ionicons name="shield" size={51} color="#F8CA68" />
+            <Ionicons name="star" size={19} color="#6443B9" style={dynamicStyles.levelStar} />
+          </View>
+          <View style={dynamicStyles.xpContent}>
+            <Text style={dynamicStyles.bannerTitle}>{t('home.level')} {format(user?.level ?? 1)}</Text>
+            <Text style={dynamicStyles.bannerSecondary}>{format(xp)} / {format(xpPerLevel)} {t('profile.xp')}</Text>
+            <View accessibilityRole="progressbar" accessibilityLabel={t('home.xpProgress')}
+              accessibilityValue={{ min: 0, max: xpPerLevel, now: Math.min(xpPerLevel, Math.max(0, xp)) }} style={dynamicStyles.xpTrack}>
+              <View style={[dynamicStyles.xpFill, { width: `${xpPercentage}%` }]} />
             </View>
           </View>
+          <Image accessible={false} source={require('../../assets/home-trophy.png')} style={dynamicStyles.trophy} />
+        </TouchableOpacity>
+
+        <View style={dynamicStyles.quickStats}>
+          {([
+            { icon: 'checkmark', label: 'home.completedTasks', value: format(stats.tasksDone), tint: '#2B6EEB' },
+            { icon: 'repeat', label: 'home.habitLogs', value: format(stats.habitsDone), tint: '#10845F' },
+            { icon: 'trending-up', label: 'home.topStreak', value: t('home.streakDays', { count: format(stats.topStreak) }), tint: '#B75B11' },
+          ] as const).map(item => (
+            <View key={item.label} style={dynamicStyles.quickStatCard}>
+              <View style={[dynamicStyles.statIcon, { backgroundColor: item.tint + '21' }]}>
+                <Ionicons name={item.icon} size={19} color={isDark ? theme.text : item.tint} />
+              </View>
+              <Text style={dynamicStyles.statValue}>{item.value}</Text>
+              <Text style={dynamicStyles.statLabel}>{t(item.label)}</Text>
+            </View>
+          ))}
         </View>
 
         <DailyAgenda
@@ -299,616 +311,168 @@ export default function HomeScreen() {
           onOpenWeeklyReview={() => navigation.navigate('WeeklyReview')}
         />
 
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityHint={t('drawer.profile')}
-          style={dynamicStyles.profileCard}
-          onPress={() => navigation.navigate('Profile')}
-          activeOpacity={0.85}
-        >
-          <View style={dynamicStyles.profileHeader}>
-            <View style={dynamicStyles.avatarContainer}>
-              {avatarUri ? (
-                <Image source={{ uri: avatarUri }} style={dynamicStyles.avatarImage} />
-              ) : (
-                <Ionicons name="person-outline" size={21} color={theme.primary} />
-              )}
+        <TouchableOpacity accessibilityRole="button" style={dynamicStyles.challengeCard}
+          onPress={() => navigation.navigate('WeeklyChallenges')} activeOpacity={0.88}>
+          <GradientBackground from="#3E42B3" to="#6949C9" />
+          <View style={dynamicStyles.challengeHeader}>
+            <View style={dynamicStyles.challengeBadge}>
+              <Ionicons name="flash" size={20} color="#FFE18D" />
             </View>
-            <View style={dynamicStyles.profileInfo}>
-              <Text style={dynamicStyles.userName} numberOfLines={1}>{currentUser?.name || user?.name || t('drawer.profile')}</Text>
-              <Text style={dynamicStyles.userLevel}>{t('home.level')} {user?.level || 1}</Text>
+            <View style={dynamicStyles.flex}>
+              <Text style={dynamicStyles.bannerTitle}>{t('weeklyChallenges.weeklyChallenge')}</Text>
+              <Text style={dynamicStyles.bannerSecondary}>{t('weeklyChallenges.week')} {format(currentWeek)}</Text>
             </View>
-            <DirectionalIcon name="chevron-forward" size={18} color={theme.textSecondary} />
+            <DirectionalIcon name="chevron-forward" size={19} color="#FFFFFF" />
           </View>
-
-          <View style={dynamicStyles.xpContainer}>
-            <View style={dynamicStyles.xpBar}>
-              <View style={[dynamicStyles.xpFill, { width: `${xpPercentage}%` }]} />
-            </View>
-            <Text style={dynamicStyles.xpValue}>{xp} / {xpPerLevel} {t('profile.xp')}</Text>
-          </View>
-
-          <View style={dynamicStyles.miniStats}>
-            {([
-              { label: 'home.tasks', icon: 'checkbox-outline', value: stats.tasks_done },
-              { label: 'home.habits', icon: 'repeat-outline', value: stats.habits_done },
-              { label: 'home.focus', icon: 'timer-outline', value: focusSessions },
-            ] as const).map(({ label, icon, value }) => (
-              <View key={label} style={dynamicStyles.miniStatItem}>
-                <Ionicons name={icon} size={16} color={theme.textSecondary} />
-                <Text style={dynamicStyles.miniStatValue}>{value}</Text>
-                <Text style={dynamicStyles.miniStatLabel}>{t(label)}</Text>
+          <View style={dynamicStyles.challengeBody}>
+            <View style={dynamicStyles.challengeText}>
+              <Ionicons name="locate-outline" size={21} color="#FFF" />
+              <View style={dynamicStyles.flex}>
+                <Text style={dynamicStyles.challengePrimary} numberOfLines={2}>{currentChallenge?.ar}</Text>
+                {language !== 'ar' && <Text style={dynamicStyles.bannerSecondary} numberOfLines={2}>{currentChallenge?.text}</Text>}
               </View>
+            </View>
+            <Image accessible={false} source={require('../../assets/home-target.png')} style={dynamicStyles.target} />
+          </View>
+        </TouchableOpacity>
+
+        <View style={dynamicStyles.performance}>
+          <View style={dynamicStyles.performanceHeader}>
+            <Ionicons name="stats-chart" color={theme.primary} size={21} />
+            <Text accessibilityRole="header" style={dynamicStyles.sectionTitle}>{t('home.performance')}</Text>
+          </View>
+          <View style={dynamicStyles.progressTabs}>
+            {(['today', 'weekly', 'overall'] as const).map(period => (
+              <TouchableOpacity key={period} accessibilityRole="tab" accessibilityState={{ selected: progressView === period }}
+                style={[dynamicStyles.progressTab, progressView === period && dynamicStyles.progressTabActive]}
+                onPress={() => setProgressView(period)}>
+                <Text style={[dynamicStyles.progressTabText, progressView === period && dynamicStyles.progressTabTextActive]}>{t(`home.${period}`)}</Text>
+              </TouchableOpacity>
             ))}
           </View>
-        </TouchableOpacity>
-
-        {/* Weekly Challenge Card */}
-        <TouchableOpacity 
-          style={dynamicStyles.weeklyChallengeCard}
-          onPress={() => navigation.navigate('WeeklyChallenges')}
-          activeOpacity={0.8}
-        >
-          <View style={dynamicStyles.challengeHeader}>
-            <View style={dynamicStyles.challengeIconContainer}>
-              <Ionicons name="flash" size={20} color="#fff" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={dynamicStyles.challengeTitle}>{t('weeklyChallenges.weeklyChallenge')}</Text>
-              <Text style={dynamicStyles.challengeWeek}>{t('weeklyChallenges.week')} {currentWeek}</Text>
-            </View>
-            <DirectionalIcon name="chevron-forward" size={20} color="#fff" />
-          </View>
-          <View style={dynamicStyles.challengeContent}>
-            <Text style={dynamicStyles.challengeText} numberOfLines={2}>
-              {currentChallenge?.ar}
-            </Text>
-            {language !== 'ar' && (
-              <Text style={dynamicStyles.challengeTextSecondary} numberOfLines={1}>
-                {currentChallenge?.text}
-              </Text>
-            )}
-          </View>
-        </TouchableOpacity>
-
-        {/* Quick Stats */}
-        <View style={dynamicStyles.quickStats}>
-            <View style={dynamicStyles.quickStatCard}>
-              <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.primary + '20' }]}>
-                <Ionicons name="checkmark-circle" size={24} color={theme.primary} />
-              </View>
-              <Text style={dynamicStyles.quickStatValue}>{stats.tasks_done}</Text>
-              <Text style={dynamicStyles.quickStatLabel}>{t('home.completedTasks')}</Text>
-            </View>
-
-            <View style={dynamicStyles.quickStatCard}>
-              <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.success + '20' }]}>
-                <Ionicons name="repeat" size={24} color={theme.success} />
-              </View>
-              <Text style={dynamicStyles.quickStatValue}>{stats.habits_done}</Text>
-              <Text style={dynamicStyles.quickStatLabel}>{t('home.habitLogs')}</Text>
-            </View>
-
-            <View style={dynamicStyles.quickStatCard}>
-              <View style={[dynamicStyles.quickStatIcon, { backgroundColor: theme.warning + '20' }]}>
-                <Ionicons name="trending-up" size={24} color={theme.warning} />
-              </View>
-              <Text style={dynamicStyles.quickStatValue}>{stats.top_streak} {t('habits.days')}</Text>
-              <Text style={dynamicStyles.quickStatLabel}>{t('home.topStreak')}</Text>
-            </View>
-          </View>
-
-        {/* Today's Progress Circle */}
-        <View style={dynamicStyles.sectionCard}>
-          {/* Tabs */}
-          <View style={dynamicStyles.progressTabs}>
-            <TouchableOpacity 
-              style={[dynamicStyles.progressTab, progressView === 'today' && dynamicStyles.progressTabActive]}
-              onPress={() => setProgressView('today')}
-            >
-              <Text style={[dynamicStyles.progressTabText, progressView === 'today' && dynamicStyles.progressTabTextActive]}>{t('home.today')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[dynamicStyles.progressTab, progressView === 'weekly' && dynamicStyles.progressTabActive]}
-              onPress={() => setProgressView('weekly')}
-            >
-              <Text style={[dynamicStyles.progressTabText, progressView === 'weekly' && dynamicStyles.progressTabTextActive]}>{t('home.weekly')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[dynamicStyles.progressTab, progressView === 'overall' && dynamicStyles.progressTabActive]}
-              onPress={() => setProgressView('overall')}
-            >
-              <Text style={[dynamicStyles.progressTabText, progressView === 'overall' && dynamicStyles.progressTabTextActive]}>{t('home.overall')}</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Circular Progress */}
-          <View style={dynamicStyles.circleProgressContainer}>
-            {/* Center Circle */}
-            <View style={dynamicStyles.centerCircle}>
-              <Svg width="280" height="280" style={dynamicStyles.progressSvg}>
-                <Circle
-                  cx="140"
-                  cy="140"
-                  r="120"
-                  stroke={theme.primary}
-                  strokeWidth="12"
-                  fill="none"
-                  strokeDasharray={`${2 * Math.PI * 120}`}
-                  strokeDashoffset={2 * Math.PI * 120 * (1 - progress)}
-                  strokeLinecap="round"
-                  rotation="-90"
-                  origin="140, 140"
-                />
+          <View style={dynamicStyles.performanceBody}>
+            <View accessibilityRole="progressbar" accessibilityLabel={t('home.completed')}
+              accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }} style={dynamicStyles.ring}>
+              <Svg width="100%" height="100%" viewBox="0 0 104 104" style={StyleSheet.absoluteFill}>
+                <Circle cx={52} cy={52} r={44} stroke={isDark ? '#424B65' : '#DCE5F3'} strokeWidth={7} fill="none" />
+                {progress > 0 && (
+                  <Circle cx={52} cy={52} r={44} stroke={isDark ? '#8EAAFF' : '#3271F1'} strokeWidth={7} fill="none"
+                    strokeLinecap="round" rotation={-90} origin="52,52"
+                    strokeDasharray={[2 * Math.PI * 44, 2 * Math.PI * 44]}
+                    strokeDashoffset={2 * Math.PI * 44 * (1 - progress)} />
+                )}
               </Svg>
-              <View style={dynamicStyles.centerContent}>
-                <Text style={dynamicStyles.centerScore}>
-                  {Math.round(progress * 100)}%
-                </Text>
-                <Text style={dynamicStyles.centerMessage}>
-                  {t('home.completed')}
-                </Text>
-              </View>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={dynamicStyles.ringValue}>{percent}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={dynamicStyles.statLabel}>{t('home.completed')}</Text>
+            </View>
+            <View style={dynamicStyles.breakdown}>
+              {([
+                { icon: 'checkmark', label: 'home.completedTasks', value: tasksDone, tint: '#2B6EEB' },
+                { icon: 'repeat', label: 'home.habitsDone', value: habitsDone, tint: '#10845F' },
+                { icon: 'timer-outline', label: 'home.focusSessionsTotal', value: focusSessions, tint: '#7552D2' },
+              ] as const).map(item => (
+                <View key={item.label} style={dynamicStyles.breakdownRow}>
+                  <View style={[dynamicStyles.breakdownIcon, { backgroundColor: item.tint + '21' }]}>
+                    <Ionicons name={item.icon} size={15} color={isDark ? theme.text : item.tint} />
+                  </View>
+                  <Text style={dynamicStyles.breakdownValue}>{format(item.value)}</Text>
+                  <Text style={dynamicStyles.breakdownLabel}>{t(item.label)}</Text>
+                </View>
+              ))}
             </View>
           </View>
         </View>
-
-        {/* Motivational Quote */}
-        <View style={dynamicStyles.quoteCard}>
-          <Ionicons name="sparkles" size={24} color={theme.primary} style={dynamicStyles.quoteIcon} />
-          <Text style={dynamicStyles.quoteText}>
-            {t('home.quote')}
-          </Text>
-          <Text style={dynamicStyles.quoteAuthor}>{t('home.quoteAuthor')}</Text>
-        </View>
-
-        <View style={{ height: 20 }} />
       </ScrollView>
-
-      {/* Drawer Menu */}
-      <DrawerMenu 
-        visible={drawerVisible} 
-        onClose={() => setDrawerVisible(false)} 
-      />
+      <DrawerMenu visible={drawerVisible} onClose={() => setDrawerVisible(false)} />
     </SafeAreaView>
   );
 }
 
-const styles = (theme: any) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.background,
-  },
-  headerContainer: {
-    paddingTop: 10,
-    paddingBottom: 20,
-    marginBottom: 10,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  headerLeft: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  menuButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  userIconContainer: {
-    width: 36,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTextContainer: {
-    flex: 1,
-  },
-  welcomeText: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    fontSize: 13,
-    marginBottom: 2,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  title: {
-    ...typography.h1,
-    color: theme.text,
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  subtitle: {
-    ...typography.caption,
-    color: theme.textSecondary,
-  },
-  headerButtons: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  notificationDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#EF4444',
-    borderWidth: 1.5,
-    borderColor: theme.cardBackground,
-    zIndex: 1,
-  },
+function GradientBackground({ from, to }: { from: string; to: string }) {
+  const gradientId = `homeGradient${React.useId().replace(/[^a-z0-9]/gi, '')}`;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} importantForAccessibility="no-hide-descendants">
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor={from} />
+            <Stop offset="100%" stopColor={to} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={100} height={100} fill={`url(#${gradientId})`} />
+      </Svg>
+    </View>
+  );
+}
+
+const cardShadow = {
+  shadowColor: '#324A84', shadowOpacity: 0.12, shadowRadius: 9,
+  shadowOffset: { width: 0, height: 4 }, elevation: 2,
+};
+
+const styles = (theme: Theme, isDark: boolean) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: theme.background },
+  content: { width: '100%', maxWidth: 620, alignSelf: 'center', padding: 14, paddingBottom: 20, gap: 11 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 53 },
+  headerName: { flex: 1, minWidth: 0 },
+  greeting: { fontSize: 11, fontWeight: '600', letterSpacing: 0.7, textTransform: 'uppercase', color: theme.textSecondary },
+  title: { color: theme.text, fontSize: 23, fontWeight: '800' },
+  iconButton: { ...cardShadow, width: 45, height: 45, borderRadius: 24, backgroundColor: theme.cardBackground, alignItems: 'center', justifyContent: 'center' },
+  avatar: { overflow: 'hidden' },
+  avatarImage: { width: '100%', height: '100%' },
   notificationBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: '#EF4444',
-    borderWidth: 1.5,
-    borderColor: theme.background,
-    zIndex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
+    position: 'absolute', top: 0, end: 0, borderRadius: 10, backgroundColor: '#C53048',
+    paddingHorizontal: 4, minWidth: 16, minHeight: 16, justifyContent: 'center', alignItems: 'center',
   },
-  notificationBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-    lineHeight: 12,
+  notificationCount: { color: '#FFF', fontWeight: '700', fontSize: 9 },
+  xpCard: {
+    minHeight: 102, borderRadius: 19, overflow: 'hidden', backgroundColor: '#4942BB',
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 11, paddingVertical: 10, gap: 9,
   },
-  profileCard: {
-    backgroundColor: theme.cardBackground,
-    marginHorizontal: 20,
-    marginTop: 20,
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: theme.border,
-  },
-  profileHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  avatarContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: theme.primary + '18',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-  profileInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  userName: {
-    ...typography.body,
-    color: theme.text,
-    fontWeight: '700',
-    fontSize: 17,
-  },
-  userLevel: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    marginTop: 2,
-    fontWeight: '500',
-    fontSize: 12,
-  },
-  xpContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginVertical: 14,
-  },
-  xpValue: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    fontVariant: ['tabular-nums'],
-  },
-  xpBar: {
-    flex: 1,
-    height: 5,
-    backgroundColor: theme.border,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  xpFill: {
-    height: '100%',
-    backgroundColor: theme.primary,
-    borderRadius: 3,
-  },
-  miniStats: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: theme.border,
-  },
-  miniStatItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 3,
-  },
-  miniStatValue: {
-    ...typography.h3,
-    color: theme.text,
-    fontVariant: ['tabular-nums'],
-  },
-  miniStatLabel: {
-    ...typography.caption,
-    color: theme.textSecondary,
-    textAlign: 'center',
-  },
-  progressTabs: {
-    flexDirection: 'row',
-    backgroundColor: theme.background,
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 30,
-  },
-  progressTab: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: 8,
-  },
-  progressTabActive: {
-    backgroundColor: theme.text,
-  },
-  progressTabText: {
-    ...typography.bodyBold,
-    fontSize: 13,
-    color: theme.textSecondary,
-  },
-  progressTabTextActive: {
-    color: theme.background,
-  },
-  circleProgressContainer: {
-    height: 280,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    marginVertical: 20,
-  },
-  centerCircle: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  progressSvg: {
-    position: 'absolute',
-  },
-  centerContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 20,
-  },
-  centerScore: {
-    fontSize: 48,
-    fontWeight: '700',
-    color: theme.text,
-  },
-  centerMessage: {
-    ...typography.caption,
-    fontSize: 11,
-    color: theme.textSecondary,
-    textAlign: 'center',
-    maxWidth: 140,
-    marginTop: 4,
-  },
-  editButton: {
-    position: 'absolute',
-    top: -10,
-    right: -60,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: theme.cardBackground,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  weeklyChallengeCard: {
-    backgroundColor: theme.primary,
-    marginHorizontal: 20,
-    marginTop: 20,
-    borderRadius: 14,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  challengeHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 10,
-    gap: 8,
-  },
-  challengeIconContainer: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  challengeTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  challengeWeek: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 1,
-  },
-  challengeContent: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 10,
-    padding: 10,
-  },
-  challengeText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#fff',
-    lineHeight: 18,
-    textAlign: 'center',
-  },
-  challengeTextSecondary: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: 'rgba(255,255,255,0.9)',
-    marginTop: 4,
-    lineHeight: 16,
-    textAlign: 'center',
-  },
-  quickStats: {
-    flexDirection: 'row',
-    marginHorizontal: 20,
-    marginTop: 12,
-    gap: 10,
-  },
+  levelBadge: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+  levelStar: { position: 'absolute', top: 14 },
+  xpContent: { flex: 1, minWidth: 0, gap: 3 },
+  bannerTitle: { color: '#FFF', fontSize: 18, fontWeight: '800' },
+  bannerSecondary: { color: '#F7F3FF', fontSize: 12 },
+  xpTrack: { height: 8, marginTop: 5, borderRadius: 5, backgroundColor: '#FFFFFF52', overflow: 'hidden' },
+  xpFill: { height: '100%', borderRadius: 5, backgroundColor: '#FFE08A' },
+  trophy: { width: 74, height: 79, resizeMode: 'contain' },
+  quickStats: { flexDirection: 'row', gap: 8 },
   quickStatCard: {
-    flex: 1,
-    backgroundColor: theme.cardBackground,
-    borderRadius: 12,
-    padding: 12,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    ...cardShadow, flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 5, alignItems: 'center',
+    backgroundColor: theme.cardBackground, borderRadius: 17, borderWidth: 1, borderColor: theme.border, gap: 3,
   },
-  quickStatIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
+  statIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  statValue: { fontSize: 18, fontWeight: '800', color: theme.text, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 12, color: theme.textSecondary, textAlign: 'center' },
+  challengeCard: { borderRadius: 19, overflow: 'hidden', backgroundColor: '#5342BD', padding: 11, gap: 5 },
+  challengeHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  challengeBadge: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FFFFFF24', alignItems: 'center', justifyContent: 'center' },
+  flex: { flex: 1, minWidth: 0 },
+  challengeBody: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  challengeText: {
+    flex: 1, minWidth: 0, minHeight: 52, borderRadius: 12, backgroundColor: '#FFFFFF24',
+    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 6, gap: 7,
   },
-  quickStatValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: theme.text,
-    marginBottom: 4,
+  challengePrimary: { color: '#FFF', fontSize: 14, fontWeight: '700' },
+  target: { width: 68, height: 64, resizeMode: 'contain' },
+  performance: {
+    ...cardShadow, padding: 12, backgroundColor: theme.cardBackground, borderRadius: 19,
+    borderWidth: 1, borderColor: theme.border, gap: 9,
   },
-  quickStatLabel: {
-    fontSize: 11,
-    color: theme.textSecondary,
-    textAlign: 'center',
-  },
-  sectionCard: {
-    backgroundColor: theme.cardBackground,
-    marginHorizontal: 20,
-    marginTop: 20,
-    borderRadius: 20,
-    padding: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    ...typography.h4,
-    color: theme.text,
-  },
-  goalItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 4,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  goalText: {
-    ...typography.body,
-    color: theme.text,
-    flex: 1,
-    marginStart: 12,
-  },
-  goalProgress: {
-    backgroundColor: theme.primary + '15',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  goalProgressText: {
-    ...typography.caption,
-    color: theme.primary,
-  },
-  quoteCard: {
-    backgroundColor: theme.primary + '10',
-    marginHorizontal: 20,
-    marginTop: 20,
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: theme.primary + '20',
-  },
-  quoteIcon: {
-    marginBottom: 12,
-  },
-  quoteText: {
-    ...typography.body,
-    color: theme.text,
-    textAlign: 'center',
-    fontStyle: 'italic',
-    marginBottom: 8,
-  },
-  quoteAuthor: {
-    ...typography.caption,
-    color: theme.textSecondary,
-  },
+  performanceHeader: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  sectionTitle: { color: theme.text, fontWeight: '800', fontSize: 18 },
+  progressTabs: { flexDirection: 'row', padding: 2, gap: 2, backgroundColor: isDark ? '#272D43' : '#EEF1FB', borderRadius: 12 },
+  progressTab: { flex: 1, minWidth: 0, minHeight: 35, padding: 4, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  progressTabActive: { backgroundColor: isDark ? '#54669B' : '#25334E' },
+  progressTabText: { color: theme.text, fontSize: 11, textAlign: 'center' },
+  progressTabTextActive: { color: '#FFF', fontWeight: '700' },
+  performanceBody: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  ring: { width: '39%', aspectRatio: 1, maxWidth: 132, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9 },
+  ringValue: { fontSize: 25, fontWeight: '800', color: theme.text, fontVariant: ['tabular-nums'], maxWidth: '100%' },
+  breakdown: { flex: 1, minWidth: 0, borderStartWidth: StyleSheet.hairlineWidth, borderColor: theme.border, paddingStart: 8, gap: 5 },
+  breakdownRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  breakdownIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  breakdownValue: { color: theme.text, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  breakdownLabel: { flex: 1, color: theme.textSecondary, fontSize: 11 },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme';
+import { useTheme } from '../contexts/ThemeContext';
 import { TabParamList } from './types';
 import { useTranslation } from '../i18n';
 import {
@@ -19,21 +19,22 @@ const Tab = createBottomTabNavigator<TabParamList>();
 
 export default function TabNavigator() {
   const { t } = useTranslation();
+  const { theme } = useTheme();
   return (
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
         lazy: true,
         tabBarStyle: {
-          backgroundColor: colors.background,
-          borderTopColor: colors.border,
+          backgroundColor: theme.cardBackground,
+          borderTopColor: theme.border,
           borderTopWidth: 1,
           height: 60,
           paddingBottom: 5,
           paddingTop: 5,
         },
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textSecondary,
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.textSecondary,
         tabBarLabelStyle: {
           fontSize: 11,
         },
@@ -44,6 +45,8 @@ export default function TabNavigator() {
         component={HomeScreen}
         options={{
           tabBarLabel: t('tabs.home'),
+          tabBarActiveBackgroundColor: theme.primary + '18',
+          tabBarItemStyle: { borderRadius: 12, marginHorizontal: 2 },
           tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} />,
         }}
       />

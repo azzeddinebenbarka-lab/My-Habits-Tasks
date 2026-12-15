@@ -31,12 +31,16 @@ export const calculateBestStreak = (habitId: string): number => {
   if (!habit) return 0;
 
   const completed = new Set(getHabitLogs(habitId)
-    .filter(log => log.status === 'done' && habitOccursOn(habit, log.date))
+    .filter(log => log.status === 'done')
     .map(log => log.date));
+  return calculateBestStreakFromDates(habit, completed);
+};
+
+export const calculateBestStreakFromDates = (habit: Habit, completed: ReadonlySet<string>): number => {
   let best = 0;
   let current = 0;
   let previous: string | undefined;
-  for (const date of [...completed].sort()) {
+  for (const date of [...completed].filter(date => habitOccursOn(habit, date)).sort()) {
     current = previous && previousHabitOccurrence(habit, date) === previous ? current + 1 : 1;
     best = Math.max(best, current);
     previous = date;

@@ -269,6 +269,9 @@ export const translations = {
       calendar: 'Calendrier',
     },
     home: {
+      performance: 'Performances',
+      streakDays: '{count} j',
+      focusSessionsTotal: 'Sessions Focus (total)',
       agendaEmpty: 'Aucune tâche ni habitude prévue pour aujourd’hui.',
       agendaOverdue: 'En retard',
       agendaTomorrow: 'Reporter cette tâche à demain ?',
@@ -1215,6 +1218,9 @@ export const translations = {
       calendar: 'Calendar',
     },
     home: {
+      performance: 'Performance',
+      streakDays: '{count} d',
+      focusSessionsTotal: 'Focus sessions (total)',
       agendaEmpty: 'No tasks or habits scheduled for today.',
       agendaOverdue: 'Overdue',
       agendaTomorrow: 'Move this task to tomorrow?',

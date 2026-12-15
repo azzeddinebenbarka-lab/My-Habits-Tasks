@@ -263,6 +263,9 @@ export const arabic = {
     calendar: 'التقويم',
   },
   home: {
+    performance: 'الأداء',
+    streakDays: '{count} يوم',
+    focusSessionsTotal: 'إجمالي جلسات التركيز',
     agendaEmpty: 'لا توجد مهام أو عادات مخططة اليوم.',
     agendaOverdue: 'متأخر',
     agendaTomorrow: 'هل تريد تأجيل هذه المهمة إلى الغد؟',

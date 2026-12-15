@@ -33,6 +33,7 @@ export const DailyAgenda = ({
 
   const total = tasks.length + habits.length;
   const doneCount = tasks.filter(task => task.status === 'completed').length + completedHabits.size;
+  const format = (value: number) => value.toLocaleString(t('common.locale'));
 
   const check = (title: string, checked: boolean, onPress: () => void) => (
     <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={title}
@@ -51,8 +52,9 @@ export const DailyAgenda = ({
         onPress={() => setExpanded(value => !value)}
         style={styles.heading}
       >
+        <Ionicons name="calendar-outline" size={22} color={theme.primary} />
         <Text style={[styles.title, { color: theme.text }]}>{t('home.today')}</Text>
-        {total > 0 && <Text style={{ color: theme.textSecondary }}>{doneCount}/{total}</Text>}
+        {total > 0 && <Text style={{ color: theme.textSecondary }}>{format(doneCount)}/{format(total)}</Text>}
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={19} color={theme.primary} />
       </TouchableOpacity>
 
@@ -136,7 +138,10 @@ export const DailyAgenda = ({
 };
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 20, marginBottom: 18, borderRadius: 18, borderWidth: 1 },
+  card: {
+    borderRadius: 19, borderWidth: 1, elevation: 2,
+    shadowColor: '#304372', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 },
+  },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 16, paddingVertical: 8 },
   body: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
   shortcuts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
